@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/felixgeelhaar/roady/internal/infrastructure/wiring"
 	"github.com/felixgeelhaar/roady/pkg/application"
 	"github.com/spf13/cobra"
 )
@@ -32,7 +31,10 @@ their plan on their own; showing it to them is what keeps them on it.
 		if err != nil {
 			return fmt.Errorf("resolve project path: %w", err)
 		}
-		ws := wiring.NewWorkspace(root)
+		ws, err := workspaceFor(root)
+		if err != nil {
+			return err
+		}
 		svc := application.NewTaskService(ws.Repo, ws.Audit, application.NewPolicyService(ws.Repo))
 		owner := nextOwner
 		if owner == "" {

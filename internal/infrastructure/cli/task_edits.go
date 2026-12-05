@@ -75,7 +75,10 @@ func loadEditPlan() (*wiring.Workspace, *planning.Plan, error) {
 	if err != nil {
 		return nil, nil, fmt.Errorf("resolve project path: %w", err)
 	}
-	ws := wiring.NewWorkspace(root)
+	ws, err := workspaceFor(root)
+	if err != nil {
+		return nil, nil, err
+	}
 	plan, _ := ws.Repo.LoadPlan()
 	return ws, plan, nil
 }

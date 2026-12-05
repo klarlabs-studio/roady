@@ -7,7 +7,6 @@ import (
 	"os"
 	"strings"
 
-	"github.com/felixgeelhaar/roady/internal/infrastructure/wiring"
 	"github.com/felixgeelhaar/roady/pkg/application"
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"github.com/spf13/cobra"
@@ -92,7 +91,10 @@ capture format; your model answers with the document, which you capture:
 			return err
 		}
 
-		ws := wiring.NewWorkspace(root)
+		ws, err := workspaceFor(root)
+		if err != nil {
+			return err
+		}
 		svc := application.NewCaptureService(ws.Repo, ws.Audit)
 		actor := resolveCurrentOwner(gitConfigUserName)
 		if actor == "" {

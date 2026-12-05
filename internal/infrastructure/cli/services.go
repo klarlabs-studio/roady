@@ -32,6 +32,19 @@ func currentSubProject() string {
 	return os.Getenv("ROADY_PROJECT")
 }
 
+// workspaceFor returns the workspace of the project a command targets: the
+// sub-project --project or ROADY_PROJECT names under root, or the root
+// project when neither is set. Every CLI command builds its repository here
+// so that reads and writes land in the same project (issue #154); building
+// one with wiring.NewWorkspace would silently target the root project.
+func workspaceFor(root string) (*wiring.Workspace, error) {
+	ws, err := wiring.NewWorkspaceForProject(root, currentSubProject())
+	if err != nil {
+		return nil, MapError(fmt.Errorf("select project: %w", err))
+	}
+	return ws, nil
+}
+
 func getProjectRoot() (string, error) {
 	if projectPath != "" {
 		abs, err := filepath.Abs(projectPath)

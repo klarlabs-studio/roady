@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/felixgeelhaar/roady/internal/infrastructure/wiring"
 	"github.com/felixgeelhaar/roady/pkg/application"
 	"github.com/felixgeelhaar/roady/pkg/domain"
 	"github.com/felixgeelhaar/roady/pkg/storage"
@@ -24,7 +23,10 @@ var auditVerifyCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("resolve project path: %w", err)
 		}
-		workspace := wiring.NewWorkspace(cwd)
+		workspace, err := workspaceFor(cwd)
+		if err != nil {
+			return err
+		}
 		service := application.NewAuditService(workspace.Repo)
 
 		fmt.Println("Verifying audit trail integrity...")

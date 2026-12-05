@@ -3,7 +3,6 @@ package cli
 import (
 	"fmt"
 
-	"github.com/felixgeelhaar/roady/internal/infrastructure/wiring"
 	"github.com/felixgeelhaar/roady/pkg/application"
 	"github.com/felixgeelhaar/roady/pkg/domain/policy"
 	"github.com/spf13/cobra"
@@ -22,7 +21,11 @@ var policyCheckCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("resolve project path: %w", err)
 		}
-		repo := wiring.NewWorkspace(cwd).Repo
+		ws, err := workspaceFor(cwd)
+		if err != nil {
+			return err
+		}
+		repo := ws.Repo
 		service := application.NewPolicyService(repo)
 
 		violations, err := service.CheckCompliance()

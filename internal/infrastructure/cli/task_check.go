@@ -6,7 +6,6 @@ import (
 	"os"
 	"time"
 
-	"github.com/felixgeelhaar/roady/internal/infrastructure/wiring"
 	"github.com/felixgeelhaar/roady/pkg/application"
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"github.com/spf13/cobra"
@@ -35,7 +34,10 @@ command is for checking progress before then.`,
 		if err != nil {
 			return fmt.Errorf("resolve project path: %w", err)
 		}
-		workspace := wiring.NewWorkspace(root)
+		workspace, err := workspaceFor(root)
+		if err != nil {
+			return err
+		}
 		service := application.NewTaskService(workspace.Repo, workspace.Audit, application.NewPolicyService(workspace.Repo))
 		actor := resolveCurrentOwner(gitConfigUserName)
 		if actor == "" {

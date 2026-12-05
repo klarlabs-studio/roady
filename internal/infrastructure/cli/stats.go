@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/felixgeelhaar/roady/internal/infrastructure/wiring"
 	"github.com/felixgeelhaar/roady/pkg/application"
 	"github.com/spf13/cobra"
 )
@@ -29,7 +28,10 @@ the machine.
 		if err != nil {
 			return fmt.Errorf("resolve project path: %w", err)
 		}
-		ws := wiring.NewWorkspace(root)
+		ws, err := workspaceFor(root)
+		if err != nil {
+			return err
+		}
 		st, err := application.NewTaskService(ws.Repo, ws.Audit, application.NewPolicyService(ws.Repo)).Stats()
 		if err != nil {
 			return MapError(err)

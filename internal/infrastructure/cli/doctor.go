@@ -6,7 +6,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/felixgeelhaar/roady/internal/infrastructure/wiring"
 	"github.com/felixgeelhaar/roady/pkg/application"
 	"github.com/spf13/cobra"
 )
@@ -21,7 +20,10 @@ var doctorCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("resolve project path: %w", err)
 		}
-		workspace := wiring.NewWorkspace(cwd)
+		workspace, err := workspaceFor(cwd)
+		if err != nil {
+			return err
+		}
 		repo := workspace.Repo
 
 		hasIssues := false

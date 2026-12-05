@@ -116,6 +116,9 @@ var hookGuardWriteCmd = &cobra.Command{
 		if !isWriteTool(in.ToolName) {
 			return nil
 		}
+		// plan_files_allow is about files in the checkout, which belong to
+		// the repository, so it is read from the root project's policy
+		// whichever sub-project the session works in.
 		var allow []string
 		if pol, err := wiring.NewWorkspace(root).Repo.LoadPolicy(); err == nil && pol != nil {
 			allow = pol.PlanFilesAllow
@@ -225,7 +228,10 @@ func hookProjectRoot(in hookInput) (string, bool) {
 // hookHeartbeat renews the claims of whoever is working — the git identity,
 // and ai-agent for work started over MCP.
 func hookHeartbeat(root string) {
-	ws := wiring.NewWorkspace(root)
+	ws, err := workspaceFor(root)
+	if err != nil {
+		return
+	}
 	svc := application.NewTaskService(ws.Repo, ws.Audit, application.NewPolicyService(ws.Repo))
 	owner := resolveCurrentOwner(gitConfigUserName)
 	svc.Heartbeat(owner)
@@ -238,7 +244,10 @@ func hookHeartbeat(root string) {
 // records, or ai-agent (what MCP transitions record) when that identity has
 // nothing in progress but the agent does.
 func hookBrief(cmd *cobra.Command, root string) string {
-	ws := wiring.NewWorkspace(root)
+	ws, err := workspaceFor(root)
+	if err != nil {
+		return ""
+	}
 	svc := application.NewTaskService(ws.Repo, ws.Audit, application.NewPolicyService(ws.Repo))
 	owner := resolveCurrentOwner(gitConfigUserName)
 	brief, err := svc.Brief(cmd.Context(), owner)
@@ -272,7 +281,11 @@ func importApprovedPlan(root string, in hookInput) string {
 	rel, _ := filepath.Rel(root, saved)
 	rel = filepath.ToSlash(rel)
 
-	ws := wiring.NewWorkspace(root)
+	ws, err := workspaceFor(root)
+	if err != nil {
+		return fmt.Sprintf("Roady saved the approved plan to %s but could not open the project (%v). "+
+			"Record its tasks with `roady capture`.", rel, err)
+	}
 	current, _ := ws.Repo.LoadSpec()
 	imp, err := application.ImportPlanFile(saved, current, application.PlanImportOptions{Root: root})
 	if err != nil {

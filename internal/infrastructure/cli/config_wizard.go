@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/felixgeelhaar/roady/internal/infrastructure/wiring"
 	"github.com/felixgeelhaar/roady/pkg/domain"
 	"github.com/spf13/cobra"
 )
@@ -25,7 +24,10 @@ var configWizardCmd = &cobra.Command{
 		if cErr != nil {
 			return fmt.Errorf("resolve project path: %w", cErr)
 		}
-		workspace := wiring.NewWorkspace(cwd)
+		workspace, err := workspaceFor(cwd)
+		if err != nil {
+			return err
+		}
 		repo := workspace.Repo
 
 		reader := bufio.NewReader(os.Stdin)

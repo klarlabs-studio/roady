@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/felixgeelhaar/roady/internal/infrastructure/wiring"
 	"github.com/felixgeelhaar/roady/pkg/application"
 	"github.com/spf13/cobra"
 )
@@ -45,7 +44,11 @@ var specImportCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("resolve project path: %w", err)
 		}
-		repo := wiring.NewWorkspace(cwd).Repo
+		ws, err := workspaceFor(cwd)
+		if err != nil {
+			return err
+		}
+		repo := ws.Repo
 		service := application.NewSpecService(repo)
 		filePath := args[0]
 
@@ -68,7 +71,11 @@ var specValidateCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("resolve project path: %w", err)
 		}
-		repo := wiring.NewWorkspace(cwd).Repo
+		ws, err := workspaceFor(cwd)
+		if err != nil {
+			return err
+		}
+		repo := ws.Repo
 		spec, err := repo.LoadSpec()
 		if err != nil {
 			return MapError(fmt.Errorf("failed to load/parse spec: %w", err))
@@ -114,7 +121,10 @@ var specAnalyzeCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("resolve project path: %w", err)
 		}
-		workspace := wiring.NewWorkspace(cwd)
+		workspace, err := workspaceFor(cwd)
+		if err != nil {
+			return err
+		}
 		repo := workspace.Repo
 		service := application.NewSpecService(repo)
 
@@ -143,7 +153,11 @@ var specAddCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("resolve project path: %w", err)
 		}
-		repo := wiring.NewWorkspace(cwd).Repo
+		ws, err := workspaceFor(cwd)
+		if err != nil {
+			return err
+		}
+		repo := ws.Repo
 		service := application.NewSpecService(repo)
 
 		title, desc := args[0], args[1]
@@ -198,7 +212,10 @@ Re-running is a no-op when everything already agrees.`,
 		if err != nil {
 			return fmt.Errorf("resolve project path: %w", err)
 		}
-		ws := wiring.NewWorkspace(cwd)
+		ws, err := workspaceFor(cwd)
+		if err != nil {
+			return err
+		}
 		repo := ws.Repo
 
 		actor := resolveCurrentOwner(gitConfigUserName)

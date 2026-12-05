@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/felixgeelhaar/roady/internal/infrastructure/wiring"
 	"github.com/felixgeelhaar/roady/pkg/application"
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"github.com/spf13/cobra"
@@ -48,7 +47,10 @@ the plan updates the same tasks instead of adding new ones.`,
 		if err != nil {
 			return fmt.Errorf("resolve project path: %w", err)
 		}
-		ws := wiring.NewWorkspace(root)
+		ws, err := workspaceFor(root)
+		if err != nil {
+			return err
+		}
 		current, _ := ws.Repo.LoadSpec()
 		imp, err := application.ImportPlanFile(args[0], current, application.PlanImportOptions{
 			Format:      planImportFormat,
