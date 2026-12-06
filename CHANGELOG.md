@@ -7,6 +7,49 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+M1 "Trust and first success": the P0 gaps from the
+[M0 evidence matrix](docs/validation/m0-evidence-matrix.md).
+
+### Fixed
+
+- **No silent loss on concurrent plan and spec writes (G1).** Parallel
+  captures all reported success while `plan.json` kept 5–9 of 12. Plan writes
+  now check a version and replace the file atomically. A capture holds one
+  intent lock from load to save and re-runs on a conflict; spec writes are
+  atomic.
+- **Locks are kernel advisory locks** (`flock` / `LockFileEx`). A holder
+  working longer than 30 s no longer loses its lock, and two waiters can no
+  longer both break a stale one ([ADR 0001](docs/adr/0001-file-locking.md)).
+- **`state rebuild` restores what statuses rest on (G2).** It now restores
+  check runs, evidence, block reasons, released claims and start/finish
+  times, so a rebuilt task is never verified without evidence.
+- **A missing state file is reported (G10).** With task history in the log
+  and no `state.json`, commands no longer show every task as pending. They
+  fail and name `roady state rebuild`, and writes are refused until it runs.
+- **Spec hash v2 (G3).** It covers titles, priority and `depends_on`, in an
+  unambiguous encoding. Intent-drift findings name the changed spec, feature
+  or requirement and the fields that moved. Hand edits that the old hash
+  missed are reported once and say so; adopt them with `roady drift accept`
+  ([ADR 0002](docs/adr/0002-spec-hash-v2.md)).
+- **Verification is tied to the intent it proved (G4).** Verify records the
+  requirement's revision. When the requirement changes, drift reports
+  `STALE_VERIFICATION` (high).
+- **Claims mean ownership (G5, G6).** Only the live holder completes, blocks
+  or stops a claimed task; a person can `--override "<reason>"`, which is
+  audited. A claim is held by a name, so a restarted agent (or the next CLI
+  invocation) renews its own claim. Agents that give no name over MCP stay
+  apart by session ([ADR 0003](docs/adr/0003-claim-ownership.md)).
+- **Roady says where coordination ends (G11).** `task start` and the brief
+  note when claims are not shared with other checkouts, clones or machines
+  ([docs/coordination.md](docs/coordination.md)).
+
+### Changed
+
+- Two agents run under the same name are now one claim holder. Give parallel
+  agents distinct names (`ROADY_USER`, MCP `actor`).
+- `plan.json` carries a `version` field. Intent-drift issue IDs are
+  `intent-drift-<kind>-<id>`, and spec hashes are prefixed `v2:`.
+
 ## [0.30.1] - 2026-12-06
 
 ### Fixed
