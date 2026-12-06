@@ -7,10 +7,11 @@ prints one JSON line per call: {"tool", "args", "is_error", "text",
 nothing installed beyond the binary under test.
 
 Usage:
-  mcp_client.py --cwd DIR [--roady BIN] [--elicitation MODE] CALLS_JSON
+  mcp_client.py --cwd DIR [--roady BIN] [--elicitation MODE] -
 
-CALLS_JSON is a JSON array of {"tool": name, "args": {...}}, or "-" for
-stdin. MODE says how the client answers the server's elicitation/create
+The calls are read from stdin only: a JSON array of
+{"tool": name, "args": {...}}. No file path is accepted, so nothing from
+the command line is opened. MODE says how the client answers the server's elicitation/create
 requests (the user's confirmation of a gated decision):
 
   none     the client does not declare elicitation support (default)
@@ -108,9 +109,10 @@ def main():
                     choices=["none", "accept", "decline", "ignore"])
     ap.add_argument("--server-info", action="store_true",
                     help="print the server's serverInfo first")
-    ap.add_argument("calls")
+    ap.add_argument("calls", choices=["-"],
+                    help='"-": read the JSON array of calls from stdin')
     a = ap.parse_args()
-    calls = json.load(sys.stdin if a.calls == "-" else open(a.calls))
+    calls = json.load(sys.stdin)
     c = Client(a.roady, a.cwd, a.elicitation)
     try:
         if a.server_info:
