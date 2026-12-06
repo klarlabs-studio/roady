@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `--project` / `ROADY_PROJECT` now selects the sub-project for every CLI
+  command. The `goal` commands, `decide`, `add`, `edit`, `split`, `move`,
+  `capture`, `plan import`, `spec add`/`import`/`lock`/`validate`/`analyze`,
+  the task transitions, `task check`/`history`/`renew`, `next`, `stats`,
+  `policy check`, `audit verify`, `doctor`, `config wizard` and the agent
+  hooks used to read and write the root project instead, so captures landed
+  in the root plan, spec and audit log. `status -P <name>` now checks the
+  sub-project's own spec and plan, and it names that project's audit log
+  (#154).
+
 ## [0.30.0] - 2026-12-03
 
 ### Added

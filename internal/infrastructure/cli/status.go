@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path"
 	"sort"
 	"strings"
 	"time"
@@ -293,8 +294,17 @@ func outputStatusText(cmd *cobra.Command, productSpec *spec.ProductSpec, plan *p
 		fmt.Printf("\nDRIFT DETECTED: %d issues found. Run 'roady drift detect' for details.\n", driftCount)
 	}
 
-	fmt.Printf("\nAudit Trail: .roady/events.jsonl\n")
+	fmt.Printf("\nAudit Trail: %s\n", auditLogPath(currentSubProject()))
 	return nil
+}
+
+// auditLogPath is where the audit log of the named project lives, relative to
+// the repository root; empty names the root project.
+func auditLogPath(project string) string {
+	if project == "" {
+		return ".roady/events.jsonl"
+	}
+	return path.Join(".roady", "projects", project, "events.jsonl")
 }
 
 // filterTasks applies all active filters to the task list

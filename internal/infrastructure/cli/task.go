@@ -7,7 +7,6 @@ import (
 	"os/exec"
 	"strings"
 
-	"github.com/felixgeelhaar/roady/internal/infrastructure/wiring"
 	"github.com/felixgeelhaar/roady/pkg/application"
 	"github.com/felixgeelhaar/roady/pkg/domain/project"
 	"github.com/spf13/cobra"
@@ -31,7 +30,10 @@ func createTaskCommand(use, short, event string) *cobra.Command {
 			if cErr != nil {
 				return fmt.Errorf("resolve project path: %w", cErr)
 			}
-			workspace := wiring.NewWorkspace(cwd)
+			workspace, err := workspaceFor(cwd)
+			if err != nil {
+				return err
+			}
 			repo := workspace.Repo
 			audit := workspace.Audit
 			policy := application.NewPolicyService(repo)
@@ -106,7 +108,10 @@ is complete even though plan.json only holds the latest shape.`,
 		if err != nil {
 			return fmt.Errorf("resolve project path: %w", err)
 		}
-		ws := wiring.NewWorkspace(root)
+		ws, err := workspaceFor(root)
+		if err != nil {
+			return err
+		}
 		svc := application.NewTaskService(ws.Repo, ws.Audit, application.NewPolicyService(ws.Repo))
 		entries, err := svc.TaskHistory(args[0])
 		if err != nil {
@@ -136,7 +141,10 @@ so an agent that crashed does not hold it forever.`,
 		if err != nil {
 			return fmt.Errorf("resolve project path: %w", err)
 		}
-		ws := wiring.NewWorkspace(root)
+		ws, err := workspaceFor(root)
+		if err != nil {
+			return err
+		}
 		svc := application.NewTaskService(ws.Repo, ws.Audit, application.NewPolicyService(ws.Repo))
 		actor := resolveCurrentOwner(gitConfigUserName)
 		lease, err := svc.RenewClaim(args[0], actor)

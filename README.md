@@ -162,9 +162,13 @@ roady -P feature-auth task ready
 ROADY_PROJECT=feature-auth roady status
 ```
 
-Tasks, spec, plan, and state are namespaced per project. Coding agents
-switch context by passing `--project / -P <name>` (CLI) or `project`
-(MCP). Existing flat `.roady/` repos stay unchanged. See
+Tasks, spec, plan, state and the audit log are namespaced per project:
+every command that reads or writes them (`goal`, `add`, `edit`, `capture`,
+`plan import`, `task`, `spec`, `status`, `next`, ...) acts on the selected
+project only and leaves the root project untouched. Coding agents switch
+context by passing `--project / -P <name>` (CLI) or `project` (MCP); agent
+hooks follow `ROADY_PROJECT`, except that `plan_files_allow` is read from the
+root project's `policy.yaml`, since it is about files in the repository. Existing flat `.roady/` repos stay unchanged. See
 [`docs/rfcs/0001-nested-projects.md`](docs/rfcs/0001-nested-projects.md).
 
 ## What Roady is, and is not
