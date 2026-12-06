@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.30.1] - 2026-12-06
+
+### Fixed
+
+- `--project` (and `ROADY_PROJECT`) now applies to every CLI command. `goal
+  add`, `add`, `capture`, `plan import`, task transitions and others wrote the
+  root project's spec, plan, state and audit log while `status -P` read the
+  selected sub-project (#154, #155).
+
 ### Fixed
 
 - `--project` / `ROADY_PROJECT` now selects the sub-project for every CLI
@@ -1777,7 +1786,10 @@ See [GitHub release notes](https://github.com/felixgeelhaar/roady/releases/tag/v
 - Resilience via `fortify` integration for filesystem retries
 - State management via `statekit` FSM for task transitions
 
-[Unreleased]: https://github.com/felixgeelhaar/roady/compare/v0.29.0...HEAD
+[Unreleased]: https://github.com/felixgeelhaar/roady/compare/v0.30.1...HEAD
+[0.30.1]: https://github.com/felixgeelhaar/roady/compare/v0.30.0...v0.30.1
+[0.30.0]: https://github.com/felixgeelhaar/roady/compare/v0.29.1...v0.30.0
+[0.29.1]: https://github.com/felixgeelhaar/roady/compare/v0.29.0...v0.29.1
 [0.29.0]: https://github.com/felixgeelhaar/roady/compare/v0.28.0...v0.29.0
 [0.28.0]: https://github.com/felixgeelhaar/roady/compare/v0.27.3...v0.28.0
 [0.27.3]: https://github.com/felixgeelhaar/roady/compare/v0.27.2...v0.27.3
