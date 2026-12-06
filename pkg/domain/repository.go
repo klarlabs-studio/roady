@@ -37,6 +37,14 @@ type WorkspaceRepository interface {
 	LoadEvents() ([]Event, error)
 }
 
+// IntentLocker serialises read-modify-write of a project's intent (spec,
+// plan and spec lock) across processes. A use case that loads them, decides
+// and saves them back runs the whole sequence inside WithIntentLock. Calls
+// must not nest.
+type IntentLocker interface {
+	WithIntentLock(fn func() error) error
+}
+
 // PolicyConfig is the serialized representation of policy.yaml
 // Deprecated: Use policy.PolicyConfig instead
 type PolicyConfig = policy.PolicyConfig

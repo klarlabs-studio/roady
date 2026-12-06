@@ -253,7 +253,9 @@ func TestGoalRenderOverMCP(t *testing.T) {
 	}
 }
 
-// An agent keeps its claim over MCP; another agent cannot renew it.
+// An agent keeps its claim over MCP, also from a new session after a
+// restart (same name, docs/adr/0003-claim-ownership.md); another agent
+// cannot renew or take it.
 func TestRenewClaimOverMCP(t *testing.T) {
 	server := setupCoordinatorTestServer(t)
 	ctx := context.Background()
@@ -266,8 +268,14 @@ func TestRenewClaimOverMCP(t *testing.T) {
 	if res, _ := server.handleTask(ctx, TaskArgs{Action: "renew", TaskID: id, Agent: "claude", SessionID: "s1"}); isToolError(res) {
 		t.Errorf("renew: %s", resultText(res))
 	}
-	if res, _ := server.handleTask(ctx, TaskArgs{Action: "renew", TaskID: id, Agent: "claude", SessionID: "s2"}); !isToolError(res) {
-		t.Errorf("a different session renewed the claim: %s", resultText(res))
+	if res, _ := server.handleTask(ctx, TaskArgs{Action: "renew", TaskID: id, Agent: "claude", SessionID: "s2"}); isToolError(res) {
+		t.Errorf("the holder could not renew after a restart: %s", resultText(res))
+	}
+	if res, _ := server.handleTask(ctx, TaskArgs{Action: "renew", TaskID: id, Agent: "codex", SessionID: "s3"}); !isToolError(res) {
+		t.Errorf("another agent renewed the claim: %s", resultText(res))
+	}
+	if res, _ := server.handleTask(ctx, TaskArgs{Action: "complete", TaskID: id, Agent: "codex", SessionID: "s3"}); !isToolError(res) {
+		t.Errorf("another agent completed the claimed task: %s", resultText(res))
 	}
 	if res, _ := server.handleTask(ctx, TaskArgs{Action: "start", TaskID: id, Agent: "codex", SessionID: "s3"}); !strings.Contains(resultText(res), "claimed by claude") {
 		t.Errorf("a second agent took the task: %s", resultText(res))

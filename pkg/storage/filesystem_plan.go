@@ -36,12 +36,45 @@ func (r *FilesystemRepository) writePlan(p *planning.Plan) error {
 	if err != nil {
 		return err
 	}
-	data, err := json.MarshalIndent(p, "", "  ")
-	if err != nil {
-		return fmt.Errorf("failed to marshal plan: %w", err)
-	}
+	// Two processes capturing at once each loaded the plan, added their task
+	// and wrote the file: the last writer won and the other capture, already
+	// reported as a success, was gone (G1). The version check and the write
+	// now happen under the lock, as for state.json, and the file is replaced
+	// atomically so a reader never sees half of it.
+	return withFileLock(path, func() error {
+		// #nosec G304 -- Path is resolved and validated via ResolvePath
+		if existing, err := os.ReadFile(path); err == nil {
+			var disk struct {
+				Version int `json:"version"`
+			}
+			if jsonErr := json.Unmarshal(existing, &disk); jsonErr == nil && disk.Version != p.Version {
+				return &planning.ConflictError{Expected: p.Version, Actual: disk.Version}
+			}
+		}
+		p.Version++
+		data, err := json.MarshalIndent(p, "", "  ")
+		if err != nil {
+			p.Version--
+			return fmt.Errorf("failed to marshal plan: %w", err)
+		}
+		if err := writeFileAtomic(path, data, 0o600); err != nil {
+			p.Version--
+			return err
+		}
+		return nil
+	})
+}
 
-	return os.WriteFile(path, data, 0600)
+// WithIntentLock runs fn while no other roady process changes this project's
+// intent: spec.yaml, plan.json and spec.lock.json. A use case that reads
+// them, decides and writes them back holds it for the whole sequence, so a
+// concurrent writer waits instead of being overwritten.
+func (r *FilesystemRepository) WithIntentLock(fn func() error) error {
+	path, err := r.ResolvePath(IntentLockFile)
+	if err != nil {
+		return err
+	}
+	return withFileLock(path, fn)
 }
 
 func (r *FilesystemRepository) LoadPlan() (*planning.Plan, error) {

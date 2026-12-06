@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 )
@@ -16,6 +17,17 @@ import (
 // the shared file every worktree reads; the checkout's state.json is
 // rewritten after it as a mirror for commits.
 func (r *FilesystemRepository) SaveState(s *planning.ExecutionState) error {
+	return r.saveState(s, false)
+}
+
+// RestoreState writes a state rebuilt from the audit log. Unlike SaveState it
+// may replace a state file that is missing while the log has history: that
+// is the one write that brings the history back instead of hiding it.
+func (r *FilesystemRepository) RestoreState(s *planning.ExecutionState) error {
+	return r.saveState(s, true)
+}
+
+func (r *FilesystemRepository) saveState(s *planning.ExecutionState, restore bool) error {
 	local, err := r.ResolvePath(StateFile)
 	if err != nil {
 		return err
@@ -33,6 +45,13 @@ func (r *FilesystemRepository) SaveState(s *planning.ExecutionState) error {
 		current := path
 		if _, statErr := os.Stat(path); shared && os.IsNotExist(statErr) {
 			current = local
+		}
+		if _, statErr := os.Stat(current); os.IsNotExist(statErr) && !restore {
+			// Writing now would make an empty state the truth and hide
+			// every recorded status, check and claim (G10).
+			if missing := r.stateMissing(); missing != nil {
+				return missing
+			}
 		}
 		// #nosec G304 -- Paths are resolved by the repository
 		if existing, err := os.ReadFile(current); err == nil {
@@ -79,8 +98,15 @@ func (r *FilesystemRepository) LoadState() (*planning.ExecutionState, error) {
 	}
 	if err != nil {
 		if os.IsNotExist(err) {
-			// Return empty state if not found
-			return planning.NewExecutionState("unknown"), nil
+			// No state is normal for a project with no task history. With
+			// history it means the file was lost: say so rather than show
+			// every task as pending. The empty state is still returned for
+			// callers that only read on.
+			empty := planning.NewExecutionState("unknown")
+			if missing := r.stateMissing(); missing != nil {
+				return empty, missing
+			}
+			return empty, nil
 		}
 		return nil, fmt.Errorf("failed to read state file: %w", err)
 	}
@@ -91,4 +117,23 @@ func (r *FilesystemRepository) LoadState() (*planning.ExecutionState, error) {
 	}
 
 	return &s, nil
+}
+
+// stateMissing reports a StateMissingError when the audit log records task
+// work for this project. It is only consulted when no state file exists.
+func (r *FilesystemRepository) stateMissing() error {
+	events, err := r.LoadEvents()
+	if err != nil {
+		return nil //nolint:nilerr // an unreadable log is reported by the commands that read it
+	}
+	n := 0
+	for _, e := range events {
+		if id, _ := e.Metadata["task_id"].(string); id != "" && strings.HasPrefix(e.Action, "task.") {
+			n++
+		}
+	}
+	if n == 0 {
+		return nil
+	}
+	return &planning.StateMissingError{TaskEvents: n, Project: r.SubProject()}
 }

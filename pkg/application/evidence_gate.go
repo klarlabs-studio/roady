@@ -98,7 +98,8 @@ func (s *TaskService) VerifyWithOverride(ctx context.Context, taskID, actor, rea
 			return err
 		}
 	}
-	if err := s.coordinator.VerifyTask(ctx, taskID, actor); err != nil {
+	intent := s.requirementIntent(taskID)
+	if err := s.coordinator.VerifyTaskAgainst(ctx, taskID, actor, intent); err != nil {
 		return s.mapCoordinatorError(err, "verify")
 	}
 	meta := map[string]interface{}{
@@ -108,6 +109,9 @@ func (s *TaskService) VerifyWithOverride(ctx context.Context, taskID, actor, rea
 		"verifier":        actor,
 		"override":        true,
 		"override_reason": reason,
+	}
+	if intent != "" {
+		meta["intent"] = intent
 	}
 	if check != nil {
 		meta["check_kind"] = check.Kind

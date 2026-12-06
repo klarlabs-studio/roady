@@ -1,0 +1,48 @@
+# Where coordination ends
+
+Roady coordinates agents through files on the local filesystem: an
+exclusive kernel lock around every write
+([ADR 0001](adr/0001-file-locking.md)), a version check on `state.json`
+and `plan.json`, and claims held by a named identity
+([ADR 0003](adr/0003-claim-ownership.md)). These guarantees hold only where
+agents share the same files. This page says where that is.
+
+## Guarantees by topology
+
+| Guarantee | One checkout | Git worktrees (same repository, same machine) | Independent clone | Other machines |
+|---|---|---|---|---|
+| One winner per claim | **Yes** | **Yes**: state lives in `<git-common-dir>/roady/` ([RFC 0002](rfcs/0002-shared-execution-state.md)) | **No**: separate state | **No** |
+| Only the live holder completes, blocks or stops a claimed task | **Yes** | **Yes** | Only for claims made in that clone | Only for claims made on that machine |
+| No lost plan, spec or state writes | **Yes** | **Yes** for state. Plan and spec are per checkout (per branch) and merge through git. | A git conflict at merge, never silent | A git conflict at merge |
+| No cross-project writes | Yes | Yes | Yes | Yes |
+| Audit log | Appends from all agents kept | Same | Union-merged by git | Union-merged by git |
+
+Roady says so when a claim does not reach every checkout:
+
+- **Outside git, or with `shared_state: false`:** `roady task start` and the
+  brief say "claims are kept in this checkout only".
+- **In a repository with a remote:** they say "claims are shared with this
+  repository's worktrees on this machine only; other clones and machines do
+  not see them". A remote means clones may exist elsewhere, and roady
+  cannot see them.
+- **A repository without a remote:** no note. Every checkout that can share
+  state does.
+
+Claims in uncoordinated topologies are **warned about, not refused** (owner
+decision D3). Solo work across machines keeps working, and nobody is led to
+think it is coordinated.
+
+## What is not claimed
+
+- **No distributed atomicity.** Locks are advisory locks on a local
+  filesystem. Network filesystems (NFS, SMB) are not supported for `.roady/`
+  or the git directory.
+- **No authentication.** Identity is `ROADY_USER`, git `user.name`, `USER`
+  or MCP `actor`. A claim keeps cooperating agents apart; it does not stop
+  someone who sets another agent's name.
+- **Run parallel agents under distinct names** (`ROADY_USER=claude-1`,
+  `ROADY_USER=claude-2`, or MCP `actor`). Two agents with the same name are
+  one holder. Agents that give no name over MCP are told apart by session
+  and cannot recover a claim after a restart.
+- **One roady version per project at a time.** Releases before the M1 fixes
+  use a different lock protocol.

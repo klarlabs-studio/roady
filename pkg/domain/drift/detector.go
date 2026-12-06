@@ -2,6 +2,7 @@ package drift
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
@@ -18,24 +19,63 @@ func NewDriftDetector() *DriftDetector {
 	return &DriftDetector{}
 }
 
-// DetectIntentDrift checks if the current spec differs from the locked spec snapshot.
+// DetectIntentDrift reports how the current spec differs from the locked
+// snapshot the plan was made from: one finding per changed spec, feature or
+// requirement, naming it and the fields that moved. A change the v1 spec hash
+// could not see (a title, priority or dependency edited by hand) says so, so
+// a project upgrading to the v2 hash knows why it appears now.
 func (d *DriftDetector) DetectIntentDrift(current, locked *spec.ProductSpec) []Issue {
-	if locked == nil {
+	if locked == nil || current.Hash() == locked.Hash() {
 		return nil
 	}
-
-	if current.Hash() != locked.Hash() {
-		return []Issue{{
-			ID:       "intent-drift",
-			Type:     DriftTypeSpec,
-			Category: CategoryMismatch,
-			Severity: SeverityMedium,
-			Message:  "The Specification has changed since the Plan was last updated. Your intent and plan may be out of sync.",
-			Hint:     "Review the changes and run 'roady plan generate' to align your plan with the new Spec.",
-		}}
+	newlyVisible := spec.HashV1(current) == spec.HashV1(locked)
+	changes := spec.Diff(locked, current)
+	if len(changes) == 0 {
+		// Hash and Diff cover the same fields; this is a safety net.
+		changes = []spec.IntentChange{{Kind: "spec", ID: current.ID, Title: current.Title, Op: spec.ChangeModified}}
 	}
+	issues := make([]Issue, 0, len(changes))
+	for _, c := range changes {
+		msg := describeIntentChange(c)
+		if newlyVisible {
+			msg += " This edit was not detected before spec hash v2; it was made outside roady."
+		}
+		issues = append(issues, Issue{
+			ID:          fmt.Sprintf("intent-drift-%s-%s", c.Kind, c.ID),
+			Type:        DriftTypeSpec,
+			Category:    CategoryMismatch,
+			Severity:    SeverityMedium,
+			ComponentID: c.ID,
+			Message:     msg,
+			Hint:        "If the change is intended, run `roady drift accept` to adopt it (recorded in the audit log); otherwise restore spec.yaml. Change intent through `roady capture --reason` to keep it recorded.",
+		})
+	}
+	return issues
+}
 
-	return nil
+func describeIntentChange(c spec.IntentChange) string {
+	what := fmt.Sprintf("%s '%s'", strings.ToUpper(c.Kind[:1])+c.Kind[1:], c.ID)
+	if c.Kind == "requirement" && c.Feature != "" {
+		what += fmt.Sprintf(" (feature %s)", c.Feature)
+	}
+	with := ""
+	if len(c.Requirements) > 0 {
+		with = " with requirements " + strings.Join(c.Requirements, ", ")
+	}
+	switch c.Op {
+	case spec.ChangeAdded:
+		return what + " was added to the spec" + with + " since the plan was last updated."
+	case spec.ChangeRemoved:
+		return what + " was removed from the spec" + with + " since the plan was last updated."
+	}
+	parts := make([]string, 0, len(c.Fields))
+	for _, f := range c.Fields {
+		parts = append(parts, fmt.Sprintf("%s %q → %q", f.Name, f.From, f.To))
+	}
+	if len(parts) == 0 {
+		return what + " changed since the plan was last updated."
+	}
+	return what + " changed since the plan was last updated: " + strings.Join(parts, "; ") + "."
 }
 
 // DetectPlanDrift checks for mismatches between the spec and plan.
@@ -255,6 +295,44 @@ func (d *DriftDetector) SettleFinishedOrphans(issues []Issue, state *planning.Ex
 		issues[i].Severity = SeverityInfo
 		issues[i].Message = fmt.Sprintf("Task %s is %s under a feature the spec no longer has; kept as history.", is.ComponentID, st)
 		issues[i].Hint = fmt.Sprintf("Nothing to do. `roady plan prune` keeps it; to trace it, `roady move %s --feature <feature>`.", is.ComponentID)
+	}
+	return issues
+}
+
+// DetectStaleVerification reports verified tasks whose requirement changed
+// after they were verified. Verification proves one revision of the intent;
+// when the requirement moves on, "verified" no longer says the work meets it.
+// Tasks verified before revisions were recorded are not reported: there is
+// nothing to compare.
+func (d *DriftDetector) DetectStaleVerification(s *spec.ProductSpec, state *planning.ExecutionState) []Issue {
+	if s == nil || state == nil {
+		return nil
+	}
+	ids := make([]string, 0, len(state.TaskStates))
+	for id := range state.TaskStates {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	var issues []Issue
+	for _, id := range ids {
+		r := state.TaskStates[id]
+		if r.Status != planning.StatusVerified || r.VerifiedIntent == "" {
+			continue
+		}
+		req, feature, ok := s.FindRequirement(strings.TrimPrefix(id, "task-"))
+		if !ok || req.IntentHash() == r.VerifiedIntent {
+			continue
+		}
+		issues = append(issues, Issue{
+			ID:          "stale-verification-" + id,
+			Type:        DriftTypePlan,
+			Category:    CategoryStaleVerification,
+			Severity:    SeverityHigh,
+			ComponentID: id,
+			Message: fmt.Sprintf("%s is verified, but against an earlier revision of requirement '%s' (feature %s): the requirement changed after the verification. Its verified status no longer says the work meets the current intent.",
+				id, req.ID, feature),
+			Hint: fmt.Sprintf("Reopen it (`roady task reopen %s`), make the work meet the new requirement, then complete and verify it again.", id),
+		})
 	}
 	return issues
 }

@@ -1,0 +1,10 @@
+# Architecture decision records
+
+Significant decisions, one file each, numbered in the order they were taken.
+Larger designs with options and rollout live in [`../rfcs/`](../rfcs/).
+
+| ADR | Decision | Status |
+|---|---|---|
+| [0001](0001-file-locking.md) | Kernel advisory locks for every write to `.roady/`; one intent lock per read-modify-write | accepted |
+| [0002](0002-spec-hash-v2.md) | Versioned spec hash (v2) covering every intent field, with an explicit, audited migration | accepted |
+| [0003](0003-claim-ownership.md) | A claim is a lease held by an identity and fenced by a token; only the live holder moves the task | accepted |

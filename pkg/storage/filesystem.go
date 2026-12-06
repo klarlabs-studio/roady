@@ -20,6 +20,10 @@ const ProjectsDir = "projects"
 const SpecFile = "spec.yaml"
 const SpecLockFile = "spec.lock.json"
 const PlanFile = "plan.json"
+
+// IntentLockFile is locked (as intent.lock) while a use case rewrites the
+// spec, plan and spec lock together. It exists only while held.
+const IntentLockFile = "intent"
 const PolicyFile = "policy.yaml"
 const StateFile = "state.json"
 const EventsFile = "events.jsonl"
@@ -164,8 +168,7 @@ func (r *FilesystemRepository) SaveSpec(s *spec.ProductSpec) error {
 		return fmt.Errorf("failed to marshal spec: %w", err)
 	}
 
-	// G306: Use 0600 for files
-	return os.WriteFile(path, data, 0600)
+	return withFileLock(path, func() error { return writeFileAtomic(path, data, 0o600) })
 }
 
 func (r *FilesystemRepository) LoadSpec() (*spec.ProductSpec, error) {
@@ -203,7 +206,7 @@ func (r *FilesystemRepository) SaveSpecLock(s *spec.ProductSpec) error {
 		return fmt.Errorf("failed to marshal spec lock: %w", err)
 	}
 
-	return os.WriteFile(path, data, 0600)
+	return withFileLock(path, func() error { return writeFileAtomic(path, data, 0o600) })
 }
 
 func (r *FilesystemRepository) LoadSpecLock() (*spec.ProductSpec, error) {

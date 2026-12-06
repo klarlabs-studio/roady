@@ -23,6 +23,24 @@ func (e *ConflictError) Error() string {
 	return fmt.Sprintf("conflict: expected version %d but found %d; reload and retry", e.Expected, e.Actual)
 }
 
+// StateMissingError says the execution state file is gone while the audit
+// log still records task work. Read on, every task would look pending; the
+// state is restored from the log with `roady state rebuild`.
+type StateMissingError struct {
+	TaskEvents int
+	// Project is the sub-project name, empty for the root project.
+	Project string
+}
+
+func (e *StateMissingError) Error() string {
+	cmd := "roady state rebuild"
+	if e.Project != "" {
+		cmd = "roady -P " + e.Project + " state rebuild"
+	}
+	return fmt.Sprintf("execution state is missing: there is no state.json, but the audit log records %d task events, "+
+		"so every task would read as pending. Run `%s` to restore it from the log", e.TaskEvents, cmd)
+}
+
 // TaskResult captures the progress of a single task.
 type TaskResult struct {
 	Status       TaskStatus             `json:"status"`
@@ -48,6 +66,13 @@ type TaskResult struct {
 	// Accepted records that a person took a finished task as done without
 	// verifying it; nil otherwise, and on any task that is not done.
 	Accepted *Acceptance `json:"accepted,omitempty"`
+
+	// VerifiedIntent is the revision of the task's requirement
+	// (spec.Requirement.IntentHash) that the verification proved. Empty when
+	// the task is not verified, has no requirement, or was verified before
+	// revisions were recorded. Drift reports a verified task whose
+	// requirement has moved on (STALE_VERIFICATION).
+	VerifiedIntent string `json:"verified_intent,omitempty"`
 }
 
 // Acceptance is a person's word that a finished task is done, given without
@@ -109,6 +134,9 @@ func (s *ExecutionState) SetTaskStatus(taskID string, status TaskStatus) {
 	// An acceptance is of a finished task; reopening or verifying ends it.
 	if status != StatusDone {
 		result.Accepted = nil
+	}
+	if status != StatusVerified {
+		result.VerifiedIntent = ""
 	}
 	s.TaskStates[taskID] = result
 	s.UpdatedAt = time.Now()

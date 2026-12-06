@@ -1,8 +1,6 @@
 package spec
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"strings"
 )
@@ -98,29 +96,6 @@ type Check struct {
 type Constraint struct {
 	ID          string `json:"id" yaml:"id"`
 	Description string `json:"description" yaml:"description"`
-}
-
-// Hash returns a deterministic hash of the spec for drift detection.
-func (s *ProductSpec) Hash() string {
-	h := sha256.New()
-	_, _ = fmt.Fprintf(h, "%s:%s:%s", s.ID, s.Version, s.Title)
-
-	// Hash features and descriptions
-	for _, f := range s.Features {
-		h.Write([]byte(f.ID))
-		h.Write([]byte(f.Description))
-		for _, r := range f.Requirements {
-			h.Write([]byte(r.ID))
-			h.Write([]byte(r.Description))
-			// A check is part of the intent: loosening it must show up as a
-			// spec change. Hashed only when present, so specs without checks
-			// keep the hash they already had and existing locks stay valid.
-			if r.Check != nil {
-				_, _ = fmt.Fprintf(h, "check:%s|%s", r.Check.Run, r.Check.Manual)
-			}
-		}
-	}
-	return hex.EncodeToString(h.Sum(nil))
 }
 
 // Validate checks the spec for structural integrity.

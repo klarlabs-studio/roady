@@ -95,6 +95,7 @@ var agentProbes = []struct {
 func (c Context) WithSession(sessionID, agent string) Context {
 	if s := strings.TrimSpace(sessionID); s != "" {
 		c.SessionID = s
+		c.SessionGiven = true // the caller declared it
 	}
 	if a := strings.TrimSpace(agent); a != "" {
 		c.Agent = a

@@ -25,7 +25,7 @@ func (s *SpecService) ImportFromMarkdown(path string) (*spec.ProductSpec, error)
 		return nil, err
 	}
 
-	if err := s.repo.SaveSpec(productSpec); err != nil {
+	if err := withIntentLock(s.repo, func() error { return s.repo.SaveSpec(productSpec) }); err != nil {
 		return nil, fmt.Errorf("failed to save spec: %w", err)
 	}
 
@@ -110,9 +110,11 @@ func (s *SpecService) AnalyzeDirectory(root string) (*spec.ProductSpec, error) {
 		return nil, fmt.Errorf("no features found in directory: %s", root)
 	}
 
-	s.preserveExistingFeatureIDs(mergedSpec)
-
-	if err := s.repo.SaveSpec(mergedSpec); err != nil {
+	err = withIntentLock(s.repo, func() error {
+		s.preserveExistingFeatureIDs(mergedSpec)
+		return s.repo.SaveSpec(mergedSpec)
+	})
+	if err != nil {
 		return nil, fmt.Errorf("failed to save merged spec: %w", err)
 	}
 
@@ -195,6 +197,16 @@ type rootedRepository interface {
 // AddFeature adds a new functional unit to the spec. It writes no markdown:
 // intent lives in roady, and ROADMAP.md is rendered from goals.
 func (s *SpecService) AddFeature(title, description string) (*AddFeatureResult, error) {
+	var result *AddFeatureResult
+	err := withIntentLock(s.repo, func() error {
+		var err error
+		result, err = s.addFeature(title, description)
+		return err
+	})
+	return result, err
+}
+
+func (s *SpecService) addFeature(title, description string) (*AddFeatureResult, error) {
 	current, err := s.repo.LoadSpec()
 	if err != nil {
 		return nil, fmt.Errorf("failed to load spec: %w", err)

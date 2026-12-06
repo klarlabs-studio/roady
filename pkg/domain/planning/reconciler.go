@@ -54,6 +54,10 @@ func (r *PlanReconciler) Reconcile(existing *Plan, proposedTasks []Task, opts Re
 		UpdatedAt:      time.Now(),
 		Tasks:          make([]Task, 0),
 	}
+	if existing != nil {
+		// The new plan replaces the one it was derived from, not a later one.
+		newPlan.Version = existing.Version
+	}
 
 	// Process proposed tasks
 	for _, proposed := range proposedTasks {

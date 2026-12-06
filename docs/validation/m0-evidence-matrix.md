@@ -533,3 +533,34 @@ documentation and fixture scripts changed; no Go code changed.
 `test/e2e` skips locally unless `dist/roady` exists. CI builds it first
 (`.github/workflows/ci.yml`), so a plain local `go test ./...` reports `ok`
 without exercising the e2e suite.
+
+## M1 results
+
+M1 fixed the P0 gaps G1, G2, G10, G3, G4, G5, G6 and G11, and the two lock
+weaknesses, on branch `fix/m1-trust`. For each gap, a fixture expectation
+went from FAIL to PASS, and a Go regression test sits next to the fix.
+Results from re-running every fixture against a build of the branch
+(`SIZES=1000`) are in [`m1-results.tsv`](m1-results.tsv): 109 pass and 13
+fail. No expectation went from PASS to FAIL.
+
+| Gap | Fixture (M0 → M1) | Regression tests | Decision |
+|---|---|---|---|
+| G1 lost plan/spec writes | `f5 no-lost-plan-writes`: FAIL (kept 5–9 of 12) → PASS (12 of 12, 3 of 3 runs) | `TestConcurrentCapturesAreAllKept`, `TestSavePlan_ConflictDetected`, `TestPlanAndSpecWritesAreAtomic` | [ADR 0001](../adr/0001-file-locking.md) |
+| Lock older than 30 s broken | not a fixture | `TestLockOfALiveHolderIsNeverBroken` (failed before the fix) | ADR 0001 |
+| Two waiters break one stale lock | not a fixture | `TestLeftoverLockAdmitsOneHolderAtATime` (reproduced 2 holders at once before the fix) | ADR 0001 |
+| G2 rebuild drops evidence and blocks | `f2 rebuild-evidence`, `rebuild-block-reason`: FAIL → PASS | `TestRebuildKeepsWhatStatusesRestOn`, `TestRebuildUnblockClearsTheReason` | — |
+| G10 missing state looks all-pending | `f2 missing-state-is-visible`: FAIL → PASS | `TestMissingStateWithHistoryIsReported`, `TestMissingStateWithoutHistoryIsEmpty` | Fail closed: reads and writes name `roady state rebuild` |
+| G3 incomplete spec hash, unnamed finding | `f3 hand-edit-title`, `drift-names-requirement`: FAIL → PASS | `TestHashV2*`, `TestDiffNamesTheChangedRequirement`, `TestIntentDriftNamesTheRequirement`, `TestTitleEditIsIntentDriftAndMarkedAsNewlyVisible` | D2: explicit migration, [ADR 0002](../adr/0002-spec-hash-v2.md) |
+| G4 verified against old intent | `f3 verified-against-old-intent`: FAIL → PASS | `TestVerifiedAgainstOldIntentIsReported`, `TestVerifyRecordsTheIntentItProved` | Report `STALE_VERIFICATION`; no automatic reopen |
+| G5 non-holder transitions | `f5 non-holder-complete`, `non-holder-block`, `stale-holder-complete`: FAIL → PASS | `TestOnlyTheHolderMovesAClaimedTask`, `TestExpiredHolderCannotCompleteTheTaskItLost`, `TestLapsedClaimMustBeReclaimed`, `TestPersonOverridesAClaimWithAReason` | D4: CLI `--override "<reason>"`, audited; none over MCP |
+| G6 renew after restart | `f5 renew-after-restart`: FAIL → PASS | `TestHolderRenewsAfterRestart`, `TestCLIHolderRenewsAcrossInvocations`, `TestAnonymousAgentsAreToldApartBySession`, `TestRenewClaimOverMCP` | D1: identity-held lease, [ADR 0003](../adr/0003-claim-ownership.md) |
+| G11 silent uncoordinated claim | `f5 clone-warns`: FAIL → PASS | `TestCoordinationScope`, `TestClaimsSayWhereCoordinationEnds` | D3: warn, [coordination.md](../coordination.md) |
+
+`f1 mcp-server-version` also reads PASS. That comes from running a local
+build instead of the release binary; G14 is unchanged.
+
+Still failing, and outside M1: G7 (`gated-fallback-names-project`), G8
+(`mcp-rejection-is-error`), G9 (`mcp-*-bounded`), G12
+(`worktree-rebuild-scope`), G13 (`setup-stays-in-project`), R9 (lightweight
+mode, five checks), and the #144 caveats (`deferred-visible`,
+`decision-log`).

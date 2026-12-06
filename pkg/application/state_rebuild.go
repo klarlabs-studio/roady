@@ -1,8 +1,10 @@
 package application
 
 import (
+	"errors"
 	"fmt"
 	"sort"
+	"time"
 
 	"github.com/felixgeelhaar/roady/pkg/domain"
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
@@ -45,7 +47,13 @@ func (s *StateRebuildService) Rebuild() (*planning.ExecutionState, *RebuildResul
 	}
 
 	current, err := s.repo.LoadState()
-	if err != nil {
+	var missing *planning.StateMissingError
+	switch {
+	case errors.As(err, &missing):
+		// Rebuilding is how a lost state comes back; there is nothing on
+		// disk to compare with.
+		current = nil
+	case err != nil:
 		return nil, nil, fmt.Errorf("load state: %w", err)
 	}
 
@@ -118,7 +126,13 @@ func (s *StateRebuildService) Save() (*RebuildResult, error) {
 		rebuilt.Version = current.Version
 	}
 
-	if err := s.repo.SaveState(rebuilt); err != nil {
+	save := s.repo.SaveState
+	if r, ok := s.repo.(interface {
+		RestoreState(*planning.ExecutionState) error
+	}); ok {
+		save = r.RestoreState
+	}
+	if err := save(rebuilt); err != nil {
 		return nil, fmt.Errorf("save state: %w", err)
 	}
 
@@ -127,6 +141,12 @@ func (s *StateRebuildService) Save() (*RebuildResult, error) {
 
 // applyEventToState folds one event into the state, returning whether it was
 // a task event the replay understood.
+//
+// A status is only as good as what it rests on, so the replay restores that
+// too: check runs (task.check), evidence (task.evidence and completions),
+// why a task is blocked, released claims and when work started and finished.
+// A rebuild that restored statuses alone produced verified tasks without
+// evidence (G2). Check output is not in the log and is not restored.
 //
 // Ownership is taken from task.started rather than from a dedicated
 // assignment event, because that is what actually records who picked the work
@@ -137,75 +157,152 @@ func applyEventToState(state *planning.ExecutionState, e *domain.Event) bool {
 		return false
 	}
 
-	action := e.Action
-
-	switch action {
+	switch e.Action {
 	case "task.started":
-		setStatus(state, taskID, planning.StatusInProgress)
+		setStatus(state, taskID, planning.StatusInProgress, e.Timestamp)
 		if e.Actor != "" && e.Actor != "system" {
 			state.SetTaskOwner(taskID, e.Actor)
 		}
 		return true
 
 	case "task.completed":
-		setStatus(state, taskID, planning.StatusDone)
-		if ev, ok := e.Metadata["evidence"].(string); ok && ev != "" {
-			appendEvidence(state, taskID, ev)
-		}
+		setStatus(state, taskID, planning.StatusDone, e.Timestamp)
+		appendEvidence(state, taskID, metaString(e.Metadata, "evidence"))
 		return true
 
 	case "task.blocked":
-		setStatus(state, taskID, planning.StatusBlocked)
+		setStatus(state, taskID, planning.StatusBlocked, e.Timestamp)
+		setBlock(state, taskID, e)
 		return true
 
 	case "task.unblocked":
-		setStatus(state, taskID, planning.StatusPending)
+		setStatus(state, taskID, planning.StatusPending, e.Timestamp)
 		return true
 
 	case "task.verified":
-		setStatus(state, taskID, planning.StatusVerified)
+		setStatus(state, taskID, planning.StatusVerified, e.Timestamp)
 		return true
 
 	case "task.accepted":
 		result, _ := state.GetTaskResult(taskID)
 		if result.Status == planning.StatusDone {
-			reason, _ := e.Metadata["reason"].(string)
-			result.Accepted = &planning.Acceptance{By: e.Actor, Reason: reason, At: e.Timestamp}
+			result.Accepted = &planning.Acceptance{By: e.Actor, Reason: metaString(e.Metadata, "reason"), At: e.Timestamp}
 			state.TaskStates[taskID] = result
 		}
 		return true
 
 	case "task.assign":
-		if assignee, ok := e.Metadata["assignee"].(string); ok && assignee != "" {
+		if assignee := metaString(e.Metadata, "assignee"); assignee != "" {
 			state.SetTaskOwner(taskID, assignee)
 		}
+		return true
+
+	case "task.evidence":
+		appendEvidence(state, taskID, metaString(e.Metadata, "evidence"))
+		return true
+
+	case "task.check":
+		appendCheck(state, taskID, e)
+		return true
+
+	case "task.claim_expired":
+		state.ReleaseClaim(taskID)
 		return true
 
 	case "task.transition":
 		// The transition event carries the resulting status directly, which
 		// is more reliable than re-deriving it from the event name.
-		if status, ok := e.Metadata["status"].(string); ok && status != "" {
-			setStatus(state, taskID, planning.TaskStatus(status))
+		if status := metaString(e.Metadata, "status"); status != "" {
+			setStatus(state, taskID, planning.TaskStatus(status), e.Timestamp)
+			switch planning.TaskStatus(status) {
+			case planning.StatusBlocked:
+				setBlock(state, taskID, e)
+			case planning.StatusVerified:
+				if intent := metaString(e.Metadata, "intent"); intent != "" {
+					r := state.TaskStates[taskID]
+					r.VerifiedIntent = intent
+					state.TaskStates[taskID] = r
+				}
+			}
 		}
-		if ev, ok := e.Metadata["evidence"].(string); ok && ev != "" {
-			appendEvidence(state, taskID, ev)
-		}
+		appendEvidence(state, taskID, metaString(e.Metadata, "evidence"))
 		return true
 	}
 
 	return false
 }
 
-func setStatus(state *planning.ExecutionState, taskID string, status planning.TaskStatus) {
-	result, _ := state.GetTaskResult(taskID)
-	result.Status = status
-	if status != planning.StatusDone {
-		result.Accepted = nil
+// setStatus applies a status as a live transition does: leaving a status
+// ends what belonged to it (a claim, a block, an acceptance), work starts
+// once and finishes when it is first done.
+func setStatus(state *planning.ExecutionState, taskID string, status planning.TaskStatus, at time.Time) {
+	state.SetTaskStatus(taskID, status)
+	result := state.TaskStates[taskID]
+	switch status {
+	case planning.StatusInProgress:
+		if result.StartedAt == nil {
+			result.StartedAt = timePtr(at)
+		}
+		result.CompletedAt = nil
+	case planning.StatusDone, planning.StatusVerified:
+		if result.CompletedAt == nil {
+			result.CompletedAt = timePtr(at)
+		}
+	case planning.StatusPending:
+		result.CompletedAt = nil
 	}
 	state.TaskStates[taskID] = result
 }
 
+func timePtr(t time.Time) *time.Time { return &t }
+
+// setBlock records why a task is blocked. The transition event carries the
+// person and the kind; the coordinator's task.blocked carries the reason
+// only, so a later transition event refines what it set.
+func setBlock(state *planning.ExecutionState, taskID string, e *domain.Event) {
+	result := state.TaskStates[taskID]
+	block := planning.Block{Kind: planning.BlockKind(metaString(e.Metadata, "kind")), Detail: metaString(e.Metadata, "reason"), At: e.Timestamp}
+	if e.Actor != "system" {
+		block.By = e.Actor
+	}
+	if block.Detail == "" && block.Kind == "" && block.By == "" && result.Block != nil {
+		return
+	}
+	result.Block = &block
+	state.TaskStates[taskID] = result
+}
+
+func appendCheck(state *planning.ExecutionState, taskID string, e *domain.Event) {
+	result, _ := state.GetTaskResult(taskID)
+	if result.Status == "" {
+		result.Status = planning.StatusPending
+	}
+	passed, _ := e.Metadata["passed"].(bool)
+	dirty, _ := e.Metadata["dirty"].(bool)
+	code := 0
+	switch v := e.Metadata["exit_code"].(type) {
+	case float64:
+		code = int(v)
+	case int:
+		code = v
+	}
+	result.Checks = append(result.Checks, planning.CheckResult{
+		Kind:     metaString(e.Metadata, "kind"),
+		Command:  metaString(e.Metadata, "command"),
+		Passed:   passed,
+		ExitCode: code,
+		Commit:   metaString(e.Metadata, "commit"),
+		Dirty:    dirty,
+		By:       e.Actor,
+		At:       e.Timestamp,
+	})
+	state.TaskStates[taskID] = result
+}
+
 func appendEvidence(state *planning.ExecutionState, taskID, evidence string) {
+	if evidence == "" {
+		return
+	}
 	result, _ := state.GetTaskResult(taskID)
 	for _, existing := range result.Evidence {
 		if existing == evidence {

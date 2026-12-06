@@ -239,8 +239,41 @@ func (c *Coordinator) ClaimTask(ctx context.Context, taskID, owner string, opt C
 	return replaced, nil
 }
 
-// CompleteTask completes a task and returns newly unlocked task IDs.
+// Claimant is who asks to move a claimed task. The holder check runs on the
+// state it is about to change, inside the same load and versioned save, so a
+// claim taken over in between cannot slip past it. A zero Claimant skips the
+// check: callers that act on recorded evidence (a commit naming the task).
+type Claimant struct {
+	Name    string
+	Session string
+	// Override lets a person move the task whoever holds it; the caller
+	// records why.
+	Override bool
+	// Now is the clock; nil means time.Now.
+	Now func() time.Time
+}
+
+// Check returns nil when who may move taskID in state (see Claimant).
+func (who Claimant) Check(state *planning.ExecutionState, taskID string) error {
+	if who.Name == "" || who.Override {
+		return nil
+	}
+	now := time.Now
+	if who.Now != nil {
+		now = who.Now
+	}
+	return state.CheckHolder(taskID, who.Name, who.Session, now())
+}
+
+// CompleteTask completes a task and returns newly unlocked task IDs, without
+// checking who holds its claim.
 func (c *Coordinator) CompleteTask(ctx context.Context, taskID, evidence string) ([]string, error) {
+	return c.CompleteTaskAs(ctx, taskID, evidence, Claimant{})
+}
+
+// CompleteTaskAs completes a task for who, who must hold its live claim
+// (unless overriding), and returns newly unlocked task IDs.
+func (c *Coordinator) CompleteTaskAs(ctx context.Context, taskID, evidence string, who Claimant) ([]string, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -263,6 +296,10 @@ func (c *Coordinator) CompleteTask(ctx context.Context, taskID, evidence string)
 	}
 	if state == nil {
 		return nil, ErrNoState
+	}
+
+	if err := who.Check(state, taskID); err != nil {
+		return nil, err
 	}
 
 	// Check current status allows completion
@@ -330,6 +367,12 @@ func (c *Coordinator) AcceptTasks(ctx context.Context, taskIDs []string, a plann
 
 // BlockTaskWith blocks a task and records why.
 func (c *Coordinator) BlockTaskWith(ctx context.Context, taskID string, why planning.Block) error {
+	return c.BlockTaskAs(ctx, taskID, why, Claimant{})
+}
+
+// BlockTaskAs blocks a task for who, who must hold its live claim when it is
+// claimed (unless overriding).
+func (c *Coordinator) BlockTaskAs(ctx context.Context, taskID string, why planning.Block, who Claimant) error {
 	reason := why.Detail
 	c.mu.Lock()
 	defer c.mu.Unlock()
@@ -340,6 +383,10 @@ func (c *Coordinator) BlockTaskWith(ctx context.Context, taskID string, why plan
 	}
 	if state == nil {
 		return ErrNoState
+	}
+
+	if err := who.Check(state, taskID); err != nil {
+		return err
 	}
 
 	currentStatus := state.GetTaskStatus(taskID)
@@ -445,6 +492,12 @@ func (c *Coordinator) ReopenTask(ctx context.Context, taskID string) error {
 
 // VerifyTask marks a completed task as verified.
 func (c *Coordinator) VerifyTask(ctx context.Context, taskID, verifier string) error {
+	return c.VerifyTaskAgainst(ctx, taskID, verifier, "")
+}
+
+// VerifyTaskAgainst verifies a task and records intent, the revision of its
+// requirement the verification proved (empty when it has none).
+func (c *Coordinator) VerifyTaskAgainst(ctx context.Context, taskID, verifier, intent string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -467,6 +520,11 @@ func (c *Coordinator) VerifyTask(ctx context.Context, taskID, verifier string) e
 	}
 
 	state.SetTaskStatus(taskID, planning.StatusVerified)
+	if intent != "" {
+		r := state.TaskStates[taskID]
+		r.VerifiedIntent = intent
+		state.TaskStates[taskID] = r
+	}
 	return c.stateRepo.Save(ctx, state)
 }
 

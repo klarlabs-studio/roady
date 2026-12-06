@@ -130,6 +130,9 @@ func (s *DriftService) DetectDrift(ctx context.Context) (*drift.Report, error) {
 	// person changes the requirement, re-scopes the task, or unblocks it.
 	report.Issues = append(report.Issues, needsDecisionIssues(state)...)
 
+	// 2d. Verified against an intent that has since changed.
+	report.Issues = append(report.Issues, s.detector.DetectStaleVerification(spec, state)...)
+
 	// 3. Policy vs State (Policy Drift)
 	violations, _ := s.policy.CheckCompliance()
 	if policyIssues := s.detector.DetectPolicyDrift(violations); len(policyIssues) > 0 {

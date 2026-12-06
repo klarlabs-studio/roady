@@ -492,7 +492,13 @@ func (s *Server) handleTransitionTask(ctx context.Context, args TransitionTaskAr
 	if err != nil {
 		return mcpErr(fmt.Sprintf("Failed to transition task '%s' with event '%s': %v", args.TaskID, args.Event, err)), nil
 	}
-	return fmt.Sprintf("Task %s transitioned with event %s successfully", args.TaskID, args.Event), nil
+	msg := fmt.Sprintf("Task %s transitioned with event %s successfully", args.TaskID, args.Event)
+	if args.Event == "start" {
+		if note := svc.Task.CoordinationNote(); note != "" {
+			msg += ". Note: " + note
+		}
+	}
+	return msg, nil
 }
 
 func (s *Server) handleDetectDrift(ctx context.Context, args DetectDriftArgs) (any, error) {

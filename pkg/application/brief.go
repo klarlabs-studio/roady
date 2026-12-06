@@ -37,6 +37,9 @@ type TaskBrief struct {
 	NeedsDecision []NeedsDecision `json:"needs_decision,omitempty"`
 	// Decisions are the standing decisions that apply to the task.
 	Decisions []BriefDecision `json:"decisions,omitempty"`
+	// Coordination says how far claims reach when it is not every checkout
+	// (docs/coordination.md); empty otherwise.
+	Coordination string `json:"coordination,omitempty"`
 }
 
 // BriefTask is the task the brief is about.
@@ -168,6 +171,7 @@ func (s *TaskService) BriefWithDueOrder(ctx context.Context, owner string, sortD
 			}
 		}
 		brief.Task = bt
+		brief.Coordination = s.CoordinationNote()
 		if sp, err := s.repo.LoadSpec(); err == nil {
 			brief.Decisions = decisionsForTask(sp, task)
 		}
@@ -261,6 +265,9 @@ func (b *TaskBrief) render() string {
 	w.WriteString("\n")
 	if b.Claim != nil {
 		fmt.Fprintf(&w, "Claim: yours until %s; roady next renews it\n", b.Claim.ExpiresAt.Local().Format("15:04"))
+	}
+	if b.Coordination != "" {
+		fmt.Fprintf(&w, "Note: %s\n", b.Coordination)
 	}
 	for _, d := range b.Decisions {
 		fmt.Fprintf(&w, "Decided: %s — %s (%s)\n", d.Title, d.Choice, d.ID)
