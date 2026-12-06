@@ -1,0 +1,122 @@
+f1-onboarding	R1	init	PASS	roady init creates a project
+f1-onboarding	R1	setup-claude-code	PASS	setup claude-code succeeds
+f1-onboarding	R1	setup-mcp-json	PASS	setup writes .mcp.json with the roady server
+f1-onboarding	R1	setup-stays-in-project	FAIL	project setup writes nothing under HOME (wrote: ./.claude/commands/roady-review.md ./.claude/commands/roady-task.md ./.claude/commands/roady-status.md )
+f1-onboarding	R1	setup-codex	PASS	setup codex succeeds
+f1-onboarding	R1	setup-gemini	PASS	setup gemini succeeds
+f1-onboarding	R1	setup-cursor	PASS	setup cursor succeeds
+f1-onboarding	R1	setup-opencode	PASS	setup opencode succeeds
+f1-onboarding	R1	setup-copilot	PASS	setup copilot succeeds
+f1-onboarding	R1	setup-kiro	PASS	setup kiro succeeds
+f1-onboarding	R1	doctor	PASS	roady doctor passes on a fresh project
+f1-onboarding	R1	capture	PASS	capture a requirement with a check
+f1-onboarding	R1	approve	PASS	a person approves the plan (CLI)
+f1-onboarding	R1	next-names-task	PASS	roady next names the task to start
+f1-onboarding	R1	start	PASS	start the task
+f1-onboarding	R1	complete	PASS	complete the task
+f1-onboarding	R1	git-sync	PASS	git sync links the marked commit
+f1-onboarding	R1	verify	PASS	verify passes with check + commit evidence
+f1-onboarding	R7	mcp-server-version	PASS	MCP serverInfo.version matches roady --version (dev)
+f1-onboarding	R1	mcp-next	PASS	roady_next answers over MCP
+f2-multi-session	R3	ready-set	PASS	ready set is the three independent tasks
+f2-multi-session	R3	dep-gate	PASS	publish cannot start before its dependencies
+f2-multi-session	R2	brief-after-restart	PASS	a new process gets the same brief, naming the next task
+f2-multi-session	R2	brief-shows-blocker	PASS	the brief says a blocker waits on a person
+f2-multi-session	R2	mirror-recovers	PASS	with .git/roady gone, the mirror restores task state
+f2-multi-session	R2	missing-state-is-visible	PASS	missing state.json is reported, not shown as all-pending
+f2-multi-session	R2	rebuild-statuses	PASS	state rebuild restores every task status
+f2-multi-session	R2	rebuild-evidence	PASS	state rebuild keeps check results and commit evidence
+f2-multi-session	R2	rebuild-block-reason	PASS	state rebuild keeps the block reason
+f2-multi-session	R3	publish-unlocked	PASS	publish is ready once its dependencies are done
+f3-changed-requirement	R5	hand-edit-title	PASS	a hand edit of a requirement title is reported as intent drift
+f3-changed-requirement	R5	hand-edit-check	PASS	a hand-loosened check is reported as intent drift
+f3-changed-requirement	R5	drift-names-requirement	PASS	the intent-drift finding names the changed requirement
+f3-changed-requirement	R5	unmapped-requirement	PASS	a requirement with no task is reported as MISSING
+f3-changed-requirement	R5	regression-not-intent	PASS	an implementation regression is REGRESSION, not intent drift
+f3-changed-requirement	R5	intent-change-reapproval	PASS	an intent change returns the plan to pending, naming the requirement
+f3-changed-requirement	R5	intent-change-reason	PASS	the reason is in the task history
+f3-changed-requirement	R5	verified-against-old-intent	PASS	a task verified against the old intent is flagged or reopened
+f4-failing-check	R4	check-fails	PASS	task check reports the failing check (non-zero)
+f4-failing-check	R4	sync-completes	PASS	a marked commit + git sync records completion
+f4-failing-check	R4	verify-refused	PASS	verify refuses while the check fails
+f4-failing-check	R4	override-no-help	PASS	--override does not lift a failing check
+f4-failing-check	R4	not-verified	PASS	task stays done, not verified
+f4-failing-check	R4	dirty-recorded	PASS	a pass on uncommitted code is recorded as dirty
+f4-failing-check	R4	verify-after-fix	PASS	verify passes after the committed fix
+f4-failing-check	R4	mcp-no-manual-confirm	PASS	MCP cannot confirm a manual check
+f4-failing-check	R4	mcp-no-override	PASS	MCP verify ignores an override and refuses
+f4-failing-check	R4	cli-manual-confirm	PASS	a person confirms the manual check on the CLI
+f4-failing-check	R5	regression-ci	PASS	drift --checks --fail-on high fails CI on a regression
+f4-failing-check	R4	reopen	PASS	a regressed task can be reopened
+f5-concurrency-isolation	R8	one-checkout-one-winner	PASS	8 racers in one checkout: one claim wins
+f5-concurrency-isolation	R8	worktrees-one-winner	PASS	6 racers across 3 worktrees: one claim wins
+f5-concurrency-isolation	R8	no-lost-state-updates	PASS	8 parallel starts of distinct tasks all persist
+f5-concurrency-isolation	R8	no-lost-plan-writes	PASS	12 parallel captures: every reported success persists (12)
+f5-concurrency-isolation	R11	audit-intact-after-race	PASS	audit chain verifies after concurrent appends
+f5-concurrency-isolation	R8	clone-warns	PASS	a claim in an independent clone is refused or warned as uncoordinated
+f5-concurrency-isolation	R8	non-holder-complete	PASS	a non-holder cannot complete a claimed task
+f5-concurrency-isolation	R8	non-holder-block	PASS	a non-holder cannot block a claimed task
+f5-concurrency-isolation	R8	renew-same-session	PASS	the holder renews in its own session
+f5-concurrency-isolation	R8	renew-after-restart	PASS	the holder renews after a restart (new session, same identity)
+f5-concurrency-isolation	R8	claim-holds	PASS	another agent cannot take a live claim
+f5-concurrency-isolation	R8	expired-takeover	PASS	after expiry another agent takes the task
+f5-concurrency-isolation	R8	stale-holder-complete	PASS	the expired holder cannot complete the task it lost
+f5-concurrency-isolation	R8	expiry-in-history	PASS	the expiry is in the task history
+f5-concurrency-isolation	R8	worktree-rebuild-scope	FAIL	state rebuild in a worktree keeps other worktrees' claims (dry run would release them)
+f5-concurrency-isolation	R6	root-untouched	PASS	CLI -P/ROADY_PROJECT and MCP project= writes leave the root byte-identical
+f5-concurrency-isolation	R6	sub-has-writes	PASS	the sub-project holds the writes
+f5-concurrency-isolation	R6	gated-fallback-names-project	FAIL	a refused gated MCP call names the CLI command for the same project (says: Run `roady plan reject`)
+f5-concurrency-isolation	R6	standalone-isolated	PASS	a standalone project beside it does not touch it
+f6-scale	R10	ready-p95-1000	PASS	filtered ready query ≤1s at 1000 tasks (max 11 ms)
+f6-scale	R3	ready-set-1000	PASS	ready set is exactly the 500 unblocked tasks
+f6-scale	R10	brief-size-1000	PASS	roady next --json within 4096 bytes (887)
+f6-scale	R10	cli-task-ready-bounded-1000	PASS	roady task ready output bounded (34940 bytes)
+f6-scale	R10	mcp-task.list-bounded-1000	PASS	MCP task.list first result ≤ 65536 bytes (5957 bytes, 0.0s)
+f6-scale	R10	mcp-next-bounded-1000	PASS	MCP next first result ≤ 65536 bytes (1481 bytes, 0.01s)
+f6-scale	R10	mcp-plan.get-bounded-1000	FAIL	MCP plan.get first result ≤ 65536 bytes (182954 bytes, 0.0s)
+f6-scale	R10	mcp-spec.get-bounded-1000	FAIL	MCP spec.get first result ≤ 65536 bytes (130726 bytes, 0.01s)
+f6-scale	R10	mcp-state.get-bounded-1000	PASS	MCP state.get first result ≤ 65536 bytes (64003 bytes, 0.0s)
+j3-personal	R9	init-no-git	PASS	init works outside a git repository
+j3-personal	R9	capture-deadline	PASS	capture a task with a due date and priority
+j3-personal	R9	capture-waiting	PASS	capture a waiting-for item
+j3-personal	R9	bad-date-rejected	PASS	an invalid date is rejected without a write
+j3-personal	R9	naive-time-rejected	PASS	a timestamp without a timezone is rejected
+j3-personal	R9	what-matters-today	PASS	next --sort-due leads with the nearest deadline
+j3-personal	R9	brief-no-git-ceremony	FAIL	the brief in a non-git workspace does not ask for commits
+j3-personal	R9	start-without-approval	FAIL	start a small task without approving a plan
+j3-personal	R9	complete	PASS	complete it
+j3-personal	R9	waiting-state	FAIL	mark the other as waiting (a first-class state)
+j3-personal	R9	defer	FAIL	defer the waiting item to a date
+j3-personal	R9	edit-due	PASS	move its deadline instead (available today)
+j3-personal	R9	drift-quiet	PASS	drift does not fail a personal inbox
+j3-personal	R9	status-quiet	FAIL	status does not shout DRIFT for info-only inbox notes
+j3-personal	R9	next-day	PASS	a new session retrieves the open item with its deadline
+issues	#144	gate-waits	PASS	the gate cannot start while B is open
+issues	#144	approval-kept	PASS	deferral keeps the approved plan approved
+issues	#144	gate-ready	PASS	the gate is ready after the deferral
+issues	#144	reason-recorded	PASS	the reason is in B's history
+issues	#144	not-blocked-not-done	PASS	B is neither blocked nor done
+issues	#144	deferred-visible	FAIL	B is shown as deferred (a first-class state or label)
+issues	#144	decision-log	FAIL	the CHANGELOG's 'decision log' holds the reason
+issues	#144	mcp-reason	PASS	MCP capture accepts a reason
+issues	#149	approve-none	PASS	client=none: refused within 20s, nothing changed (0.0s)
+issues	#149	approve-ignore	PASS	client=ignore: refused within 20s, nothing changed (15.0s)
+issues	#149	approve-decline	PASS	client=decline: refused within 20s, nothing changed (0.0s)
+issues	#149	approve-accept	PASS	user accepts: plan approved
+issues	#149	confirmed-audited	PASS	the confirmation is in the audit log
+issues	#151	cli-set	PASS	add --due sets a date
+issues	#151	cli-update	PASS	edit --due updates it
+issues	#151	cli-shows	PASS	task list shows the date
+issues	#151	cli-clear	PASS	edit --due '' clears it
+issues	#151	cli-cleared	PASS	the cleared date is gone
+issues	#151	cli-tz	PASS	an RFC3339 timestamp with zone is accepted
+issues	#151	cli-invalid	PASS	an invalid date is refused
+issues	#151	cli-overdue	PASS	status --due overdue lists overdue work
+issues	#151	mcp-set	PASS	MCP capture sets due_date
+issues	#151	mcp-idempotent	PASS	the same MCP capture again writes nothing
+issues	#151	mcp-invalid	PASS	MCP refuses an invalid date without a write
+issues	R7	mcp-rejection-is-error	FAIL	a rejected MCP capture sets isError, as the CLI exits non-zero
+issues	#154	root-unchanged	PASS	goal add / add with -P leave the root byte-identical
+issues	#154	sub-plan	PASS	the sub-project has the task
+issues	#154	sub-goal	PASS	the sub-project has the goal
+issues	#154	sub-audit	PASS	the sub-project's audit log has the captures
