@@ -28,9 +28,9 @@ const (
 	// CategoryStaleVerification: a task was verified against an earlier
 	// revision of its requirement than the one the spec states now.
 	CategoryStaleVerification DriftCategory = "STALE_VERIFICATION"
-	CategoryUnplanned      DriftCategory = "UNPLANNED"      // Work done outside the spec, on purpose; informational
-	CategoryConflict       DriftCategory = "CONFLICT"       // An agent reported work it cannot do as specified; a person decides
-	CategoryLink           DriftCategory = "LINK"           // A task names its feature by title or slug, not by id
+	CategoryUnplanned         DriftCategory = "UNPLANNED" // Work done outside the spec, on purpose; informational
+	CategoryConflict          DriftCategory = "CONFLICT"  // An agent reported work it cannot do as specified; a person decides
+	CategoryLink              DriftCategory = "LINK"      // A task names its feature by title or slug, not by id
 )
 
 type Severity string
