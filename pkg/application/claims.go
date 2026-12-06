@@ -265,3 +265,15 @@ func orPending(st planning.TaskStatus) planning.TaskStatus {
 	}
 	return st
 }
+
+// CoordinationNote says how far this project's claims reach, or "" when every
+// checkout that could work on it shares them. Start results and the brief
+// carry it, so a claim in an uncoordinated checkout does not pass as safe.
+func (s *TaskService) CoordinationNote() string {
+	if r, ok := s.repo.(interface {
+		CoordinationScope() planning.CoordinationScope
+	}); ok {
+		return r.CoordinationScope().Note()
+	}
+	return ""
+}

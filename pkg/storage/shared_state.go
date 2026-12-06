@@ -4,6 +4,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 )
 
 // Execution state is shared by every worktree of a git repository: it lives
@@ -108,4 +110,16 @@ func (r *FilesystemRepository) StateLocation() (path string, shared bool) {
 	}
 	p, _ := r.ResolvePath(StateFile)
 	return p, false
+}
+
+// CoordinationScope reports how far this project's claims reach: shared by
+// the repository's worktrees, or kept in this checkout, and whether the
+// repository has remotes (so clones that do not share them may exist).
+func (r *FilesystemRepository) CoordinationScope() planning.CoordinationScope {
+	if r.sharedStatePath() == "" {
+		return planning.CoordinationScope{}
+	}
+	common, _, _ := gitCommonDir(r.root)
+	cfg, err := os.ReadFile(filepath.Join(common, "config")) // #nosec G304 -- the repository's own git config
+	return planning.CoordinationScope{Shared: true, Remotes: err == nil && strings.Contains(string(cfg), "[remote \"")}
 }

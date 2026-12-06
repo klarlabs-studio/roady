@@ -192,3 +192,23 @@ func expireLease(t *testing.T, repo *storage.FilesystemRepository, taskID string
 		t.Fatal(err)
 	}
 }
+
+// Outside a shared state (here: not a git repository), starting a task and
+// the brief both say the claim is visible in this checkout only (G11).
+func TestClaimsSayWhereCoordinationEnds(t *testing.T) {
+	dir := claimsProject(t, "1h", "task-a")
+	svc, _ := agentIn(dir, "")
+	if err := svc.TransitionTask("task-a", "start", "alpha", ""); err != nil {
+		t.Fatal(err)
+	}
+	if note := svc.CoordinationNote(); !strings.Contains(note, "this checkout only") {
+		t.Fatalf("note: %q", note)
+	}
+	brief, err := svc.Brief(t.Context(), "alpha")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(brief.Render(), "this checkout only") {
+		t.Errorf("the brief does not say where claims reach:\n%s", brief.Render())
+	}
+}

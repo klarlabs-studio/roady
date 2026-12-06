@@ -74,6 +74,11 @@ func createTaskCommand(use, short, event string) *cobra.Command {
 				}
 			}
 			fmt.Printf("Task %s transition '%s' successful.\n", taskID, event)
+			if event == "start" {
+				if note := service.CoordinationNote(); note != "" {
+					fmt.Printf("Note: %s (docs/coordination.md).\n", note)
+				}
+			}
 			return nil
 		},
 	}
