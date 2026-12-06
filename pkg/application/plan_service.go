@@ -134,6 +134,20 @@ func (s *PlanService) UpdatePlan(tasks []planning.Task) (*planning.Plan, []strin
 // ReconcilePlan merges new tasks with the existing plan state, returning any
 // feature links it could not resolve.
 func (s *PlanService) ReconcilePlan(proposedTasks []planning.Task) (*planning.Plan, []string, error) {
+	var plan *planning.Plan
+	var warnings []string
+	err := retryOnConflict(s.repo, func() error {
+		var err error
+		plan, warnings, err = s.reconcilePlan(proposedTasks)
+		return err
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	return plan, warnings, nil
+}
+
+func (s *PlanService) reconcilePlan(proposedTasks []planning.Task) (*planning.Plan, []string, error) {
 	spec, err := s.repo.LoadSpec()
 	if err != nil {
 		return nil, nil, fmt.Errorf("load spec: %w", err)
@@ -199,7 +213,8 @@ func (s *PlanService) ApprovePlan() error {
 // ApprovePlanWithActor atomically approves the plan and initializes task states.
 func (s *PlanService) ApprovePlanWithActor(actor string) error {
 	ctx := context.Background()
-	if err := s.coordinator.ApprovePlan(ctx, actor); err != nil {
+	err := withIntentLock(s.repo, func() error { return s.coordinator.ApprovePlan(ctx, actor) })
+	if err != nil {
 		if err == project.ErrNoPlan {
 			return fmt.Errorf("no plan found to approve")
 		}
@@ -209,6 +224,10 @@ func (s *PlanService) ApprovePlanWithActor(actor string) error {
 }
 
 func (s *PlanService) PrunePlan() error {
+	return withIntentLock(s.repo, s.prunePlan)
+}
+
+func (s *PlanService) prunePlan() error {
 	spec, err := s.repo.LoadSpec()
 	if err != nil {
 		return err
@@ -296,6 +315,10 @@ func (s *PlanService) pruneOrphanedState(plan *planning.Plan) error {
 }
 
 func (s *PlanService) RejectPlan() error {
+	return withIntentLock(s.repo, s.rejectPlan)
+}
+
+func (s *PlanService) rejectPlan() error {
 	plan, err := s.repo.LoadPlan()
 	if err != nil {
 		return err

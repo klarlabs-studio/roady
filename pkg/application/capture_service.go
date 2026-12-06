@@ -2,6 +2,7 @@ package application
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
@@ -159,8 +160,27 @@ const (
 )
 
 // Capture applies doc atomically: either every item is applied or none is.
-// Sending the same document twice changes nothing the second time.
+// Sending the same document twice changes nothing the second time. Captures
+// from concurrent processes are applied one after the other, each to the
+// intent the previous one left.
 func (s *CaptureService) Capture(doc CaptureDoc, opts CaptureOptions) (*CaptureResult, error) {
+	var result *CaptureResult
+	err := retryOnConflict(s.repo, func() error {
+		var err error
+		result, err = s.capture(doc, opts)
+		return err
+	})
+	if err != nil {
+		var conflict *planning.ConflictError
+		if errors.As(err, &conflict) {
+			return nil, fmt.Errorf("save plan: plan.json kept changing under this capture (another writer outside roady's lock); nothing was written, send it again: %w", err)
+		}
+		return result, err
+	}
+	return result, nil
+}
+
+func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureResult, error) {
 	actor, dryRun := opts.Actor, opts.DryRun
 	result := &CaptureResult{Created: []string{}, Updated: []string{}, DryRun: dryRun}
 
@@ -216,13 +236,16 @@ func (s *CaptureService) Capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 	}
 
 	nextPlan.UpdatedAt = time.Now()
+	// The plan goes first: its version check is what detects a writer that
+	// did not hold the intent lock, and it must fail before anything else
+	// is written so the capture can run again from a clean load.
+	if err := s.repo.SavePlan(nextPlan); err != nil {
+		return nil, fmt.Errorf("save plan: %w", err)
+	}
 	if specChanged {
 		if err := s.repo.SaveSpec(nextSpec); err != nil {
 			return nil, fmt.Errorf("save spec: %w", err)
 		}
-	}
-	if err := s.repo.SavePlan(nextPlan); err != nil {
-		return nil, fmt.Errorf("save plan: %w", err)
 	}
 	// The lock records the intent the plan was made from, as plan updates
 	// already do; otherwise every capture would read as spec drift.

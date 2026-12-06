@@ -32,6 +32,9 @@ type Plan struct {
 	ApprovalStatus ApprovalStatus `json:"approval_status" yaml:"approval_status"`
 	CreatedAt      time.Time      `json:"created_at" yaml:"created_at"`
 	UpdatedAt      time.Time      `json:"updated_at" yaml:"updated_at"`
+	// Version counts writes. A save from a plan loaded at an older version
+	// fails with a ConflictError instead of replacing a write it never saw.
+	Version int `json:"version,omitempty" yaml:"version,omitempty"`
 }
 
 type TaskPriority string
