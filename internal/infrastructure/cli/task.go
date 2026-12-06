@@ -39,6 +39,11 @@ func createTaskCommand(use, short, event string) *cobra.Command {
 			policy := application.NewPolicyService(repo)
 			service := application.NewTaskService(repo, audit, policy)
 			taskID := args[0]
+			if override != "" && claimEvents[event] {
+				// A person moving a task someone else holds; audited with
+				// the reason and the holder overridden.
+				service = service.OverridingClaim(override)
+			}
 
 			// Same identity resolution as `roady task mine`, so ownership,
 			// per-owner WIP limits, and team-role checks all agree on who
@@ -89,8 +94,15 @@ unblocks it. Until then it shows in status and drift.`
 	if event == "verify" {
 		cmd.Flags().StringVar(&override, "override", "", "Verify without the evidence verify_requires_evidence asks for, recording this reason. Does not override a failing check.")
 	}
+	if claimEvents[event] {
+		cmd.Flags().StringVar(&override, "override", "", "Act on a task someone else holds the claim on (a person's decision), recording this reason and the holder in the audit log")
+	}
 	return cmd
 }
+
+// claimEvents are the transitions only a claim's holder makes, unless a
+// person overrides.
+var claimEvents = map[string]bool{"complete": true, "block": true, "stop": true}
 
 var taskQueryJSON bool
 
@@ -134,7 +146,12 @@ var taskRenewCmd = &cobra.Command{
 The lease is renewed whenever you run ` + "`roady next`" + ` (the session-start hook does,
 also after compaction) and each time the agent writes a file (the write-guard
 hook); this renews it explicitly. A claim nobody renews runs out and the task goes back to pending,
-so an agent that crashed does not hold it forever.`,
+so an agent that crashed does not hold it forever.
+
+A claim is held by who you are (ROADY_USER, git user.name or USER), not by
+the process: after a restart you renew it as the same name. Only the holder
+completes, blocks or stops a claimed task; a person can act on someone
+else's with --override "<reason>", which is audited.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		root, err := getProjectRoot()

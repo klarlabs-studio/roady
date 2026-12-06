@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
@@ -30,19 +31,82 @@ func (s *TaskService) leaseTTL() time.Duration {
 	return cfg.LeaseTTL(planning.DefaultLeaseTTL)
 }
 
-// session is the session the audit service stamps on events, if any.
-func (s *TaskService) session() string {
-	if p, ok := s.audit.(interface{ Provenance() provenance.Context }); ok {
-		return p.Provenance().SessionID
+// claimSession is the session a claim by holder is bound to.
+//
+// A named holder's claim is bound to a session only when the caller
+// declared one (ROADY_SESSION_ID, an MCP session_id): a session minted for
+// one CLI invocation identifies that process, not the holder. The anonymous
+// holder is told apart by session alone, so its claims always carry one,
+// minted or not. See docs/adr/0003-claim-ownership.md.
+func (s *TaskService) claimSession(holder string) string {
+	p, ok := s.audit.(interface{ Provenance() provenance.Context })
+	if !ok {
+		return ""
+	}
+	prov := p.Provenance()
+	if prov.SessionGiven || planning.IsAnonymousHolder(holder) {
+		return prov.SessionID
 	}
 	return ""
+}
+
+// systemActors act on recorded evidence rather than a claim of their own:
+// git sync completes the task a commit names. They are not checked against
+// the holder.
+var systemActors = map[string]bool{"git-automation": true}
+
+// claimant is who is asking to move a claimed task.
+func (s *TaskService) claimant(actor string) project.Claimant {
+	if systemActors[actor] {
+		return project.Claimant{}
+	}
+	return project.Claimant{Name: actor, Session: s.claimSession(actor), Override: s.claimOverride != ""}
+}
+
+// claimHolder is the holder of taskID's claim, if it is in progress under
+// one; read for the audit record of an override.
+func (s *TaskService) claimHolder(taskID string) string {
+	if s.claimOverride == "" {
+		return ""
+	}
+	st, err := s.repo.LoadState()
+	if err != nil || st == nil {
+		return ""
+	}
+	if r := st.TaskStates[taskID]; r.Status == planning.StatusInProgress && r.Lease != nil {
+		return r.Lease.Holder
+	}
+	return ""
+}
+
+// withOverride adds an override of someone else's claim to an event.
+func (s *TaskService) withOverride(meta map[string]interface{}, actor, holder string) map[string]interface{} {
+	if s.claimOverride == "" || holder == "" || strings.EqualFold(holder, actor) {
+		return meta
+	}
+	meta["claim_override"] = s.claimOverride
+	meta["claim_holder"] = holder
+	return meta
+}
+
+// logClaimHandoff records a holder's claim moving to a new session, as when
+// an agent renews after a restart.
+func (s *TaskService) logClaimHandoff(taskID, holder, from, to string) {
+	if s.audit == nil || from == "" || from == to {
+		return
+	}
+	_ = s.audit.Log("task.claim_renewed", holder, map[string]interface{}{
+		"task_id":      taskID,
+		"from_session": from,
+		"to_session":   to,
+	})
 }
 
 // claimTask starts taskID for owner under a lease. It retries when another
 // process saved the state in between: the retry sees that process's claim
 // and refuses, so two agents never both hold one task.
 func (s *TaskService) claimTask(taskID, owner string) (*planning.Lease, error) {
-	opt := project.ClaimOptions{Session: s.session(), TTL: s.leaseTTL()}
+	opt := project.ClaimOptions{Session: s.claimSession(owner), TTL: s.leaseTTL()}
 	var lastErr error
 	for i := 0; i < claimRetries; i++ {
 		replaced, err := s.coordinator.ClaimTask(context.Background(), taskID, owner, opt)
@@ -59,7 +123,7 @@ func (s *TaskService) claimTask(taskID, owner string) (*planning.Lease, error) {
 // not in progress under owner's live claim, so a holder learns it lost the
 // task instead of carrying on unaware.
 func (s *TaskService) RenewClaim(taskID, owner string) (*planning.Lease, error) {
-	ttl := s.leaseTTL()
+	ttl, session := s.leaseTTL(), s.claimSession(owner)
 	for i := 0; i < claimRetries; i++ {
 		state, err := s.repo.LoadState()
 		if err != nil {
@@ -71,11 +135,13 @@ func (s *TaskService) RenewClaim(taskID, owner string) (*planning.Lease, error) 
 			return nil, fmt.Errorf("task %s is %s, not in progress; start it to claim it", taskID, orPending(result.Status))
 		case result.Lease == nil:
 			return nil, fmt.Errorf("task %s has no claim to renew (claims are off, or it was started before they existed)", taskID)
-		case !result.Lease.HeldBy(owner, s.session()):
-			return nil, fmt.Errorf("task %s is claimed by %s, not %s", taskID, result.Lease.Holder, owner)
 		}
-		if !state.RenewClaim(taskID, owner, s.session(), ttl, time.Now()) {
-			return nil, fmt.Errorf("your claim on %s expired at %s; start it again to reclaim it", taskID, result.Lease.ExpiresAt.Format(time.RFC3339))
+		if err := state.CheckHolder(taskID, owner, session, time.Now()); err != nil {
+			return nil, err
+		}
+		renewed, from := state.RenewClaim(taskID, owner, session, ttl, time.Now())
+		if !renewed {
+			return nil, &planning.ClaimLapsedError{TaskID: taskID, ExpiresAt: result.Lease.ExpiresAt}
 		}
 		err = s.repo.SaveState(state)
 		var conflict *planning.ConflictError
@@ -85,6 +151,7 @@ func (s *TaskService) RenewClaim(taskID, owner string) (*planning.Lease, error) 
 		if err != nil {
 			return nil, err
 		}
+		s.logClaimHandoff(taskID, owner, from, session)
 		lease := state.TaskStates[taskID].Lease
 		return lease, nil
 	}
@@ -102,29 +169,43 @@ func (s *TaskService) renewHeld(owner string) {
 	if owner == "" {
 		return
 	}
-	ttl, session := s.leaseTTL(), s.session()
+	ttl, session := s.leaseTTL(), s.claimSession(owner)
 	for i := 0; i < claimRetries; i++ {
 		state, err := s.repo.LoadState()
 		if err != nil || state == nil {
 			return
 		}
 		now, renewed := time.Now(), false
+		handoffs := map[string]string{}
 		for id := range state.TaskStates {
 			// Renewing on every brief would rewrite state.json each time;
-			// once the lease is past half its length is often enough.
+			// once the lease is past half its length is often enough, unless
+			// the holder came back in a new session.
 			r := state.TaskStates[id]
-			if r.Lease != nil && r.Lease.ExpiresAt.Sub(now) > ttl/2 {
+			movesSession := r.Lease != nil && session != "" && r.Lease.Session != session
+			if r.Lease != nil && r.Lease.ExpiresAt.Sub(now) > ttl/2 && !movesSession {
 				continue
 			}
-			renewed = state.RenewClaim(id, owner, session, ttl, now) || renewed
+			ok, from := state.RenewClaim(id, owner, session, ttl, now)
+			if from != "" {
+				handoffs[id] = from
+			}
+			renewed = ok || renewed
 		}
 		if !renewed {
 			return
 		}
 		var conflict *planning.ConflictError
-		if err := s.repo.SaveState(state); !errors.As(err, &conflict) {
-			return
+		err = s.repo.SaveState(state)
+		if errors.As(err, &conflict) {
+			continue
 		}
+		if err == nil {
+			for id, from := range handoffs {
+				s.logClaimHandoff(id, owner, from, session)
+			}
+		}
+		return
 	}
 }
 

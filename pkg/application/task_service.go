@@ -18,6 +18,18 @@ type TaskService struct {
 	policy      *PolicyService
 	coordinator *project.Coordinator
 	checkRunner CheckRunner
+	// claimOverride is a person's reason for moving a task someone else
+	// holds; set through OverridingClaim, CLI only.
+	claimOverride string
+}
+
+// OverridingClaim returns a service whose complete, block and stop act on a
+// claimed task whoever holds it, recording reason and the holder overridden.
+// A person's decision: the CLI offers it (--override), MCP never does.
+func (s *TaskService) OverridingClaim(reason string) *TaskService {
+	c := *s
+	c.claimOverride = strings.TrimSpace(reason)
+	return &c
 }
 
 func NewTaskService(repo domain.WorkspaceRepository, audit domain.AuditLogger, policy *PolicyService) *TaskService {
@@ -67,17 +79,18 @@ func (s *TaskService) TransitionTask(taskID string, event string, actor string, 
 		return s.audit.Log("task.transition", actor, meta)
 
 	case "complete":
-		unlocked, err := s.coordinator.CompleteTask(ctx, taskID, evidence)
+		holder := s.claimHolder(taskID)
+		unlocked, err := s.coordinator.CompleteTaskAs(ctx, taskID, evidence, s.claimant(actor))
 		if err != nil {
 			return s.mapCoordinatorError(err, event)
 		}
-		return s.audit.Log("task.transition", actor, map[string]interface{}{
+		return s.audit.Log("task.transition", actor, s.withOverride(map[string]interface{}{
 			"task_id":  taskID,
 			"event":    event,
 			"status":   string(planning.StatusDone),
 			"evidence": evidence,
 			"unlocked": unlocked,
-		})
+		}, actor, holder))
 
 	case "block":
 		return s.BlockWithReason(taskID, "", evidence, actor)
@@ -194,6 +207,15 @@ func (s *TaskService) transitionWithFSM(taskID string, event string, actor strin
 	if result, ok := state.TaskStates[taskID]; ok {
 		currentStatus = result.Status
 	}
+	// Stopping (or any other move off in_progress) is the holder's to make.
+	// Checked on the state this transition saves, under its version check.
+	holder := ""
+	if l := state.TaskStates[taskID].Lease; l != nil && currentStatus == planning.StatusInProgress {
+		holder = l.Holder
+	}
+	if err := s.claimant(actor).Check(state, taskID); err != nil {
+		return err
+	}
 
 	guard := func(tid string, ev string) bool {
 		if ev == "start" {
@@ -237,12 +259,12 @@ func (s *TaskService) transitionWithFSM(taskID string, event string, actor strin
 		return err
 	}
 
-	return s.audit.Log("task.transition", actor, map[string]interface{}{
+	return s.audit.Log("task.transition", actor, s.withOverride(map[string]interface{}{
 		"task_id":  taskID,
 		"event":    event,
 		"status":   newState,
 		"evidence": evidence,
-	})
+	}, actor, holder))
 }
 
 // StartTask starts a task using the coordinator with proper dependency validation.
@@ -368,7 +390,8 @@ func (s *TaskService) BlockWithReason(taskID, kind, detail, actor string) error 
 		return fmt.Errorf("say what is wrong: a %s block needs a detail a person can act on", k)
 	}
 	why := planning.Block{Kind: k, Detail: detail, By: actor, At: time.Now()}
-	if err := s.coordinator.BlockTaskWith(context.Background(), taskID, why); err != nil {
+	holder := s.claimHolder(taskID)
+	if err := s.coordinator.BlockTaskAs(context.Background(), taskID, why, s.claimant(actor)); err != nil {
 		return s.mapCoordinatorError(err, "block")
 	}
 	meta := map[string]interface{}{
@@ -380,5 +403,5 @@ func (s *TaskService) BlockWithReason(taskID, kind, detail, actor string) error 
 	if k != "" {
 		meta["kind"] = string(k)
 	}
-	return s.audit.Log("task.transition", actor, meta)
+	return s.audit.Log("task.transition", actor, s.withOverride(meta, actor, holder))
 }
