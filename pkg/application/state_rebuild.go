@@ -214,8 +214,15 @@ func applyEventToState(state *planning.ExecutionState, e *domain.Event) bool {
 		// is more reliable than re-deriving it from the event name.
 		if status := metaString(e.Metadata, "status"); status != "" {
 			setStatus(state, taskID, planning.TaskStatus(status), e.Timestamp)
-			if planning.TaskStatus(status) == planning.StatusBlocked {
+			switch planning.TaskStatus(status) {
+			case planning.StatusBlocked:
 				setBlock(state, taskID, e)
+			case planning.StatusVerified:
+				if intent := metaString(e.Metadata, "intent"); intent != "" {
+					r := state.TaskStates[taskID]
+					r.VerifiedIntent = intent
+					state.TaskStates[taskID] = r
+				}
 			}
 		}
 		appendEvidence(state, taskID, metaString(e.Metadata, "evidence"))

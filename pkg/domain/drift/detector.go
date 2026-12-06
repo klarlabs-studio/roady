@@ -2,6 +2,7 @@ package drift
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
@@ -294,6 +295,44 @@ func (d *DriftDetector) SettleFinishedOrphans(issues []Issue, state *planning.Ex
 		issues[i].Severity = SeverityInfo
 		issues[i].Message = fmt.Sprintf("Task %s is %s under a feature the spec no longer has; kept as history.", is.ComponentID, st)
 		issues[i].Hint = fmt.Sprintf("Nothing to do. `roady plan prune` keeps it; to trace it, `roady move %s --feature <feature>`.", is.ComponentID)
+	}
+	return issues
+}
+
+// DetectStaleVerification reports verified tasks whose requirement changed
+// after they were verified. Verification proves one revision of the intent;
+// when the requirement moves on, "verified" no longer says the work meets it.
+// Tasks verified before revisions were recorded are not reported: there is
+// nothing to compare.
+func (d *DriftDetector) DetectStaleVerification(s *spec.ProductSpec, state *planning.ExecutionState) []Issue {
+	if s == nil || state == nil {
+		return nil
+	}
+	ids := make([]string, 0, len(state.TaskStates))
+	for id := range state.TaskStates {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+	var issues []Issue
+	for _, id := range ids {
+		r := state.TaskStates[id]
+		if r.Status != planning.StatusVerified || r.VerifiedIntent == "" {
+			continue
+		}
+		req, feature, ok := s.FindRequirement(strings.TrimPrefix(id, "task-"))
+		if !ok || req.IntentHash() == r.VerifiedIntent {
+			continue
+		}
+		issues = append(issues, Issue{
+			ID:          "stale-verification-" + id,
+			Type:        DriftTypePlan,
+			Category:    CategoryStaleVerification,
+			Severity:    SeverityHigh,
+			ComponentID: id,
+			Message: fmt.Sprintf("%s is verified, but against an earlier revision of requirement '%s' (feature %s): the requirement changed after the verification. Its verified status no longer says the work meets the current intent.",
+				id, req.ID, feature),
+			Hint: fmt.Sprintf("Reopen it (`roady task reopen %s`), make the work meet the new requirement, then complete and verify it again.", id),
+		})
 	}
 	return issues
 }

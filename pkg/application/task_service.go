@@ -101,7 +101,8 @@ func (s *TaskService) TransitionTask(taskID string, event string, actor string, 
 		if err != nil {
 			return err
 		}
-		if err := s.coordinator.VerifyTask(ctx, taskID, actor); err != nil {
+		intent := s.requirementIntent(taskID)
+		if err := s.coordinator.VerifyTaskAgainst(ctx, taskID, actor, intent); err != nil {
 			return s.mapCoordinatorError(err, event)
 		}
 		meta := map[string]interface{}{
@@ -109,6 +110,9 @@ func (s *TaskService) TransitionTask(taskID string, event string, actor string, 
 			"event":    event,
 			"status":   string(planning.StatusVerified),
 			"verifier": actor,
+		}
+		if intent != "" {
+			meta["intent"] = intent
 		}
 		if check != nil {
 			meta["check_kind"] = check.Kind
@@ -214,8 +218,10 @@ func (s *TaskService) transitionWithFSM(taskID string, event string, actor strin
 	}
 
 	newState := fsm.Current()
+	// SetTaskStatus ends what belonged to the old status (a claim, a block,
+	// an acceptance, a verification) as every other transition does.
+	state.SetTaskStatus(taskID, planning.TaskStatus(newState))
 	result := state.TaskStates[taskID]
-	result.Status = planning.TaskStatus(newState)
 
 	if event == "start" {
 		result.Owner = actor
@@ -322,11 +328,25 @@ func (s *TaskService) VerifyTask(ctx context.Context, taskID, verifier string) e
 	if _, err := s.ensureCheckPassed(ctx, taskID, verifier); err != nil {
 		return err
 	}
-	err := s.coordinator.VerifyTask(ctx, taskID, verifier)
+	err := s.coordinator.VerifyTaskAgainst(ctx, taskID, verifier, s.requirementIntent(taskID))
 	if err != nil {
 		return s.mapCoordinatorError(err, "verify")
 	}
 	return nil
+}
+
+// requirementIntent is the current revision of the requirement taskID was
+// planned from (task-<requirement id>), or "" when it has none.
+func (s *TaskService) requirementIntent(taskID string) string {
+	sp, err := s.repo.LoadSpec()
+	if err != nil || sp == nil {
+		return ""
+	}
+	req, _, ok := sp.FindRequirement(strings.TrimPrefix(taskID, "task-"))
+	if !ok {
+		return ""
+	}
+	return req.IntentHash()
 }
 
 // GetCoordinator returns the underlying project coordinator for advanced operations.

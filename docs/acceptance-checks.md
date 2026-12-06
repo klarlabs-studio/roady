@@ -93,6 +93,18 @@ roady drift detect --checks --fail-on high   # in CI: fail on a regression
 
 Over MCP: `roady_drift` with action `detect` and `checks: true`.
 
+## When the requirement changes: `STALE_VERIFICATION`
+
+Verification proves one revision of the requirement. When a task is
+verified, roady records that revision (`verified_intent` in the task's state
+and `intent` on the verify event, so `roady state rebuild` restores it). If
+the requirement later changes, through `roady capture --reason` or an
+accepted hand edit, `roady drift detect` reports the task as
+`STALE_VERIFICATION` (severity high). Its status is left alone. Reopen it,
+make the work meet the new requirement, and verify it again. Tasks verified
+before roady recorded revisions are not reported, because there is nothing
+to compare them with.
+
 ## Requiring evidence: `verify_requires_evidence`
 
 With this policy on, **verified means proven**. A task can be verified only

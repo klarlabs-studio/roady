@@ -445,6 +445,12 @@ func (c *Coordinator) ReopenTask(ctx context.Context, taskID string) error {
 
 // VerifyTask marks a completed task as verified.
 func (c *Coordinator) VerifyTask(ctx context.Context, taskID, verifier string) error {
+	return c.VerifyTaskAgainst(ctx, taskID, verifier, "")
+}
+
+// VerifyTaskAgainst verifies a task and records intent, the revision of its
+// requirement the verification proved (empty when it has none).
+func (c *Coordinator) VerifyTaskAgainst(ctx context.Context, taskID, verifier, intent string) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
@@ -467,6 +473,11 @@ func (c *Coordinator) VerifyTask(ctx context.Context, taskID, verifier string) e
 	}
 
 	state.SetTaskStatus(taskID, planning.StatusVerified)
+	if intent != "" {
+		r := state.TaskStates[taskID]
+		r.VerifiedIntent = intent
+		state.TaskStates[taskID] = r
+	}
 	return c.stateRepo.Save(ctx, state)
 }
 

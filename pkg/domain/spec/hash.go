@@ -78,6 +78,28 @@ func (s *ProductSpec) Hash() string {
 	return fmt.Sprintf("v%d:%s", HashVersion, hex.EncodeToString(sum[:]))
 }
 
+// IntentHash identifies one revision of a requirement's intent: the fields
+// Hash covers for it, in the same versioned form. A task records it when it
+// is verified, so a later change to the requirement shows the verification
+// was of an older intent.
+func (r Requirement) IntentHash() string {
+	data, _ := json.Marshal(requirementIntentOf(r))
+	sum := sha256.Sum256(data)
+	return fmt.Sprintf("v%d:%s", HashVersion, hex.EncodeToString(sum[:]))
+}
+
+// FindRequirement returns the requirement with id and its feature's ID.
+func (s *ProductSpec) FindRequirement(id string) (*Requirement, string, bool) {
+	for fi := range s.Features {
+		for ri := range s.Features[fi].Requirements {
+			if s.Features[fi].Requirements[ri].ID == id {
+				return &s.Features[fi].Requirements[ri], s.Features[fi].ID, true
+			}
+		}
+	}
+	return nil, "", false
+}
+
 // HashV1 is the hash before v2. It exists only so drift can tell a change
 // v1 could not see from a new one; nothing stores or compares it otherwise.
 func HashV1(s *ProductSpec) string {
