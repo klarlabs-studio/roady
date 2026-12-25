@@ -154,7 +154,7 @@ function submitWaitlist() {
           Roady Cloud &mdash; coming
         </p>
         <p class="text-sm text-gray-400 mb-3">
-          Hosted MCP, multi-repo dashboard, audit retention, SOC2. CLI stays MIT
+          Hosted MCP, multi-repo dashboard, audit retention, SOC2. CLI stays Apache-2.0
           forever; Cloud is the open-core paid wedge. Drop your email if you
           want first access.
         </p>

@@ -77,7 +77,7 @@ homebrew_casks:
       token: "{{ .Env.HOMEBREW_TAP_TOKEN }}"
     homepage: "https://felixgeelhaar.github.io/roady/"
     description: "A planning-first system of record for software work."
-    license: "MIT"
+    license: "Apache-2.0"
     # Only binaries a build above produces. v0.25.0 removed the plugin builds
     # and left them here, and brew then failed every install and upgrade on the
     # first missing symlink source. release_config_test.go holds this list to

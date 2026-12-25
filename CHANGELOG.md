@@ -45,6 +45,9 @@ M1 "Trust and first success": the P0 gaps from the
 
 ### Changed
 
+- **The licence is now Apache-2.0 instead of MIT.** You may still use, change and
+  sell it freely; new are an explicit patent grant and that changed files must
+  say so. Releases published under MIT keep that licence.
 - Two agents run under the same name are now one claim holder. Give parallel
   agents distinct names (`ROADY_USER`, MCP `actor`).
 - `plan.json` carries a `version` field. Intent-drift issue IDs are
