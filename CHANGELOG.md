@@ -7,8 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-M1 "Trust and first success": the P0 gaps from the
-[M0 evidence matrix](docs/validation/m0-evidence-matrix.md).
+## [0.31.0] - 2026-12-26
+
+Several agents and people can now write to one project on the same machine
+without losing each other's work, and "verified" always refers to the
+requirement as it reads today.
+
+This is 0.31.0 and not 0.30.2 because the licence changes from MIT to
+Apache-2.0, which should not hide in a patch number.
+
+**Before you upgrade:** let every agent and terminal that uses a project run
+the same version. An older roady does not take the new locks
+([ADR 0001](docs/adr/0001-file-locking.md)). If roady then reports a spec
+change you made by hand earlier, adopt it with `roady drift accept`.
 
 ### Fixed
 
@@ -52,6 +63,16 @@ M1 "Trust and first success": the P0 gaps from the
   agents distinct names (`ROADY_USER`, MCP `actor`).
 - `plan.json` carries a `version` field. Intent-drift issue IDs are
   `intent-drift-<kind>-<id>`, and spec hashes are prefixed `v2:`.
+
+### Added
+
+- `roady task complete`, `block` and `stop` take `--override "<reason>"`, so a
+  person can act on a task that someone else has claimed.
+
+### Security
+
+- Built with Go 1.26.12 and `golang.org/x/net` 0.64.0, which fix GO-2026-7052,
+  -7051, -7039, -7037 and -6859.
 
 ## [0.30.1] - 2026-12-06
 
