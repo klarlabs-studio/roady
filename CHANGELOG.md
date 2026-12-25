@@ -72,7 +72,7 @@ change you made by hand earlier, adopt it with `roady drift accept`.
 ### Security
 
 - Built with Go 1.26.12 and `golang.org/x/net` 0.64.0, which fix GO-2026-7052,
-  -7051, -7039, -7037 and -6859.
+  -7051, -7049, -7039, -7037 and -6859.
 
 ## [0.30.1] - 2026-12-06
 
