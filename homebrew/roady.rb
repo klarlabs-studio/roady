@@ -7,7 +7,7 @@ class Roady < Formula
   homepage "https://github.com/felixgeelhaar/roady"
   url "https://github.com/felixgeelhaar/roady.git"
   version "0.8.0"
-  license "MIT"
+  license "Apache-2.0"
 
   depends_on "go" => :build
 

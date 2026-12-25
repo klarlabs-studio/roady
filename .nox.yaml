@@ -3,12 +3,9 @@
 plugins:
   # Installing a plugin does NOT make it run. nox executes only the plugins
   # listed here; anything installed but unlisted is reported as [degraded] and
-  # its findings are simply absent. CI installed nox/taint-analysis without
-  # this list, so every scan ran with no SAST coverage and reported the same
-  # green as a clean one.
+  # its findings are simply absent. Code taint (SSRF, injection, path
+  # traversal) needs no plugin: nox reports it itself since 1.33.0.
   required:
-    # Source-to-sink taint analysis: SSRF, injection, path traversal.
-    - nox/taint-analysis
     # Annotates dependency findings as reachable / unreachable / undetermined.
     # For Go this is worth more than any advisory feed: it turns a list of
     # dependency CVEs into a priority order by saying which are on a live code

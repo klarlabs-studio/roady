@@ -205,7 +205,7 @@ dashboard, audit retention, SOC2).
 
 ## Contributing & license
 
-Contributions welcome — open an issue or PR. MIT License, see `LICENSE`.
+Contributions welcome — open an issue or PR. Apache-2.0 License, see `LICENSE`.
 
 Maintainers: see [`docs/maintainer-setup.md`](docs/maintainer-setup.md)
 for the one-time GitHub repo settings the release pipeline depends on
@@ -217,3 +217,8 @@ for the one-time GitHub repo settings the release pipeline depends on
 with `pkg/domain` / `pkg/application` / `internal/infrastructure`.
 Architecture notes in the DDD docs ([`docs/ddd-insights.md`](docs/ddd-insights.md),
 [`docs/ddd-refactor-spec.md`](docs/ddd-refactor-spec.md)).*
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE). Copyright 2026 Felix Geelhaar.
+Releases published under the MIT licence keep it.
