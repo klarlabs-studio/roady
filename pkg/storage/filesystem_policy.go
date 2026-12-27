@@ -64,7 +64,7 @@ func (r *FilesystemRepository) SavePolicy(cfg *domain.PolicyConfig) error {
 	if err != nil {
 		return fmt.Errorf("failed to marshal policy: %w", err)
 	}
-	return os.WriteFile(path, data, 0600)
+	return writeFileAtomic(path, data, 0o600)
 }
 
 // removedPolicyKeys were policy settings for features roady no longer has

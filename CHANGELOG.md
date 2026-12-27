@@ -65,6 +65,9 @@ add "Crash" --priority high --label bug --accept`.
   Drift no longer reports plain tasks as `UNPLANNED`.
 - **`roady plan generate` refuses a feature without an id** and names it.
 - **The label group Type can no longer be renamed or removed.** Its labels can.
+- **roady refuses to write `private-` followed by eight hex digits** into a file
+  under `.roady`. That is the form of the ids private tasks will get, which must
+  not reach git.
 
 ### Removed
 

@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"github.com/felixgeelhaar/roady/pkg/domain/spec"
 	"go.klarlabs.de/fortify/retry"
 	"gopkg.in/yaml.v3"
@@ -138,6 +139,11 @@ func (r *FilesystemRepository) Initialize() error {
 	path := r.ProjectBase()
 	_, statErr := os.Stat(path)
 	fresh := os.IsNotExist(statErr)
+	if fresh {
+		if err := planning.RefusePrivate("the project name", []byte(r.subProject)); err != nil {
+			return err
+		}
+	}
 	// G301: Use 0700 for directories
 	if err := os.MkdirAll(path, 0700); err != nil {
 		return fmt.Errorf("failed to create project directory: %w", err)

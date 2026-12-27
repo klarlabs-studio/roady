@@ -576,6 +576,9 @@ func SavePlanText(root, text string) (string, error) {
 	if slug == "" {
 		slug = "plan"
 	}
+	if err := planning.RefusePrivate("the plan", []byte(text)); err != nil {
+		return "", err
+	}
 	dir := filepath.Join(root, filepath.FromSlash(PlansDir))
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return "", fmt.Errorf("create %s: %w", PlansDir, err)

@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 )
 
 // Two agents run two roady processes over the same .roady/. A version check
@@ -91,21 +93,24 @@ func samePath(f *os.File, path string) bool {
 // writeFileAtomic replaces path with data so a reader never sees a half
 // written file.
 func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
+	if err := planning.RefusePrivate(filepath.Base(path), data); err != nil {
+		return err
+	}
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
 	if err != nil {
 		return err
 	}
 	name := tmp.Name()
-	if _, err := tmp.Write(data); err != nil {
+	_, err = tmp.Write(data)
+	if err == nil {
+		err = tmp.Chmod(perm)
+	}
+	if err != nil {
 		_ = tmp.Close()
 		_ = os.Remove(name)
 		return err
 	}
 	if err := tmp.Close(); err != nil {
-		_ = os.Remove(name)
-		return err
-	}
-	if err := os.Chmod(name, perm); err != nil {
 		_ = os.Remove(name)
 		return err
 	}
