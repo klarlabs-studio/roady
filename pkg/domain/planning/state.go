@@ -106,9 +106,11 @@ func NewExecutionState(projectID string) *ExecutionState {
 	}
 }
 
-// GetTaskStatus returns the current status of a task, defaulting to Pending if not found.
+// GetTaskStatus returns the current status of the work on a task, defaulting
+// to Pending if not found. A task blocked only for older releases (see
+// MarkUndecided) is pending. Board says where a task is.
 func (s *ExecutionState) GetTaskStatus(taskID string) TaskStatus {
-	if result, ok := s.TaskStates[taskID]; ok {
+	if result, ok := s.TaskStates[taskID]; ok && !result.marked() {
 		return result.Status
 	}
 	return StatusPending

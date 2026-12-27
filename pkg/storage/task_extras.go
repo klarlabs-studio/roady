@@ -12,8 +12,8 @@ import (
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 )
 
-// TasksFile holds what tasks have beyond the fields of plan.json: labels, and
-// the labels the project defines. Releases up to v0.31.0 rewrite plan.json
+// TasksFile holds what tasks have beyond the fields of plan.json: labels, the
+// decision about them, and the labels the project defines. Releases up to v0.31.0 rewrite plan.json
 // without the fields they do not know, so a new field there would be lost
 // without a word; they never touch this file. See
 // docs/adr/0004-tasks-and-labels.md.
@@ -21,7 +21,8 @@ const TasksFile = "tasks.json"
 
 // tasksFormat is raised with every field added to the file: a roady that does
 // not know a field would drop it on its next write, so it refuses instead.
-const tasksFormat = 1
+// Format 2 added triage.
+const tasksFormat = 2
 
 type taskExtras struct {
 	Format int                   `json:"format"`
@@ -31,7 +32,8 @@ type taskExtras struct {
 }
 
 type taskExtra struct {
-	Labels []string `json:"labels,omitempty"`
+	Labels []string         `json:"labels,omitempty"`
+	Triage *planning.Triage `json:"triage,omitempty"`
 }
 
 // readTaskExtras returns the stored extras, nil when there are none.
@@ -63,7 +65,9 @@ func readTaskExtras(path string) (*taskExtras, error) {
 // plan.json by hand count for tasks the file does not list; the next save
 // moves them.
 func attachTaskExtras(p *planning.Plan, x *taskExtras) error {
-	p.LabelSet = nil // definitions come from this file only
+	// Definitions and decisions come from this file only: a decision that an
+	// older roady could drop from plan.json would let the task start.
+	p.LabelSet = nil
 	if x != nil {
 		p.LabelSet = &planning.LabelSet{Groups: x.Groups, Labels: x.Labels}
 		if err := p.LabelSet.Check(); err != nil {
@@ -72,10 +76,14 @@ func attachTaskExtras(p *planning.Plan, x *taskExtras) error {
 	}
 	for i := range p.Tasks {
 		t := &p.Tasks[i]
+		t.Triage = nil
 		if x != nil {
 			if extra, ok := x.Tasks[t.ID]; ok {
-				t.Labels = extra.Labels
+				t.Labels, t.Triage = extra.Labels, extra.Triage
 			}
+		}
+		if err := t.Triage.Check(); err != nil {
+			return fmt.Errorf("%s: task %s: %w", TasksFile, t.ID, err)
 		}
 		if err := planning.CheckLabelText(t.Labels...); err != nil {
 			return fmt.Errorf("task %s: %w", t.ID, err)
@@ -94,10 +102,10 @@ func detachTaskExtras(p *planning.Plan, stored *taskExtras) (*planning.Plan, *ta
 	bare.Tasks = append([]planning.Task{}, p.Tasks...)
 	x := &taskExtras{Format: tasksFormat, Tasks: map[string]taskExtra{}}
 	for i := range bare.Tasks {
-		if labels := bare.Tasks[i].Labels; len(labels) > 0 {
-			x.Tasks[bare.Tasks[i].ID] = taskExtra{Labels: labels}
+		if t := bare.Tasks[i]; len(t.Labels) > 0 || t.Triage != nil {
+			x.Tasks[t.ID] = taskExtra{Labels: t.Labels, Triage: t.Triage}
 		}
-		bare.Tasks[i].Labels = nil
+		bare.Tasks[i].Labels, bare.Tasks[i].Triage = nil, nil
 	}
 	set := p.LabelSet
 	if set == nil && stored != nil {

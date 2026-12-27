@@ -108,6 +108,9 @@ type Task struct {
 	// Labels are names from the plan's LabelSet; ApplyLabels changes them.
 	// Storage keeps them in tasks.json, not in plan.json.
 	Labels []string `json:"labels,omitempty" yaml:"labels,omitempty"`
+	// Triage is the decision about the task; nil for one that never needed
+	// its own. Stored in tasks.json as well.
+	Triage *Triage `json:"triage,omitempty" yaml:"triage,omitempty"`
 }
 
 // Hash returns a deterministic hash of the plan structure.
