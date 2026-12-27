@@ -175,7 +175,7 @@ const (
 // from concurrent processes are applied one after the other, each to the
 // intent the previous one left.
 func (s *CaptureService) Capture(doc CaptureDoc, opts CaptureOptions) (*CaptureResult, error) {
-	return s.captureFrom(func() (CaptureDoc, error) { return doc, nil }, opts)
+	return s.captureFrom(func() (CaptureDoc, string, error) { return doc, "", nil }, opts)
 }
 
 // Split breaks a task into parts and returns their ids. The parts are worked
@@ -183,26 +183,42 @@ func (s *CaptureService) Capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 // priority, labels and dependencies the task has at that moment.
 func (s *CaptureService) Split(id string, parts []string, sequential bool, opts CaptureOptions) (*CaptureResult, []string, error) {
 	var ids []string
-	result, err := s.captureFrom(func() (doc CaptureDoc, err error) {
+	result, err := s.captureFrom(func() (CaptureDoc, string, error) {
 		plan, err := s.repo.LoadPlan()
 		if err != nil {
-			return doc, fmt.Errorf("load plan: %w", err)
+			return CaptureDoc{}, "", fmt.Errorf("load plan: %w", err)
 		}
-		doc, ids, err = SplitTaskDoc(plan, id, parts, sequential)
-		return doc, err
+		var doc CaptureDoc
+		if doc, ids, err = SplitTaskDoc(plan, id, parts, sequential); err != nil {
+			return doc, "", err
+		}
+		for i := range ids { // the parts come first, the task itself last
+			doc.Tasks[i].triage = &triageStep{partOf: id}
+		}
+		return doc, SplitNote(id, ids), nil
 	}, opts)
 	return result, ids, err
 }
 
-// captureFrom captures the document build makes under the lock.
-func (s *CaptureService) captureFrom(build func() (CaptureDoc, error), opts CaptureOptions) (*CaptureResult, error) {
+// SplitNote says what a split did, for the history and the person who asked.
+func SplitNote(id string, parts []string) string {
+	return fmt.Sprintf("Split %s into %d parts", id, len(parts))
+}
+
+// captureFrom captures the document build makes under the lock. The note build
+// returns goes into the history unless the caller gave one.
+func (s *CaptureService) captureFrom(build func() (CaptureDoc, string, error), opts CaptureOptions) (*CaptureResult, error) {
 	var result *CaptureResult
 	err := retryOnConflict(s.repo, func() error {
-		doc, err := build()
+		doc, note, err := build()
 		if err != nil {
 			return err
 		}
-		result, err = s.capture(doc, opts)
+		o := opts
+		if o.Note == "" {
+			o.Note = note
+		}
+		result, err = s.capture(doc, o)
 		return err
 	})
 	if err != nil {

@@ -240,13 +240,12 @@ proof that the parts add up. --sequential chains the parts in order.`,
 		if actor == "" {
 			actor = "unknown-human"
 		}
-		summary := fmt.Sprintf("Split %s into %d parts", args[0], len(args)-1)
-		result, _, err := application.NewCaptureService(ws.Repo, ws.Audit).Split(args[0], args[1:], splitSequential,
-			application.CaptureOptions{Actor: actor, DryRun: editDryRun, Origin: planning.OriginHuman, Note: summary})
+		result, parts, err := application.NewCaptureService(ws.Repo, ws.Audit).Split(args[0], args[1:], splitSequential,
+			application.CaptureOptions{Actor: actor, DryRun: editDryRun, Origin: planning.OriginHuman})
 		if err != nil {
 			return MapError(err)
 		}
-		return printEdit(cmd, result, summary)
+		return printEdit(cmd, result, application.SplitNote(args[0], parts))
 	},
 }
 

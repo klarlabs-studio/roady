@@ -1263,3 +1263,32 @@ func TestTheTaskOfANewRequirementCanGoToTheBacklogAtOnce(t *testing.T) {
 		t.Errorf("it is in %s", got)
 	}
 }
+
+// Only Split looks at the task under the lock. A document made before it knows
+// an older decision, so its parts are new tasks like any other.
+func TestPartsFromADocumentStartInTriage(t *testing.T) {
+	p := newTriageProject(t)
+	doc, parts, err := application.SplitTaskDoc(p.plan(), "old", []string{"one", "two"}, false)
+	p.do(doc, err)
+	for _, part := range parts {
+		if got := p.status(part); got != planning.BoardTriage {
+			t.Errorf("%s is in %s", part, got)
+		}
+	}
+}
+
+func TestSplitCountsTheRealParts(t *testing.T) {
+	p := newTriageProject(t)
+	_, parts, err := application.NewCaptureService(p.repo, application.NewAuditService(p.repo)).
+		Split("old", []string{"one", " ", "two"}, false, application.CaptureOptions{Actor: "ana"})
+	if err != nil || len(parts) != 2 {
+		t.Fatalf("%v %v", parts, err)
+	}
+	history, err := p.task.TaskHistory("old")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := application.RenderHistory("old", history); !strings.Contains(text, "Split old into 2 parts") {
+		t.Errorf("%s", text)
+	}
+}
