@@ -28,6 +28,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without a word; `roady mcp <path>` for one served another project than the
   one named.
 
+### Removed
+
+- **`PlanService.UpdatePlan` and `ReconcilePlan`** of the Go package
+  `pkg/application`. No command and no MCP tool used them since plans are
+  written back with a capture; use `CaptureService.Capture`. `roady plan
+  generate` works as before.
+
 ### Fixed
 
 - **`roady capture` no longer waits for ever.** It ignored a file named

@@ -23,8 +23,9 @@
 5. **Accept drift intentionally** by running `roady drift accept`; this logs `drift.accepted` with the locked `spec_hash` and actor, proving governance consent for spec/plan divergence.
 
 ## Drift, AI, and retries
-- A plan written back after a prompt records `plan.update_smart` with the agent
-  and session behind it, so a reviewer can tell which agent produced it.
+- A plan written back after a prompt is a capture: it records `plan.capture`
+  with the agent and session behind it, so a reviewer can tell which agent
+  produced it. Older logs have `plan.update_smart` there.
 - Any governance event that forms part of a transition should include the `plan_id`/`spec_id` metadata so you can correlate log entries across commands.
 - Roady calls no model, so there is no provider to record or override. A plan
   built from a prompt is attributed to the agent and session that ran it — see

@@ -205,9 +205,9 @@ func TestCaptureApprovalFollowsScope(t *testing.T) {
 	}
 }
 
-// The plan update path follows the same rule: the reconciler returned every
-// rewritten plan as pending, so attaching a check to a task reset approval.
-func TestPlanUpdateKeepsApprovalWhenIntentUnchanged(t *testing.T) {
+// Generating the plan follows the same rule: the reconciler returned every
+// rewritten plan as pending, so generating it again reset approval.
+func TestPlanGenerateKeepsApprovalWhenIntentUnchanged(t *testing.T) {
 	sp := &spec.ProductSpec{ID: "s", Title: "S", Features: []spec.Feature{{ID: "f", Title: "F",
 		Requirements: []spec.Requirement{{ID: "r", Title: "R"}}}}}
 	repo := &MockRepo{Spec: sp}
@@ -216,18 +216,18 @@ func TestPlanUpdateKeepsApprovalWhenIntentUnchanged(t *testing.T) {
 		Tasks: []planning.Task{{ID: "task-r", Title: "R", FeatureID: "f"}}}
 	svc := application.NewPlanService(repo, application.NewAuditService(repo))
 
-	plan, _, err := svc.UpdatePlan([]planning.Task{{ID: "task-r", Title: "R", FeatureID: "f", Check: &planning.Check{Run: "go test ./..."}}})
+	plan, err := svc.GeneratePlan(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
 	if plan.ApprovalStatus != planning.ApprovalApproved {
-		t.Fatalf("a task-only update must keep the approval, got %s", plan.ApprovalStatus)
+		t.Fatalf("the same intent must keep the approval, got %s", plan.ApprovalStatus)
 	}
 
 	// A spec that no longer matches its lock is a change of intent.
 	repo.Spec.Features[0].Requirements = append(repo.Spec.Features[0].Requirements, spec.Requirement{ID: "r2", Title: "R2"})
 	repo.Plan.ApprovalStatus = planning.ApprovalApproved
-	plan, _, err = svc.UpdatePlan([]planning.Task{{ID: "task-r", Title: "R", FeatureID: "f"}, {ID: "task-r2", Title: "R2", FeatureID: "f"}})
+	plan, err = svc.GeneratePlan(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
