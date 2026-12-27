@@ -93,10 +93,14 @@ func (s *LabelSet) label(name string) int {
 
 // groupOf is the group of a label, "" when it has none or is not defined.
 func (s *LabelSet) groupOf(name string) string {
-	if i := s.label(name); i >= 0 {
-		return s.Labels[i].Group
+	i := s.label(name)
+	if i < 0 {
+		return ""
 	}
-	return ""
+	if g := s.group(s.Labels[i].Group); g >= 0 {
+		return s.Groups[g].Name
+	}
+	return s.Labels[i].Group
 }
 
 func (s *LabelSet) labelsIn(group string) []string {
@@ -591,19 +595,16 @@ func CountLabels(plan *Plan, state *ExecutionState) []LabelCount {
 		return nil
 	}
 	var out []LabelCount
-	index := map[string]int{}
 	for _, l := range plan.labelSet().Labels {
-		index[strings.ToLower(l.Name)] = len(out)
 		out = append(out, LabelCount{Label: l.Name, Group: l.Group, Description: l.Description})
 	}
 	defined := len(out)
 	for _, t := range plan.Tasks {
 		done := state != nil && state.GetTaskStatus(t.ID).IsComplete()
 		for _, l := range t.Labels {
-			i, ok := index[strings.ToLower(l)]
-			if !ok {
+			i := slices.IndexFunc(out, func(c LabelCount) bool { return strings.EqualFold(c.Label, l) })
+			if i < 0 {
 				i = len(out)
-				index[strings.ToLower(l)] = i
 				out = append(out, LabelCount{Label: l, Undefined: true})
 			}
 			out[i].Total++

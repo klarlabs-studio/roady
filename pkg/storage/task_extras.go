@@ -57,6 +57,7 @@ func readTaskExtras(path string) (*taskExtras, error) {
 // plan.json by hand count for tasks the file does not list; the next save
 // moves them.
 func attachTaskExtras(p *planning.Plan, x *taskExtras) error {
+	p.LabelSet = nil // definitions come from this file only
 	if x != nil {
 		p.LabelSet = &planning.LabelSet{Groups: x.Groups, Labels: x.Labels}
 		if err := p.LabelSet.Check(); err != nil {

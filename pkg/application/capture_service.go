@@ -209,7 +209,14 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 	applyGoals(doc.Goals, nextSpec, tracker, result)
 	applyDecisions(doc.Decisions, nextSpec, tracker, result)
 	derived := s.applyFeatures(doc.Features, nextSpec, nextPlan, tracker, result)
+	labelsBefore := len(planning.CountLabels(&planning.Plan{LabelSet: nextPlan.LabelSet}, nil))
 	s.applyTasks(doc.Tasks, nextSpec, nextPlan, derived, opts.Origin, opts.CreateLabels, tracker, result)
+	if nextPlan.LabelSet != nil {
+		for _, l := range nextPlan.LabelSet.Labels[labelsBefore:] {
+			tracker.created("label:" + l.Name)
+			tracker.compare("label:"+l.Name, nil, l)
+		}
+	}
 	validateCapture(nextSpec, nextPlan, result)
 	guard := NewCheckGuard(s.repo, s.audit)
 	guarded := guard.Inspect(nextSpec, nextPlan)
@@ -262,8 +269,11 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 	}
 	// The lock records the intent the plan was made from, as plan updates
 	// already do; otherwise every capture would read as spec drift.
-	if err := s.repo.SaveSpecLock(nextSpec); err != nil {
-		return nil, fmt.Errorf("save spec lock: %w", err)
+	// Labels say nothing about intent, so they leave the lock as it is.
+	if !tracker.onlyLabels() {
+		if err := s.repo.SaveSpecLock(nextSpec); err != nil {
+			return nil, fmt.Errorf("save spec lock: %w", err)
+		}
 	}
 	result.Applied = true
 	if err := guard.Record(guarded, actor); err != nil {
@@ -781,7 +791,9 @@ func (c *changeTracker) onlyLabels() bool {
 	for _, item := range c.order {
 		switch c.state[item] {
 		case "created":
-			return false
+			if !strings.HasPrefix(item, "label:") {
+				return false
+			}
 		case "updated":
 			if !strings.HasPrefix(item, "task:") {
 				return false

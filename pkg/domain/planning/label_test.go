@@ -142,6 +142,22 @@ func TestCountLabels(t *testing.T) {
 	}
 }
 
+func TestLabelsMatchTheSameWayEverywhere(t *testing.T) {
+	p := &planning.Plan{
+		Tasks: []planning.Task{{ID: "a", Labels: []string{"ΛΌΓΟΣ"}}},
+		LabelSet: &planning.LabelSet{
+			Groups: []planning.LabelGroup{{Name: "Type"}},
+			Labels: []planning.Label{{Name: "λόγος"}, {Name: "Bug", Group: "Type"}, {Name: "Feature", Group: "type"}},
+		},
+	}
+	if counts := planning.CountLabels(p, nil); len(counts) != 3 || counts[0].Total != 1 {
+		t.Errorf("counts: %+v", counts)
+	}
+	if got, err := p.ApplyLabels([]string{"Bug"}, planning.LabelChange{Add: []string{"Feature"}}); err != nil || len(got) != 1 {
+		t.Errorf("two of one group whose spelling differs: %q (%v)", got, err)
+	}
+}
+
 func TestDefineEditRemoveLabels(t *testing.T) {
 	p := labelPlan()
 	must := func(err error) {

@@ -194,6 +194,17 @@ func TestLabelsOfATaskAnOlderRoadyRemovedAreDropped(t *testing.T) {
 	}
 }
 
+func TestLabelDefinitionsInThePlanFileAreIgnored(t *testing.T) {
+	repo, dir := labelRepo(t)
+	raw := `{"id":"p","label_set":{"labels":[{"name":"x","description":"\u001b[2J"}]},"tasks":[{"id":"a","title":"A"}]}`
+	if err := os.WriteFile(filepath.Join(dir, "plan.json"), []byte(raw), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if p, err := repo.LoadPlan(); err != nil || p.LabelSet != nil {
+		t.Fatalf("label set %+v (%v)", p.LabelSet, err)
+	}
+}
+
 func TestRepeatedStoredLabelsCountOnce(t *testing.T) {
 	repo, dir := labelRepo(t)
 	savedPlan(t, repo)

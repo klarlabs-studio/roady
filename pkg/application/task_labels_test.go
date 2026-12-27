@@ -72,6 +72,24 @@ func TestCaptureLabels(t *testing.T) {
 	}
 }
 
+func TestCreatedLabelsAreReported(t *testing.T) {
+	repo := labelledRepo(t)
+	repo.Plan.Tasks[0].Labels = []string{"left over"}
+	repo.SpecLock = &spec.ProductSpec{ID: "s", Title: "What was agreed"}
+	svc := application.NewCaptureService(repo, application.NewAuditService(repo))
+	res, err := svc.Capture(application.CaptureDoc{Tasks: []application.CaptureTask{{ID: "task-a", AddLabels: &[]string{"left over"}}}},
+		application.CaptureOptions{Actor: "me", CreateLabels: true})
+	if err != nil || !res.Applied || len(res.Created) != 1 || res.Created[0] != "label:left over" {
+		t.Fatalf("result %+v (%v)", res, err)
+	}
+	if res.PlanApproval != string(planning.ApprovalApproved) {
+		t.Fatalf("defining a label reopened the approval: %+v", res)
+	}
+	if repo.SpecLock.Title != "What was agreed" {
+		t.Fatal("a label capture replaced the spec lock")
+	}
+}
+
 func TestLabelService(t *testing.T) {
 	repo := labelledRepo(t)
 	svc := application.NewLabelService(repo, application.NewAuditService(repo))
