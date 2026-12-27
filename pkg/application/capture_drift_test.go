@@ -1,6 +1,8 @@
 package application_test
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -71,6 +73,37 @@ func TestACaptureWithoutDriftStillMovesTheLock(t *testing.T) {
 	lock, err := repo.LoadSpecLock()
 	if err != nil || len(lock.Features) != 2 {
 		t.Fatalf("lock %+v (%v)", lock, err)
+	}
+}
+
+func TestACaptureWithAnUnreadableLockIsRefused(t *testing.T) {
+	repo := driftedRepo(t, false)
+	path := filepath.Join(repo.Root(), ".roady", "spec.lock.json")
+	if err := os.WriteFile(path, []byte("<<<<<<<"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	doc := application.CaptureDoc{Tasks: []application.CaptureTask{{ID: "b", Title: str("B")}}}
+	_, err := application.NewCaptureService(repo, application.NewAuditService(repo)).Capture(doc, application.CaptureOptions{Actor: "agent"})
+	if err == nil || !strings.Contains(err.Error(), "roady spec lock") {
+		t.Fatalf("err = %v", err)
+	}
+	if plan, err := repo.LoadPlan(); err != nil || len(plan.Tasks) != 1 {
+		t.Fatalf("something was written: %+v (%v)", plan, err)
+	}
+}
+
+func TestALabelDoesNotTakeAMissingLock(t *testing.T) {
+	repo := driftedRepo(t, true)
+	path := filepath.Join(repo.Root(), ".roady", "spec.lock.json")
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	doc := application.CaptureDoc{Tasks: []application.CaptureTask{{ID: "a", AddLabels: &[]string{"bug"}}}}
+	if _, err := application.NewCaptureService(repo, application.NewAuditService(repo)).Capture(doc, application.CaptureOptions{Actor: "agent"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatalf("a label made the edited spec the agreed one: %v", err)
 	}
 }
 
