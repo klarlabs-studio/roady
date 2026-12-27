@@ -50,6 +50,12 @@ func readTaskExtras(path string) (*taskExtras, error) {
 	if x.Format > tasksFormat {
 		return nil, fmt.Errorf("%s has format %d and this roady reads up to %d: a newer roady wrote it, update this one", TasksFile, x.Format, tasksFormat)
 	}
+	// A field this roady does not know would be gone after its next write.
+	strict := json.NewDecoder(bytes.NewReader(data))
+	strict.DisallowUnknownFields()
+	if err := strict.Decode(&taskExtras{}); err != nil {
+		return nil, fmt.Errorf("%s: %w", TasksFile, err)
+	}
 	return &x, nil
 }
 

@@ -50,11 +50,12 @@ otherwise. Removing it is a separate proposal.
     {"name":"Type","description":"What kind of work it is"}
   ],
   "labels": [
-    {"name":"Bug","group":"Type","description":"Something does not work as it should"}
+    {"name":"Bug","group":"Type","description":"Something does not work as it should"},
+    {"name":"Improvement","group":"Type","description":"Something that exists gets better"}
   ],
   "tasks": {
     "task-crash": {"labels":["Bug"]},
-    "task-slow-list": {"labels":["Bug"],"related":["task-crash"]}
+    "task-slow-list": {"labels":["Improvement"]}
   }
 }
 ```
@@ -71,7 +72,8 @@ its next write, without a message. It never touches a file it does not know.
 | Old project, new roady | Reads as before. Without `tasks.json` the starting labels apply; the file is written with the first label, relation or definition. |
 | New project, older roady | Works on `plan.json` and loses nothing in `tasks.json`. It does not show labels, and refuses `labels` in a capture by name. It still wants the approval. |
 | A later format, this roady | Refused, naming the version needed. |
-| `tasks.json` does not parse (unresolved merge) | Refused, naming the file. |
+| `tasks.json` does not parse (unresolved merge), or has a field this roady does not know | Refused, naming the file. |
+| `tasks.json` is there and `plan.json` is not | Reads as no plan. Writing is refused until one is restored or the other removed. |
 | A merge leaves an undefined label, or two of one group | Read and shown on the task. `roady label list` lists an undefined label as such. Only new writes are strict. |
 
 An older roady that changes tasks does so in `plan.json` only:

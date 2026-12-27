@@ -83,20 +83,6 @@ func CheckLabelText(texts ...string) error {
 	return nil
 }
 
-// AddMissing adds the groups and labels of other whose names s does not have.
-func (s *LabelSet) AddMissing(other *LabelSet) {
-	for _, g := range other.Groups {
-		if s.free(g.Name) == nil {
-			s.Groups = append(s.Groups, g)
-		}
-	}
-	for _, l := range other.Labels {
-		if s.free(l.Name) == nil {
-			s.Labels = append(s.Labels, l)
-		}
-	}
-}
-
 func (s *LabelSet) group(name string) int {
 	return slices.IndexFunc(s.Groups, func(g LabelGroup) bool { return strings.EqualFold(g.Name, name) })
 }

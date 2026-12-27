@@ -205,28 +205,29 @@ func TestLabelDefinitionsInThePlanFileAreIgnored(t *testing.T) {
 	}
 }
 
-func TestDefinitionsSurviveAPlanThatWasDeleted(t *testing.T) {
+func TestAMissingPlanDoesNotReplaceTheTasksFile(t *testing.T) {
 	repo, dir := labelRepo(t)
-	p := &planning.Plan{ID: "p", Tasks: []planning.Task{{ID: "a", Title: "A"}}}
-	if err := p.DefineLabel(planning.Label{Name: "Ours"}); err != nil {
-		t.Fatal(err)
-	}
-	if err := repo.SavePlan(p); err != nil {
-		t.Fatal(err)
-	}
+	savedPlan(t, repo, "Bug")
+	before, _ := os.ReadFile(filepath.Join(dir, "tasks.json"))
 	if err := os.Remove(filepath.Join(dir, "plan.json")); err != nil {
 		t.Fatal(err)
 	}
-	fresh := &planning.Plan{ID: "q"}
-	if err := fresh.DefineLabel(planning.Label{Name: "New"}); err != nil {
+	if err := repo.SavePlan(&planning.Plan{ID: "q"}); err == nil || !strings.Contains(err.Error(), "plan.json is missing") {
+		t.Fatalf("err = %v", err)
+	}
+	if after, _ := os.ReadFile(filepath.Join(dir, "tasks.json")); string(after) != string(before) {
+		t.Fatalf("tasks.json changed:\n%s", after)
+	}
+}
+
+func TestAnUnknownFieldIsRefusedAndNotDropped(t *testing.T) {
+	repo, dir := labelRepo(t)
+	savedPlan(t, repo)
+	if err := os.WriteFile(filepath.Join(dir, "tasks.json"), []byte(`{"format":1,"tasks":{"a":{"related":["b"]}}}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.SavePlan(fresh); err != nil {
-		t.Fatal(err)
-	}
-	got, err := repo.LoadPlan()
-	if err != nil || len(got.DefinedLabels([]string{"Ours", "New", "Bug"})) != 3 {
-		t.Fatalf("definitions %+v (%v)", got.LabelSet, err)
+	if _, err := repo.LoadPlan(); err == nil || !strings.Contains(err.Error(), "related") {
+		t.Fatalf("err = %v", err)
 	}
 }
 

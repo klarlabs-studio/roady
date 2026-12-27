@@ -60,10 +60,10 @@ func (r *FilesystemRepository) writePlan(p *planning.Plan) error {
 		if err != nil {
 			return err
 		}
-		if _, err := os.Stat(path); os.IsNotExist(err) && stored != nil && p.LabelSet != nil {
-			// No plan was there to load the stored definitions with, so the
-			// caller did not see them and did not mean to drop them.
-			p.LabelSet.AddMissing(&planning.LabelSet{Groups: stored.Groups, Labels: stored.Labels})
+		if _, err := os.Stat(path); os.IsNotExist(err) && stored != nil {
+			// The caller loaded no plan, so it never saw what tasks.json holds
+			// and would replace it.
+			return fmt.Errorf("%s is there but %s is missing: restore it (git checkout), or remove %s to start over", TasksFile, PlanFile, TasksFile)
 		}
 		p.Version++
 		bare, extras := detachTaskExtras(p, stored)
