@@ -988,3 +988,108 @@ func TestTheBriefAsksForTheApprovalOnlyWhenItMatters(t *testing.T) {
 		t.Errorf("only an acceptance is missing:\n%s", text)
 	}
 }
+
+// stateLog keeps every state that was written, as an older roady could read
+// it in between.
+type stateLog struct {
+	*storage.FilesystemRepository
+	seen []planning.TaskStatus
+	id   string
+}
+
+func (r *stateLog) SaveState(s *planning.ExecutionState) error {
+	r.seen = append(r.seen, s.TaskStates[r.id].Status)
+	return r.FilesystemRepository.SaveState(s)
+}
+
+func TestUnblockNeverShowsAnUndecidedTaskAsFree(t *testing.T) {
+	p := newTriageProject(t)
+	id := p.add(application.AddTask{Title: "Crash"})
+	state, err := p.repo.LoadState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	state.TaskStates[id] = planning.TaskResult{Status: planning.StatusBlocked, Block: &planning.Block{Detail: "no access", By: "ana"}}
+	if err := p.repo.SaveState(state); err != nil {
+		t.Fatal(err)
+	}
+	repo := &stateLog{FilesystemRepository: p.repo, id: id}
+	if err := application.NewTaskService(repo, application.NewAuditService(p.repo), nil).TransitionTask(id, "unblock", "ana", ""); err != nil {
+		t.Fatal(err)
+	}
+	if len(repo.seen) != 1 || repo.seen[0] != planning.StatusBlocked {
+		t.Errorf("written: %v", repo.seen)
+	}
+	if p.status(id) != planning.BoardTriage {
+		t.Errorf("it is in %s", p.status(id))
+	}
+}
+
+// lostSpecLock cannot write the spec lock, which comes after the plan.
+type lostSpecLock struct{ *storage.FilesystemRepository }
+
+func (lostSpecLock) SaveSpecLock(*spec.ProductSpec) error { return os.ErrPermission }
+
+func TestTheMarkerIsSetThoughTheSpecLockFails(t *testing.T) {
+	p := newTriageProject(t)
+	doc, id, err := application.AddTaskDoc(p.plan(), application.AddTask{Title: "Crash"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := application.NewCaptureService(lostSpecLock{p.repo}, nil).Capture(doc, application.CaptureOptions{Actor: "ana"}); err == nil {
+		t.Error("the lost spec lock was not reported")
+	}
+	if state, _ := p.repo.LoadState(); p.get(id).ID == "" || state.TaskStates[id].Status != planning.StatusBlocked {
+		t.Error("an older roady can start it")
+	}
+}
+
+// The state is shared by all worktrees, the decision is the branch's. A marker
+// another branch left does not stop a task this one accepted.
+func TestAMarkerLeftBehindDoesNotStopAnAcceptedTask(t *testing.T) {
+	p := newTriageProject(t)
+	id := p.add(application.AddTask{Title: "Crash"})
+	marked, err := p.repo.LoadState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mark := marked.TaskStates[id]
+	p.do(application.AcceptTaskDoc(p.plan(), id, application.AcceptTask{Priority: "low", Labels: []string{"bug"}}))
+	state, err := p.repo.LoadState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	state.TaskStates[id] = mark
+	if err := p.repo.SaveState(state); err != nil {
+		t.Fatal(err)
+	}
+	if mark.Status != planning.StatusBlocked {
+		t.Fatal("no marker to leave behind")
+	}
+	if err := p.start(id); err != nil {
+		t.Error(err)
+	}
+	if p.status(id) != planning.BoardInProgress {
+		t.Errorf("it is in %s", p.status(id))
+	}
+}
+
+func TestTheBriefDoesNotHoldBackWhatIsStarted(t *testing.T) {
+	p := newTriageProject(t)
+	p.do(application.DeclineTaskDoc(p.plan(), "old", "no"))
+	if err := p.start("task-r"); err != nil {
+		t.Fatal(err)
+	}
+	plan := p.plan()
+	plan.ApprovalStatus = planning.ApprovalPending
+	if err := p.repo.SavePlan(plan); err != nil {
+		t.Fatal(err)
+	}
+	brief, err := p.task.Brief(t.Context(), "ben")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if brief.PlanHolds != 0 || strings.Contains(brief.Render(), "must be approved") {
+		t.Errorf("%d held back:\n%s", brief.PlanHolds, brief.Render())
+	}
+}

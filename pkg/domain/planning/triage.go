@@ -168,7 +168,7 @@ func (p *Plan) TriageNeeds(t Task) []string {
 func (p *Plan) Accept(t *Task, by string, at time.Time, backlog bool) error {
 	switch t.triageStatus() {
 	case TriageCanceled:
-		return fmt.Errorf("%s is canceled; `roady task reopen %s` puts it back into triage", t.ID, t.ID)
+		return fmt.Errorf("%s is canceled; `roady task reopen %s` reopens it", t.ID, t.ID)
 	case TriageAccepted, TriageBacklog:
 		return nil
 	}
@@ -275,7 +275,7 @@ func (t *Task) MoveTo(to BoardStatus, at time.Time, from BoardStatus) error {
 	case BoardTriage:
 		return fmt.Errorf("%s is in triage; accept it first (`roady triage accept %s`)", t.ID, t.ID)
 	case BoardCanceled:
-		return fmt.Errorf("%s is canceled; `roady task reopen %s` puts it back into triage", t.ID, t.ID)
+		return fmt.Errorf("%s is canceled; `roady task reopen %s` reopens it", t.ID, t.ID)
 	case BoardInProgress, BoardDone:
 		return fmt.Errorf("%s is %s already", t.ID, from.Label())
 	case to:

@@ -279,9 +279,12 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 	if err := save(nextPlan); err != nil {
 		return nil, fmt.Errorf("save plan: %w", err)
 	}
+	// Right after the plan: whatever fails below, an older release must not
+	// start a task nobody accepted.
+	marked := markUndecided(s.repo, nextPlan)
 	if specChanged {
 		if err := s.repo.SaveSpec(nextSpec); err != nil {
-			return nil, fmt.Errorf("save spec: %w", err)
+			return nil, errors.Join(fmt.Errorf("save spec: %w", err), marked)
 		}
 	}
 	// The lock records the intent the plan was made from; without this every
@@ -290,13 +293,11 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 	// user does that (`roady drift accept`). Labels say nothing about intent.
 	if inStep && !tracker.onlyLabels() {
 		if err := s.repo.SaveSpecLock(nextSpec); err != nil {
-			return nil, fmt.Errorf("save spec lock: %w", err)
+			return nil, errors.Join(fmt.Errorf("save spec lock: %w", err), marked)
 		}
 	}
 	result.Applied = true
-	// The plan is saved. The record of it and the marker for older releases do
-	// not depend on each other, so one that fails does not stop the other.
-	return result, errors.Join(s.record(guard, guarded, nextPlan.ID, opts, tracker, result), markUndecided(s.repo, nextPlan))
+	return result, errors.Join(s.record(guard, guarded, nextPlan.ID, opts, tracker, result), marked)
 }
 
 // record writes what a capture changed into the audit log.

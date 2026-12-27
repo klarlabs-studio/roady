@@ -121,7 +121,7 @@ func (s *TaskService) BriefWithDueOrder(ctx context.Context, owner string, sortD
 		}
 		if !sum.Status.Closed() {
 			brief.Remaining++
-			if sum.NeedsPlanApproval && !plan.ApprovalStatus.IsApproved() {
+			if sum.NeedsPlanApproval && sum.Status != planning.BoardInProgress && !plan.ApprovalStatus.IsApproved() {
 				brief.PlanHolds++
 			}
 		}

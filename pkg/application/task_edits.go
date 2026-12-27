@@ -192,7 +192,7 @@ func SplitTaskDoc(plan *planning.Plan, id string, parts []string, sequential boo
 		return CaptureDoc{}, nil, fmt.Errorf("no task %q", id)
 	}
 	if t.Triage != nil && t.Triage.Status == planning.TriageCanceled {
-		return CaptureDoc{}, nil, fmt.Errorf("%s is canceled; `roady task reopen %s` puts it back into triage", id, id)
+		return CaptureDoc{}, nil, fmt.Errorf("%s is canceled; `roady task reopen %s` reopens it", id, id)
 	}
 	var titles []string
 	for _, p := range parts {

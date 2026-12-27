@@ -96,18 +96,7 @@ func (s *TaskService) TransitionTask(taskID string, event string, actor string, 
 		return s.BlockWithReason(taskID, "", evidence, actor)
 
 	case "unblock":
-		// In one step with the marker of a task nobody accepted: without it an
-		// older roady could start the task.
-		if err := withIntentLock(s.repo, func() error {
-			plan, err := s.repo.LoadPlan()
-			if err != nil {
-				return fmt.Errorf("load plan: %w", err)
-			}
-			if err := s.coordinator.UnblockTask(ctx, taskID); err != nil {
-				return s.mapCoordinatorError(err, event)
-			}
-			return markUndecided(s.repo, plan)
-		}); err != nil {
+		if err := s.UnblockTask(ctx, taskID); err != nil {
 			return err
 		}
 		return s.audit.Log("task.transition", actor, map[string]interface{}{
@@ -341,7 +330,9 @@ func (s *TaskService) UnblockTask(ctx context.Context, taskID string) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	err := s.coordinator.UnblockTask(ctx, taskID)
+	// Under the intent lock, so nobody decides about a task between the look at
+	// the plan and the save.
+	err := withIntentLock(s.repo, func() error { return s.coordinator.UnblockTask(ctx, taskID) })
 	if err != nil {
 		return s.mapCoordinatorError(err, "unblock")
 	}

@@ -445,8 +445,14 @@ func (c *Coordinator) UnblockTask(ctx context.Context, taskID string) error {
 			Event:      "unblock",
 		}
 	}
+	plan, err := c.planRepo.Load(ctx)
+	if err != nil {
+		return fmt.Errorf("load plan: %w", err)
+	}
 
 	state.SetTaskStatus(taskID, planning.StatusPending)
+	// In the same save: an older roady could start a task nobody accepted.
+	state.MarkUndecided(plan)
 	if err := c.stateRepo.Save(ctx, state); err != nil {
 		return err
 	}
