@@ -56,6 +56,7 @@ type Task struct {
 	Estimate    string   `json:"estimate"`
 	DependsOn   []string `json:"depends_on"`
 	FeatureID   string   `json:"feature_id"`
+	Labels      []string `json:"labels,omitempty"`
 }
 
 // DriftReport represents a drift detection report.
@@ -99,11 +100,12 @@ type StatusResult struct {
 
 // StatusTask is a task entry in status output.
 type StatusTask struct {
-	ID       string `json:"id"`
-	Title    string `json:"title"`
-	Status   string `json:"status"`
-	Priority string `json:"priority"`
-	Unlocked bool   `json:"unlocked,omitempty"`
+	ID       string   `json:"id"`
+	Title    string   `json:"title"`
+	Status   string   `json:"status"`
+	Priority string   `json:"priority"`
+	Unlocked bool     `json:"unlocked,omitempty"`
+	Labels   []string `json:"labels,omitempty"`
 }
 
 // SchemaInfo describes the MCP schema version and deprecation info.

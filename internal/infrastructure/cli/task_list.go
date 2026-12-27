@@ -15,16 +15,26 @@ var (
 	taskListLimit   int
 	taskListDue     string
 	taskListSortDue bool
+	taskListLabels  []string
+	taskListNoLabel []string
 )
 
 // taskListCmd is the command agents reach for first. Before it existed,
 // `roady task list` printed the task help and the agent guessed again.
 var taskListCmd = &cobra.Command{
 	Use:   "list",
-	Short: "List tasks: all, or by --status (ready, pending, in_progress, blocked, done, verified, unassigned)",
+	Short: "List tasks: all, or by --status (open, ready, pending, in_progress, blocked, done, verified, unassigned)",
 	Args:  cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		services, err := loadServicesForCurrentDir()
+		if err != nil {
+			return err
+		}
+		plan, err := services.Plan.GetPlan()
+		if err != nil {
+			return MapError(fmt.Errorf("load plan: %w", err))
+		}
+		filter, err := plan.LabelFilter(taskListLabels, taskListNoLabel)
 		if err != nil {
 			return err
 		}
@@ -35,6 +45,9 @@ var taskListCmd = &cobra.Command{
 		case "", "all":
 			status = "all"
 			tasks, err = services.Plan.GetTaskSummaries(ctx)
+		case "open":
+			tasks, err = services.Plan.GetTaskSummaries(ctx)
+			tasks = project.SelectOpen(tasks)
 		case "ready":
 			tasks, err = services.Plan.GetReadyTasks(ctx)
 		case "unassigned":
@@ -49,7 +62,7 @@ var taskListCmd = &cobra.Command{
 				}
 			}
 		default:
-			return fmt.Errorf("unknown --status %q: use all, ready, pending, in_progress, blocked, done, accepted, verified or unassigned", taskListStatus)
+			return fmt.Errorf("unknown --status %q: use all, open, ready, pending, in_progress, blocked, done, accepted, verified or unassigned", taskListStatus)
 		}
 		if err != nil {
 			return MapError(fmt.Errorf("list tasks: %w", err))
@@ -58,6 +71,7 @@ var taskListCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
+		tasks = project.SelectByLabels(tasks, filter)
 		total := len(tasks)
 		if taskListLimit > 0 && total > taskListLimit {
 			tasks = tasks[:taskListLimit]
@@ -70,6 +84,9 @@ var taskListCmd = &cobra.Command{
 		_, _ = fmt.Fprintf(out, "%s: %d\n", title, total)
 		for _, t := range tasks {
 			title := t.Title
+			if labels := planning.FormatLabels(t.Labels); labels != "" {
+				title += " " + labels
+			}
 			if label := t.DueDate.Label(t.DueStatus); label != "" {
 				title += " — " + label
 			}
@@ -86,11 +103,13 @@ var taskListCmd = &cobra.Command{
 }
 
 func init() {
-	taskListCmd.Flags().StringVar(&taskListStatus, "status", "all", "all, ready, pending, in_progress, blocked, done (awaiting verification), accepted, verified or unassigned")
+	taskListCmd.Flags().StringVar(&taskListStatus, "status", "all", "all, open (not done yet), ready, pending, in_progress, blocked, done (awaiting verification), accepted, verified or unassigned")
 	taskListCmd.Flags().IntVar(&taskListLimit, "limit", 50, "Show at most this many (0 for all)")
 	taskListCmd.Flags().BoolVar(&taskQueryJSON, "json", false, "Output in JSON format")
 	taskListCmd.Flags().StringVar(&taskListDue, "due", "", "Filter unfinished tasks by deadline: upcoming or overdue")
 	taskListCmd.Flags().BoolVar(&taskListSortDue, "sort-due", false, "Sort by earliest deadline, with undated tasks last")
+	taskListCmd.Flags().StringSliceVar(&taskListLabels, "label", nil, "Only tasks with all of these labels")
+	taskListCmd.Flags().StringSliceVar(&taskListNoLabel, "no-label", nil, "Only tasks with none of these labels")
 	taskCmd.AddCommand(taskListCmd)
 }
 

@@ -75,12 +75,13 @@ every agent's prompt.
 |------|---------------|
 | `roady_next` | — the task in progress, or the one to start: why it exists (doc:line), what done means, dependencies |
 | `roady_capture` | — goals, features, requirements and tasks in one write, from one task to a whole plan (`roady capture`, `add`, `edit`, `split`, `move`) |
-| `roady_task` | `start` `complete` `block` `unblock` `stop` `reopen` `verify` `check` `dispatch` `list` `renew` — start claims the task with an expiring lease that `roady_next` renews; `block` with `reason: spec-conflict` or `cannot-complete` hands work that cannot be done as specified to a person |
+| `roady_task` | `start` `complete` `block` `unblock` `stop` `reopen` `verify` `check` `dispatch` `list` `renew` — `list` filters by `labels` (has all) and `without_labels` (has none), and `status: open` is everything not done; start claims the task with an expiring lease that `roady_next` renews; `block` with `reason: spec-conflict` or `cannot-complete` hands work that cannot be done as specified to a person |
 | `roady_plan` | `get` `generate` `import` `prioritize` `decompose` · **`approve` `reject` `prune`** |
 | `roady_spec` | `get` `add` `explain` `review` `validate` · **`analyze` `import` `lock`** |
 | `roady_drift` | `detect` (`checks: true` re-runs verified tasks' checks) `explain` `semantic` `record` · **`accept`** |
 | `roady_state` | `get` · **`rebuild`** |
 | `roady_audit` | `verify` `trail` |
+| `roady_label` | `list` `add` `edit` `remove` — label groups and labels, with open and done task counts; put them on tasks with `roady_capture` |
 | `roady_goal` | `list` `add` `edit` `render` (ROADMAP.md; replacing a hand edit needs the user) `import` (a hand-kept roadmap file into goals) — the roadmap: goals on now, next or later, shipped or out of scope, with the features serving them |
 | `roady_policy` | `check` |
 | `roady_git` | `sync` |

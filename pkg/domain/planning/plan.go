@@ -35,6 +35,9 @@ type Plan struct {
 	// Version counts writes. A save from a plan loaded at an older version
 	// fails with a ConflictError instead of replacing a write it never saw.
 	Version int `json:"version,omitempty" yaml:"version,omitempty"`
+	// LabelSet is the labels the project defines; nil until it changes the
+	// starting ones. Stored in tasks.json.
+	LabelSet *LabelSet `json:"label_set,omitempty" yaml:"label_set,omitempty"`
 }
 
 type TaskPriority string
@@ -102,6 +105,9 @@ type Task struct {
 	// Check is how completion is shown, copied from the requirement when the
 	// plan is generated. Nil means the task has no check yet.
 	Check *Check `json:"check,omitempty" yaml:"check,omitempty"`
+	// Labels are names from the plan's LabelSet; ApplyLabels changes them.
+	// Storage keeps them in tasks.json, not in plan.json.
+	Labels []string `json:"labels,omitempty" yaml:"labels,omitempty"`
 }
 
 // Hash returns a deterministic hash of the plan structure.

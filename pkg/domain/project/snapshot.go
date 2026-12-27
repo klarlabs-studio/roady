@@ -36,6 +36,7 @@ type TaskSummary struct {
 	IsUnlocked  bool
 	// Accepted is a done task a person took as done without verification.
 	Accepted bool
+	Labels   []string `json:"labels,omitempty"`
 }
 
 // GetProjectSnapshot returns a consistent snapshot of the current project state.
@@ -138,12 +139,38 @@ func (c *Coordinator) GetTaskSummaries(ctx context.Context) ([]TaskSummary, erro
 			IsBlocked:   status.IsBlocked(),
 			IsUnlocked:  status.IsPending() && isUnlocked(task, state, c.externalResolver),
 			Accepted:    result.IsAccepted(),
+			Labels:      task.Labels,
 		}
 
 		summaries = append(summaries, summary)
 	}
 
 	return summaries, nil
+}
+
+// SelectByLabels keeps the tasks the filter matches.
+func SelectByLabels(tasks []TaskSummary, filter planning.LabelFilter) []TaskSummary {
+	if !filter.Active() {
+		return tasks
+	}
+	var out []TaskSummary
+	for _, t := range tasks {
+		if filter.Match(t.Labels) {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+// SelectOpen keeps the tasks that are neither done nor verified.
+func SelectOpen(tasks []TaskSummary) []TaskSummary {
+	var out []TaskSummary
+	for _, t := range tasks {
+		if !t.Status.IsComplete() {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // GetReadyTasks returns tasks that are ready to be started (unlocked and pending).

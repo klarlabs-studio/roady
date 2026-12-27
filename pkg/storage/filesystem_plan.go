@@ -2,6 +2,7 @@ package storage
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -36,6 +37,10 @@ func (r *FilesystemRepository) writePlan(p *planning.Plan) error {
 	if err != nil {
 		return err
 	}
+	extrasPath, err := r.ResolvePath(TasksFile)
+	if err != nil {
+		return err
+	}
 	// Two processes capturing at once each loaded the plan, added their task
 	// and wrote the file: the last writer won and the other capture, already
 	// reported as a success, was gone (G1). The version check and the write
@@ -51,15 +56,30 @@ func (r *FilesystemRepository) writePlan(p *planning.Plan) error {
 				return &planning.ConflictError{Expected: p.Version, Actual: disk.Version}
 			}
 		}
+		stored, err := readTaskExtras(extrasPath)
+		if err != nil {
+			return err
+		}
+		if _, err := os.Stat(path); os.IsNotExist(err) && stored != nil {
+			// The caller loaded no plan, so it never saw what tasks.json holds
+			// and would replace it.
+			return fmt.Errorf("%s is there but %s is missing: restore it (git checkout), or remove %s to start over", TasksFile, PlanFile, TasksFile)
+		}
 		p.Version++
-		data, err := json.MarshalIndent(p, "", "  ")
+		bare, extras := detachTaskExtras(p, stored)
+		data, err := json.MarshalIndent(bare, "", "  ")
 		if err != nil {
 			p.Version--
 			return fmt.Errorf("failed to marshal plan: %w", err)
 		}
-		if err := writeFileAtomic(path, data, 0o600); err != nil {
+		undo, err := writeTaskExtras(extrasPath, extras)
+		if err != nil {
 			p.Version--
 			return err
+		}
+		if err := writeFileAtomic(path, data, 0o600); err != nil {
+			p.Version--
+			return errors.Join(err, undo())
 		}
 		return nil
 	})
@@ -99,6 +119,18 @@ func (r *FilesystemRepository) LoadPlan() (*planning.Plan, error) {
 	var p planning.Plan
 	if err := json.Unmarshal(data, &p); err != nil {
 		return nil, fmt.Errorf("failed to unmarshal plan: %w", err)
+	}
+
+	extrasPath, err := r.ResolvePath(TasksFile)
+	if err != nil {
+		return nil, err
+	}
+	extras, err := readTaskExtras(extrasPath)
+	if err != nil {
+		return nil, err
+	}
+	if err := attachTaskExtras(&p, extras); err != nil {
+		return nil, err
 	}
 
 	return &p, nil

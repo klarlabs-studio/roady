@@ -95,15 +95,17 @@ type GetSnapshotArgs struct {
 
 // TasksArgs filters the task list behind roady_task list.
 type TasksArgs struct {
-	Due         string `json:"due,omitempty"`
-	SortDue     bool   `json:"sort_due,omitempty"`
-	Status      string `json:"status,omitempty" jsonschema:"description=Which tasks to return: ready (unlocked + pending), in_progress, blocked, unassigned, or all. Defaults to ready.,enum=ready,enum=in_progress,enum=blocked,enum=unassigned,enum=all"`
-	Assignee    string `json:"assignee,omitempty" jsonschema:"description=Only return tasks assigned to this person or agent. Matched case-insensitively. Ignored when status is unassigned."`
-	Limit       int    `json:"limit,omitempty" jsonschema:"description=Maximum tasks to return. Defaults to 50 and is capped at 200."`
-	Offset      int    `json:"offset,omitempty" jsonschema:"description=Number of tasks to skip, for paging through a large plan."`
-	Detail      bool   `json:"detail,omitempty" jsonschema:"description=Include each task's full description. Off by default because descriptions dominate the payload."`
-	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
+	Due           string   `json:"due,omitempty"`
+	SortDue       bool     `json:"sort_due,omitempty"`
+	Labels        []string `json:"labels,omitempty"`
+	WithoutLabels []string `json:"without_labels,omitempty"`
+	Status        string   `json:"status,omitempty" jsonschema:"description=Which tasks to return: ready (unlocked + pending), in_progress, blocked, unassigned, or all. Defaults to ready.,enum=ready,enum=in_progress,enum=blocked,enum=unassigned,enum=all"`
+	Assignee      string   `json:"assignee,omitempty" jsonschema:"description=Only return tasks assigned to this person or agent. Matched case-insensitively. Ignored when status is unassigned."`
+	Limit         int      `json:"limit,omitempty" jsonschema:"description=Maximum tasks to return. Defaults to 50 and is capped at 200."`
+	Offset        int      `json:"offset,omitempty" jsonschema:"description=Number of tasks to skip, for paging through a large plan."`
+	Detail        bool     `json:"detail,omitempty" jsonschema:"description=Include each task's full description. Off by default because descriptions dominate the payload."`
+	ProjectPath   string   `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
+	Project       string   `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
 }
 
 // AuditTrailArgs selects what to build an evidence trail about. Exactly one
@@ -616,6 +618,15 @@ func (s *Server) handleTasks(ctx context.Context, args TasksArgs) (any, error) {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
 
+	plan, err := svc.Plan.GetPlan()
+	if err != nil {
+		return mcpErrCause("Failed to load the plan.", err), nil
+	}
+	labels, err := plan.LabelFilter(args.Labels, args.WithoutLabels)
+	if err != nil {
+		return mcpErr(err.Error()), nil
+	}
+
 	status := args.Status
 	if status == "" {
 		status = "ready"
@@ -629,6 +640,9 @@ func (s *Server) handleTasks(ctx context.Context, args TasksArgs) (any, error) {
 	switch status {
 	case "ready":
 		tasks, err2 = svc.Plan.GetReadyTasks(ctx)
+	case "open":
+		tasks, err2 = svc.Plan.GetTaskSummaries(ctx)
+		tasks = project.SelectOpen(tasks)
 	case "in_progress":
 		tasks, err2 = svc.Plan.GetInProgressTasks(ctx)
 	case "blocked":
@@ -651,7 +665,7 @@ func (s *Server) handleTasks(ctx context.Context, args TasksArgs) (any, error) {
 			}
 		}
 	default:
-		return mcpErr("Invalid status. Use ready, in_progress, blocked, done, accepted, verified, unassigned, or all."), nil
+		return mcpErr("Invalid status. Use ready, open, in_progress, blocked, done, accepted, verified, unassigned, or all."), nil
 	}
 
 	if err2 != nil {
@@ -668,6 +682,7 @@ func (s *Server) handleTasks(ctx context.Context, args TasksArgs) (any, error) {
 	if err != nil {
 		return mcpErr(err.Error()), nil
 	}
+	tasks = project.SelectByLabels(tasks, labels)
 	return paginateTasks(status, tasks, args.Offset, args.Limit, args.Detail), nil
 }
 

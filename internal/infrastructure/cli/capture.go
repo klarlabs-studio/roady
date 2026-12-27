@@ -20,6 +20,7 @@ var (
 	captureChecks bool
 	captureNotes  []string
 	captureReason string
+	captureCreate bool
 )
 
 var captureCmd = &cobra.Command{
@@ -102,7 +103,7 @@ capture format; your model answers with the document, which you capture:
 		}
 		result, err := svc.Capture(doc, application.CaptureOptions{
 			Actor: actor, DryRun: captureDryRun, Origin: planning.OriginHuman,
-			AllowCheckChange: captureChecks, Note: strings.TrimSpace(captureReason),
+			AllowCheckChange: captureChecks, Note: strings.TrimSpace(captureReason), CreateLabels: captureCreate,
 		})
 		if err != nil {
 			return MapError(fmt.Errorf("capture failed: %w", err))
@@ -176,6 +177,7 @@ func printCaptureResult(w io.Writer, r *application.CaptureResult) {
 func init() {
 	captureCmd.Flags().StringVarP(&captureFile, "file", "f", "", "Read the capture document from a file instead of stdin")
 	captureCmd.Flags().BoolVar(&captureDryRun, "dry-run", false, "Report what would change without writing")
+	captureCmd.Flags().BoolVar(&captureCreate, "create-labels", false, "Define labels the project does not have yet instead of refusing them")
 	captureCmd.Flags().BoolVar(&captureJSON, "json", false, "Print the result as JSON")
 	captureCmd.Flags().StringVar(&captureReason, "reason", "", "Record why the plan changed in its audit history")
 	captureCmd.Flags().StringSliceVar(&captureNotes, "from-notes", nil, "Print a prompt that turns these markdown notes (files or a directory) into a capture document; writes nothing")

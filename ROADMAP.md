@@ -1,5 +1,11 @@
-<!-- roady:roadmap sha256=4d1583fb33be182e57c5453ca65e4fb3b37604ac08e80c0417d27cb74ea965bd — generated from .roady/spec.yaml by `roady goal render`. Change goals with `roady goal`, not this file. -->
+<!-- roady:roadmap sha256=7418a58aa83b3e96053db94b223bc8ae05477f5ce5f9843bbc7fcc67ce2ebe0e — generated from .roady/spec.yaml by `roady goal render`. Change goals with `roady goal`, not this file. -->
 # Roadmap
+
+## Now
+
+### Tasks live in roady instead of an issue tracker
+
+A project can keep its bugs, chores and ideas as roady tasks. Labels sort them, existing GitHub issues come in once, and parallel branches merge cleanly.
 
 ## Later
 

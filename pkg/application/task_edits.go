@@ -31,7 +31,8 @@ type AddTask struct {
 	Check    *planning.Check
 	// Goal attaches the task to a roadmap goal. With no requirement,
 	// feature or --after to place it, the task is unplanned work.
-	Goal string
+	Goal   string
+	Labels []string
 }
 
 // AddTaskDoc builds the capture for a new task and returns its id.
@@ -82,6 +83,9 @@ func AddTaskDoc(plan *planning.Plan, a AddTask) (CaptureDoc, string, error) {
 		deps := uniqueStrings(a.After)
 		ct.DependsOn = &deps
 	}
+	if len(a.Labels) > 0 {
+		ct.Labels = &a.Labels
+	}
 	if a.Check != nil {
 		c := *a.Check
 		ct.Check = &c
@@ -128,6 +132,9 @@ type EditTask struct {
 	AddDeps     []string
 	DropDeps    []string
 	Check       *planning.Check
+	Labels      *[]string // replaces the labels
+	AddLabels   []string
+	DropLabels  []string
 }
 
 // EditTaskDoc builds the capture for editing one task.
@@ -137,7 +144,13 @@ func EditTaskDoc(plan *planning.Plan, id string, e EditTask) (CaptureDoc, error)
 	if !ok {
 		return CaptureDoc{}, fmt.Errorf("no task %q", id)
 	}
-	ct := CaptureTask{ID: id, Title: e.Title, Description: e.Description, Priority: e.Priority, Estimate: e.Estimate, DueDate: e.DueDate, Check: e.Check}
+	ct := CaptureTask{ID: id, Title: e.Title, Description: e.Description, Priority: e.Priority, Estimate: e.Estimate, DueDate: e.DueDate, Check: e.Check, Labels: e.Labels}
+	if len(e.AddLabels) > 0 {
+		ct.AddLabels = &e.AddLabels
+	}
+	if len(e.DropLabels) > 0 {
+		ct.DropLabels = &e.DropLabels
+	}
 	if e.DependsOn != nil || len(e.AddDeps) > 0 || len(e.DropDeps) > 0 {
 		deps := append([]string{}, t.DependsOn...)
 		if e.DependsOn != nil {
@@ -188,9 +201,15 @@ func SplitTaskDoc(plan *planning.Plan, id string, parts []string, sequential boo
 	var doc CaptureDoc
 	ids := make([]string, 0, len(titles))
 	used := map[string]bool{id: true}
+	// An id another task already holds under a different title is taken, too:
+	// the part would replace that task.
+	taken := func(pid, title string) bool {
+		other, exists := findTask(plan, pid)
+		return used[pid] || (exists && !strings.EqualFold(strings.TrimSpace(other.Title), title))
+	}
 	for i, title := range titles {
 		pid := base + "-" + shortSlug(title)
-		for n := 2; used[pid]; n++ {
+		for n := 2; taken(pid, title); n++ {
 			pid = fmt.Sprintf("%s-%s-%d", base, shortSlug(title), n)
 		}
 		used[pid] = true
@@ -204,6 +223,9 @@ func SplitTaskDoc(plan *planning.Plan, id string, parts []string, sequential boo
 		if t.Priority != "" {
 			pr := string(t.Priority)
 			ct.Priority = &pr
+		}
+		if labels := plan.DefinedLabels(t.Labels); len(labels) > 0 {
+			ct.Labels = &labels
 		}
 		doc.Tasks = append(doc.Tasks, ct)
 		ids = append(ids, pid)

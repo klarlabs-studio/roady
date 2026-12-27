@@ -1,0 +1,196 @@
+package storage
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"maps"
+	"os"
+	"slices"
+	"strings"
+
+	"github.com/felixgeelhaar/roady/pkg/domain/planning"
+)
+
+// TasksFile holds what tasks have beyond the fields of plan.json: labels, and
+// the labels the project defines. Releases up to v0.31.0 rewrite plan.json
+// without the fields they do not know, so a new field there would be lost
+// without a word; they never touch this file. See
+// docs/adr/0004-tasks-and-labels.md.
+const TasksFile = "tasks.json"
+
+// tasksFormat is raised with every field added to the file: a roady that does
+// not know a field would drop it on its next write, so it refuses instead.
+const tasksFormat = 1
+
+type taskExtras struct {
+	Format int                   `json:"format"`
+	Groups []planning.LabelGroup `json:"groups"`
+	Labels []planning.Label      `json:"labels"`
+	Tasks  map[string]taskExtra  `json:"tasks"`
+}
+
+type taskExtra struct {
+	Labels []string `json:"labels,omitempty"`
+}
+
+// readTaskExtras returns the stored extras, nil when there are none.
+func readTaskExtras(path string) (*taskExtras, error) {
+	data, err := os.ReadFile(path) // #nosec G304 -- Path is resolved and validated via ResolvePath
+	if os.IsNotExist(err) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("read %s: %w", TasksFile, err)
+	}
+	var x taskExtras
+	if err := json.Unmarshal(data, &x); err != nil {
+		return nil, fmt.Errorf("%s is not valid (an unresolved merge?): %w", TasksFile, err)
+	}
+	if x.Format > tasksFormat {
+		return nil, fmt.Errorf("%s has format %d and this roady reads up to %d: a newer roady wrote it, update this one", TasksFile, x.Format, tasksFormat)
+	}
+	// A field this roady does not know would be gone after its next write.
+	strict := json.NewDecoder(bytes.NewReader(data))
+	strict.DisallowUnknownFields()
+	if err := strict.Decode(&taskExtras{}); err != nil {
+		return nil, fmt.Errorf("%s: %w", TasksFile, err)
+	}
+	return &x, nil
+}
+
+// attachTaskExtras puts the stored extras on the plan. Labels written into
+// plan.json by hand count for tasks the file does not list; the next save
+// moves them.
+func attachTaskExtras(p *planning.Plan, x *taskExtras) error {
+	p.LabelSet = nil // definitions come from this file only
+	if x != nil {
+		p.LabelSet = &planning.LabelSet{Groups: x.Groups, Labels: x.Labels}
+		if err := p.LabelSet.Check(); err != nil {
+			return fmt.Errorf("%s: %w", TasksFile, err)
+		}
+	}
+	for i := range p.Tasks {
+		t := &p.Tasks[i]
+		if x != nil {
+			if extra, ok := x.Tasks[t.ID]; ok {
+				t.Labels = extra.Labels
+			}
+		}
+		if err := planning.CheckLabelText(t.Labels...); err != nil {
+			return fmt.Errorf("task %s: %w", t.ID, err)
+		}
+		t.Labels = planning.UniqueLabels(t.Labels)
+	}
+	return nil
+}
+
+// detachTaskExtras splits a plan into what plan.json stores and the rest. p
+// itself is left whole. A plan without label definitions keeps the stored
+// ones: its caller did not mean to erase them.
+func detachTaskExtras(p *planning.Plan, stored *taskExtras) (*planning.Plan, *taskExtras) {
+	bare := *p
+	bare.LabelSet = nil
+	bare.Tasks = append([]planning.Task{}, p.Tasks...)
+	x := &taskExtras{Format: tasksFormat, Tasks: map[string]taskExtra{}}
+	for i := range bare.Tasks {
+		if labels := bare.Tasks[i].Labels; len(labels) > 0 {
+			x.Tasks[bare.Tasks[i].ID] = taskExtra{Labels: labels}
+		}
+		bare.Tasks[i].Labels = nil
+	}
+	set := p.LabelSet
+	if set == nil && stored != nil {
+		set = &planning.LabelSet{Groups: stored.Groups, Labels: stored.Labels}
+	}
+	if set == nil {
+		if len(x.Tasks) == 0 {
+			return &bare, nil
+		}
+		set = planning.DefaultLabelSet()
+	}
+	x.Groups = append([]planning.LabelGroup{}, set.Groups...)
+	x.Labels = append([]planning.Label{}, set.Labels...)
+	return &bare, x
+}
+
+// encode writes one line per group, label and task, tasks in id order. Git
+// merges by line, so branches that change tasks away from each other merge.
+func (x *taskExtras) encode() ([]byte, error) {
+	var groups, labels, tasks []string
+	for _, g := range x.Groups {
+		line, err := oneLine(g)
+		if err != nil {
+			return nil, err
+		}
+		groups = append(groups, line)
+	}
+	for _, l := range x.Labels {
+		line, err := oneLine(l)
+		if err != nil {
+			return nil, err
+		}
+		labels = append(labels, line)
+	}
+	for _, id := range slices.Sorted(maps.Keys(x.Tasks)) {
+		key, err := oneLine(id)
+		if err != nil {
+			return nil, err
+		}
+		value, err := oneLine(x.Tasks[id])
+		if err != nil {
+			return nil, err
+		}
+		tasks = append(tasks, key+": "+value)
+	}
+	return fmt.Appendf(nil, "{\n  \"format\": %d,\n  \"groups\": [%s],\n  \"labels\": [%s],\n  \"tasks\": {%s}\n}\n",
+		x.Format, block(groups), block(labels), block(tasks)), nil
+}
+
+// block puts each line on its own, indented; nothing for no lines.
+func block(lines []string) string {
+	if len(lines) == 0 {
+		return ""
+	}
+	return "\n    " + strings.Join(lines, ",\n    ") + "\n  "
+}
+
+func oneLine(v any) (string, error) {
+	var b bytes.Buffer
+	enc := json.NewEncoder(&b)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return "", err
+	}
+	return strings.TrimSpace(b.String()), nil
+}
+
+// writeTaskExtras writes the file when there is something to keep and it
+// differs from what is there. The returned undo puts the previous content
+// back, for when the plan it belongs to could not be written.
+func writeTaskExtras(path string, x *taskExtras) (undo func() error, err error) {
+	unchanged := func() error { return nil }
+	if x == nil {
+		return unchanged, nil
+	}
+	data, err := x.encode()
+	if err != nil {
+		return nil, fmt.Errorf("marshal %s: %w", TasksFile, err)
+	}
+	previous, readErr := os.ReadFile(path) // #nosec G304 -- as above
+	if readErr != nil && !os.IsNotExist(readErr) {
+		return nil, fmt.Errorf("read %s: %w", TasksFile, readErr)
+	}
+	if readErr == nil && bytes.Equal(previous, data) {
+		return unchanged, nil
+	}
+	if err := writeFileAtomic(path, data, 0o600); err != nil {
+		return nil, fmt.Errorf("write %s: %w", TasksFile, err)
+	}
+	return func() error {
+		if os.IsNotExist(readErr) {
+			return os.Remove(path)
+		}
+		return writeFileAtomic(path, previous, 0o600)
+	}, nil
+}

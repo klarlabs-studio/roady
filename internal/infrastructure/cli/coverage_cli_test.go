@@ -349,7 +349,7 @@ func TestCov_FilterTasks_MultipleStatusCSV(t *testing.T) {
 	activeOnly = false
 	statusLimit = 0
 
-	filtered := filterTasks(tasks, state)
+	filtered := filterTasks(tasks, state, planning.LabelFilter{})
 	if len(filtered) != 2 {
 		t.Fatalf("expected 2 tasks matching pending,done, got %d", len(filtered))
 	}
@@ -385,7 +385,7 @@ func TestCov_FilterTasks_MultiplePriorityCSV(t *testing.T) {
 	activeOnly = false
 	statusLimit = 0
 
-	filtered := filterTasks(tasks, state)
+	filtered := filterTasks(tasks, state, planning.LabelFilter{})
 	if len(filtered) != 2 {
 		t.Fatalf("expected 2 tasks matching high,low, got %d", len(filtered))
 	}

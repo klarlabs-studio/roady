@@ -43,7 +43,8 @@ type taskView struct {
 	IsBlocked  bool             `json:"is_blocked,omitempty"`
 	IsUnlocked bool             `json:"is_unlocked,omitempty"`
 	// Accepted marks a done task taken as done without verification.
-	Accepted bool `json:"accepted,omitempty"`
+	Accepted bool     `json:"accepted,omitempty"`
+	Labels   []string `json:"labels,omitempty"`
 
 	// Description is present only when the caller passed detail=true.
 	Description string `json:"description,omitempty"`
@@ -153,6 +154,7 @@ func projectTask(t project.TaskSummary, detail bool) taskView {
 		IsBlocked:  t.IsBlocked,
 		IsUnlocked: t.IsUnlocked,
 		Accepted:   t.Accepted,
+		Labels:     t.Labels,
 	}
 	if detail {
 		view.Description = t.Description

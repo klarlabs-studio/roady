@@ -46,7 +46,9 @@ var toolBehaviours = map[string]toolBehaviour{
 	// Reads git history; moves tasks it finds markers for.
 	"roady_git":  {idempotent: true},
 	"roady_goal": {idempotent: true},
-	"roady_init": {},
+	// remove refuses a label that is in use, so nothing is lost.
+	"roady_label": {idempotent: true},
+	"roady_init":  {},
 
 	// These nouns include operations that replace intent or state (approve,
 	// reject, prune, accept, lock, analyze, import, rebuild). Those run only
