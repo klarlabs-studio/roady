@@ -52,7 +52,7 @@ func ValidateProjectName(name string) error {
 	if !projectNamePattern.MatchString(name) {
 		return fmt.Errorf("project name must match %s: %q", projectNamePattern, name)
 	}
-	return planning.RefusePrivate("the project name", []byte(name))
+	return nil
 }
 
 type FilesystemRepository struct {
@@ -139,6 +139,11 @@ func (r *FilesystemRepository) Initialize() error {
 	path := r.ProjectBase()
 	_, statErr := os.Stat(path)
 	fresh := os.IsNotExist(statErr)
+	if fresh {
+		if err := planning.RefusePrivate("the project name", []byte(r.subProject)); err != nil {
+			return err
+		}
+	}
 	// G301: Use 0700 for directories
 	if err := os.MkdirAll(path, 0700); err != nil {
 		return fmt.Errorf("failed to create project directory: %w", err)

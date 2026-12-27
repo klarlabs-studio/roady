@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"io/fs"
 	"os"
@@ -60,7 +61,11 @@ func TestATextThatNamesAPrivateTaskChangesNothing(t *testing.T) {
 		return all.String()
 	}
 
-	plan := `{"hook_event_name":"PostToolUse","tool_name":"ExitPlanMode","cwd":"` + dir + `","tool_input":{"plan":"# Do ` + id + `\n\n1. One\n2. Two\n"}}`
+	plan, err := json.Marshal(map[string]any{"hook_event_name": "PostToolUse", "tool_name": "ExitPlanMode", "cwd": dir,
+		"tool_input": map[string]string{"plan": "# Do " + id + "\n\n1. One\n2. Two\n"}})
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, tc := range []struct {
 		user, stdin string
 		args        []string
@@ -83,7 +88,7 @@ func TestATextThatNamesAPrivateTaskChangesNothing(t *testing.T) {
 		{"ana", "", []string{"task", "accept", "task-b", "--reason", "see " + id}},
 		{id, "", []string{"task", "reopen", "task-b"}},
 		{"ana", "", []string{"init", "-P", id, "sub"}},
-		{"ana", plan, []string{"hook", "plan-approved"}},
+		{"ana", string(plan), []string{"hook", "plan-approved"}},
 	} {
 		before := files()
 		out, err := run(tc.user, tc.stdin, tc.args...)
