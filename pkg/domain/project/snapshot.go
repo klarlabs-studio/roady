@@ -220,17 +220,6 @@ func SelectTasks(tasks []TaskSummary, list, owner string) ([]TaskSummary, error)
 	return out, nil
 }
 
-// SelectByStatus keeps the tasks the filter matches.
-func SelectByStatus(tasks []TaskSummary, filter planning.StatusFilter) []TaskSummary {
-	var out []TaskSummary
-	for _, t := range tasks {
-		if filter.Match(t.View()) {
-			out = append(out, t)
-		}
-	}
-	return out
-}
-
 // GetReadyTasks returns tasks that are ready to be started (in Todo, not blocked).
 func (c *Coordinator) GetReadyTasks(ctx context.Context) ([]TaskSummary, error) {
 	summaries, err := c.GetTaskSummaries(ctx)

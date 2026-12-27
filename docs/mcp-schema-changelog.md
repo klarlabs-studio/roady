@@ -6,7 +6,7 @@
 - **Minor** (1.x.0): New optional fields (`omitempty`), new tools, fields deprecated
 - **Major** (x.0.0): Required fields added/removed, tool signatures changed
 
-## v6.0.0 — Fixed task statuses
+## v6.0.0 — Triage and fixed statuses
 
 **Major**: `status` of a task in `roady_status` and `roady_task` `list` is now
 `triage`, `backlog`, `todo`, `in_progress`, `done` or `canceled`.
@@ -25,8 +25,14 @@ counts now, and `counts.awaiting_verification` is new in `roady_status`.
 those awaiting verification. `pending`, `blocked` and `verified` still work as
 filters. Progress leaves canceled tasks out.
 
-**New**: `triage` on tasks in `roady_plan` `get`; `triage`, `backlog` and
-`canceled` in the snapshot.
+**New**: the tool `roady_triage` with the actions `list`, `accept`, `decline`
+and `snooze`; `accept` and `status` (`todo` or `backlog`) on a task
+in `roady_capture`; `triage` on tasks in `roady_plan` `get`; `triage` in the
+brief of `roady_next`; `triage`, `backlog` and `canceled` in the snapshot.
+
+**Behaviour**: a new task starts in triage and cannot be started until it is
+accepted. Tasks without a feature no longer need the plan's approval, and drift
+no longer reports them as `UNPLANNED`.
 
 ## v5.4.0 — Labels on tasks
 

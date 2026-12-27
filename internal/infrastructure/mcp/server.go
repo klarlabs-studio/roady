@@ -290,6 +290,10 @@ func (s *Server) registerTools() {
 		Description("roady goal: list (the roadmap: goals by horizon with their features and progress), add, edit (move between now/next/later, ship, link features), render (write ROADMAP.md; replacing hand edits needs the user). A goal can be only an idea.").
 		Handler(s.handleGoal)
 
+	s.tool("roady_triage").
+		Description("roady triage: decide about new tasks. Every new task starts in triage, and nobody works on it until someone accepts it. list shows what waits and what each task needs; accept, decline and snooze decide. Who decided is recorded.").
+		Handler(s.handleTriage)
+
 	s.tool("roady_label").
 		Description("roady label: list (label groups and labels, with open and done task counts), add (a label, in a group or alone, or a group with is_group), edit, remove. Put labels on tasks with roady_capture.").
 		Handler(s.handleLabel)

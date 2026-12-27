@@ -175,14 +175,13 @@ func (c *Coordinator) ClaimTask(ctx context.Context, taskID, owner string, opt C
 		return nil, ErrNoPlan
 	}
 
-	if !plan.ApprovalStatus.IsApproved() {
-		return nil, ErrPlanNotApproved
-	}
-
 	// Find task in plan
 	task := findTask(plan, taskID)
 	if task == nil {
 		return nil, ErrTaskNotFound
+	}
+	if task.NeedsPlanApproval() && !plan.ApprovalStatus.IsApproved() {
+		return nil, ErrPlanNotApproved
 	}
 	if state == nil {
 		return nil, ErrNoState

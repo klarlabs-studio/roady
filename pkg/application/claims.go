@@ -109,7 +109,13 @@ func (s *TaskService) claimTask(taskID, owner string) (*planning.Lease, error) {
 	opt := project.ClaimOptions{Session: s.claimSession(owner), TTL: s.leaseTTL()}
 	var lastErr error
 	for i := 0; i < claimRetries; i++ {
-		replaced, err := s.coordinator.ClaimTask(context.Background(), taskID, owner, opt)
+		var replaced *planning.Lease
+		// Under the intent lock, so nobody cancels the task between the look
+		// at the plan and the claim.
+		err := withIntentLock(s.repo, func() (err error) {
+			replaced, err = s.coordinator.ClaimTask(context.Background(), taskID, owner, opt)
+			return err
+		})
 		var conflict *planning.ConflictError
 		if !errors.As(err, &conflict) {
 			return replaced, err

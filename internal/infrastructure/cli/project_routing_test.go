@@ -108,8 +108,14 @@ func TestProjectFlagScopesEveryWrite(t *testing.T) {
 			file:  "spec.yaml", want: "later",
 		},
 		{
+			name:  "triage decline",
+			setup: [][]string{{"add", "Sub task"}},
+			args:  []string{"triage", "decline", "task-sub-task", "--reason", "Not needed"},
+			file:  "tasks.json", want: "Not needed",
+		},
+		{
 			name:  "task start",
-			setup: [][]string{{"add", "Sub task"}, {"plan", "approve"}},
+			setup: [][]string{{"add", "Sub task"}, {"triage", "accept", "task-sub-task", "-p", "high", "--label", "bug"}},
 			args:  []string{"task", "start", "task-sub-task"},
 			file:  "state.json", want: "in_progress",
 		},

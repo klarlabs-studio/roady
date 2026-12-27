@@ -45,6 +45,7 @@ var NounActions = map[string][]string{
 	"roady_git":    {"sync", "suggest", "link"},
 	"roady_goal":   {"list", "add", "edit", "render", "import"},
 	"roady_label":  {"list", "add", "edit", "remove"},
+	"roady_triage": {"list", "accept", "decline", "snooze"},
 }
 
 // SingleTools are CLI commands without verbs, served as one tool each.

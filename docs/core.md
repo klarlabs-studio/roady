@@ -214,7 +214,7 @@ Policy never:
 Uses **statekit** to model:
 - **Spec**: `draft` → `approved` → `locked`
 - **Plan**: `proposed` → `approved`
-- **Task**: `pending` → `in_progress` → `done` (with `blocked` and `stopped` states)
+- **Task**: Triage → Backlog or Todo → In Progress → Done, or Canceled ([capture.md](capture.md#triage))
 - **Drift**: `detected` → `acknowledged` → `accepted`
 
 ---

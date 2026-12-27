@@ -136,8 +136,163 @@ merge that understands both files are step 3 of the work.
 - The task keeps the issue's number and link. A second run finds the task by
   them and changes nothing when the issue has not changed.
 
+## Amendment: triage and statuses
+
+- Status: accepted, 2026-12-27. Replaces "Plain tasks need no approval" above.
+
+Statuses are fixed, not configurable. A new task starts in Triage, and someone
+decides about it before anyone works on it.
+
+### Statuses
+
+| Status | Meaning | `roady next` | Can start |
+|---|---|---|---|
+| Triage | New, nobody has decided | no | no |
+| Backlog | Accepted, not planned yet | no | yes, when named |
+| Todo | Accepted, to be done | yes | yes |
+| In Progress | Claimed and worked on | the holder's | |
+| Done | Finished; shows verified, accepted and the evidence | no | |
+| Canceled | Declined or a duplicate; keeps the reason | no | no |
+
+Blocked is not a status. A task in Backlog, Todo or In Progress is shown as
+blocked when a task it depends on is open, or when someone gave a reason with
+`roady task block`. A blocked task does not start.
+
+### State machine
+
+```text
+              accept             start            complete
+  Triage ------------> Todo ------------> In Progress -----> Done
+   |  ^ |               ^ ^                  |                |
+   |  | | accept        | +------ stop ------+                |
+   |  | | --backlog     | plan / backlog                      |
+   |  | +----------> Backlog -- start --> In Progress         |
+   |  |                 +<------------ reopen (to Todo) ------+
+   |  +--- reopen ---+
+   |                 |
+   +--- decline, --> Canceled <--- decline, duplicate --- Todo, Backlog
+        duplicate
+```
+
+- **accept** needs a priority and a label of the group Type. It records who
+  accepted and when, person or agent.
+- **decline** needs a reason.
+- **duplicate** names the other task. Tasks that waited for the duplicate wait
+  for the other one: moved once, at that moment, and refused when tasks would
+  then wait for each other. Naming a duplicate means the task that stays. After
+  that the duplicate is a canceled task like any other, and a new dependency on
+  it is refused with the name of the task that stays.
+- **snooze** keeps a task in Triage and out of the list until a date, or until
+  someone changes the task.
+- A canceled task blocks nothing.
+- A task that was started from the backlog is in Todo when it is stopped or
+  reopened.
+- A task the plan's approval decides about keeps needing that approval, whatever
+  happens to it here: canceled and reopened, it is in Todo, not in Triage.
+  Otherwise decline, reopen and accept would be a way around the approval. A
+  plain task that becomes the task of a new requirement needs it from then on.
+- Three parts follow as changes of their own: **duplicate**, the parts of a split
+  task taking over its decision, and what a decision means for tasks of other
+  projects. Until then a duplicate is declined with a reason, the parts start in
+  Triage, and a canceled task of another project still blocks.
+- `verify` and `roady task accept` stay as they are and do not change Done.
+
+One call can add and accept: `roady add "Crash" -p high --label bug --accept`.
+Without a priority or a Type label it is refused and nothing is written.
+
+### What does not go through Triage
+
+| Task | Why |
+|---|---|
+| made from a requirement (capture, `plan generate`) | The plan approval already decides about it. Two gates for one decision would be one too many. |
+| a part of a split task | It takes the status, priority and labels of the task it came from. |
+| from an imported plan file that brings its own feature | As above: the plan approval decides. |
+| from a GitHub issue with a P label and a type label | Only maintainers set labels there. Recorded as accepted by the import. |
+
+Every other new task starts in Triage, also one added to an existing feature.
+
+### Where it is stored
+
+Two decisions keep this small.
+
+**The decision is stored with the plan, the work in the state.** Triage,
+Backlog and Canceled are decisions about a task, so they go into `tasks.json`
+(format 2) and travel with the branch. `state.json` keeps the five statuses it
+has, and its state machine does not change.
+
+```json
+"task-crash": {"labels":["Bug"],"triage":{"status":"triage","since":"2026-12-27T17:01:00Z","needs":["priority"]}}
+```
+
+`needs` exists because an empty priority reads back as medium, so "nobody
+chose one" is not visible in `plan.json`.
+
+| `tasks.json` | `state.json` | Shown as |
+|---|---|---|
+| `triage`, `backlog` or `canceled` | not started | Triage, Backlog or Canceled |
+| no entry, or `accepted` | pending or none | Todo |
+| any | in_progress | In Progress |
+| no entry, or `accepted` | blocked | Todo, blocked |
+| any | done, verified | Done |
+
+A task without an entry is Todo. So nothing in an old project falls back into
+Triage.
+
+**A task that must not start is also marked blocked in `state.json`**, with the
+detail "in triage: nobody accepted this task yet (set by roady)". This is for the
+older roady. Measured with v0.30.1:
+
+| In `state.json` | What v0.30.1 does |
+|---|---|
+| a new status `triage` | Fails on the whole file. `start`, `status` and `next` stop working for every task. |
+| `blocked` with the detail | Refuses to start the task and does not offer it. All other tasks work. |
+
+It can still run `roady task unblock` and then start the task. That is a
+deliberate step and it is in the log. This version ignores the marker and goes
+by `tasks.json`.
+
+A task that an older roady adds has no entry, so it is in Todo and skips triage.
+Projects that want every task to go through it use this version everywhere.
+
+### Commands and MCP calls
+
+| | Before | After |
+|---|---|---|
+| Add | `roady add T`: ready once the plan is approved | `roady add T`: in Triage |
+| Add and accept | none | `roady add T -p high --label bug --accept`; capture: `accept: true` on the task |
+| See the inbox | none | `roady triage`, oldest first (`--snoozed` shows those too); `roady_triage` `list` |
+| Accept | none | `roady triage accept ID [-p high] [--label bug] [--backlog]` |
+| Decline | none | `roady triage decline ID --reason "..."` |
+| Duplicate | none | `roady triage duplicate ID --of OTHER` |
+| Snooze | none | `roady triage snooze ID --until 2027-01-15` |
+| Backlog and Todo | none | `roady edit ID --backlog`, `roady edit ID --todo` |
+| Reopen a canceled task | none | `roady task reopen ID`: back to Triage |
+| Size of the inbox | none | a line in `roady status` and in the brief of `roady next` |
+| Filter by status | `pending`, `blocked`, `verified`, ... | `triage`, `backlog`, `todo`, `in_progress`, `done`, `canceled`; `blocked`, `ready` and `open` across them. `done` holds all finished tasks, `unverified` those awaiting verification. The old words still work. |
+| Plan approval | needed to start any task | only for tasks made from a spec |
+
+MCP: a new tool `roady_triage` with the actions `list`, `accept`, `decline`,
+`duplicate` and `snooze`. They are not gated on the user, since agents may
+triage; the log says who did.
+
+### Where this collides with roady as it is
+
+1. **JSON output.** `status` is `pending`, `blocked` or `verified` today. The
+   new words with `blocked` and `verified` as flags break readers, so the MCP
+   schema becomes 6.0.0 and `pkg/sdk` follows. Keeping both vocabularies would
+   be softer and confusing for years.
+2. **"Accept" means two things.** `roady task accept` takes finished work as
+   done without verification. `roady triage accept` lets work begin. The noun
+   keeps them apart, and the triage entry says `accepted_by`.
+3. **The group Type can be renamed or removed**, and accept depends on it. The
+   group becomes fixed; its labels stay changeable.
+4. **One checkout, one state, many branches.** The marker in `state.json` is
+   shared by all worktrees while `tasks.json` is not. If a task is accepted on
+   one branch, an older roady on another can start it there. This version goes
+   by its own branch.
+
 ## Order of work
 
-1. Labels and groups. 2. No approval for plain tasks, and `related`.
+1. Labels and groups. 2. Triage and statuses, then `related`.
 3. Tests on real git for branches, squash merges and worktrees, and a merge for
 `plan.json` and `tasks.json`. 4. Import from GitHub issues.

@@ -249,7 +249,11 @@ func outputStatusText(cmd *cobra.Command, productSpec *spec.ProductSpec, plan *p
 		fmt.Println(strings.TrimRight(fmt.Sprintf("- %-12s %d %s", name+":", n, note), " "))
 	}
 	if n := counts.By[planning.BoardTriage]; n > 0 {
-		line("Triage", n, "(waiting for a decision)")
+		note := "(waiting for a decision; see `roady triage`)"
+		if snoozed := application.NewInbox(plan, state, false, time.Now()).Snoozed; snoozed > 0 {
+			note = fmt.Sprintf("(%d snoozed; see `roady triage`)", snoozed)
+		}
+		line("Triage", n, note)
 	}
 	if n := counts.By[planning.BoardBacklog]; n > 0 {
 		line("Backlog", n, "")

@@ -32,6 +32,10 @@ func TestTaskHistoryShowsSplitsAndEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	apply(doc, "Split task-a into 2 parts")
+	high, labels := "high", []string{"bug"}
+	for _, id := range ids {
+		apply(application.CaptureDoc{Tasks: []application.CaptureTask{{ID: id, Priority: &high, AddLabels: &labels, Accept: true}}}, "")
+	}
 	if err := svc.StartTask(t.Context(), ids[0], "codex"); err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +55,7 @@ func TestTaskHistoryShowsSplitsAndEdits(t *testing.T) {
 	}
 	hist, _ = svc.TaskHistory(ids[0])
 	text = application.RenderHistory(ids[0], hist)
-	for _, want := range []string{`created: "Part one", feature f (Split task-a into 2 parts)`, "codex        start", "block (spec-conflict): R1 vs R2"} {
+	for _, want := range []string{`created: "Part one", feature f, in triage (Split task-a into 2 parts)`, "codex        start", "block (spec-conflict): R1 vs R2"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("history lacks %q:\n%s", want, text)
 		}

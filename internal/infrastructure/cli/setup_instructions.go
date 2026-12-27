@@ -28,6 +28,8 @@ This project keeps its plan in roady (` + "`.roady/`" + `), not in markdown file
 - **New work, any size** (one task or a whole plan): ` + "`roady capture`" + ` with YAML or JSON
   on stdin (MCP: ` + "`roady_capture`" + `). A plan already written — plan mode, Kiro
   ` + "`tasks.md`" + `, an ExecPlan: ` + "`roady plan import <file>`" + `.
+- **A new task starts in triage** and cannot be started until someone accepts it:
+  ` + "`roady triage`" + ` lists them (MCP: ` + "`roady_triage`" + `). Accept only what you were asked to.
 - **A plan the user approved** (plan mode or otherwise) goes into roady before
   work starts: ` + "`roady plan import <plan file>`" + `, or ` + "`roady capture`" + ` when it is not a file.
 - **Never** create ROADMAP.md, TODO.md, PLAN.md or similar plan files, and do not
@@ -199,6 +201,11 @@ EOF
 - A task names a `+"`requirement`"+` (or a `+"`feature_id`"+`) and a `+"`title`"+` when new.
 - Give each requirement a `+"`check`"+`: a command that passes when it is done
   (`+"`run:`"+`), or `+"`manual:`"+` for something a person must confirm.
+- A new task starts in triage; nobody works on it until someone accepts it with
+  `+"`roady triage accept <id> --priority high --label bug`"+` (a priority and a label
+  of the group Type). `+"`accept: true`"+` on the task does both in one write. Tasks
+  that come with a new feature or requirement wait for the plan's approval
+  instead.
 - Adding or editing tasks keeps an approved plan approved. New or changed
   features and requirements change what was agreed: the plan returns to
   pending until a person runs `+"`roady plan approve`"+`.

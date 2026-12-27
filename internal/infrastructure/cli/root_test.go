@@ -14,6 +14,7 @@ func TestExecute(t *testing.T) {
 
 	// Help
 	os.Args = []string{"roady", "--help"}
+	RootCmd.SetArgs([]string{"--version"}) // not what the last test left there
 	if err := Execute(); err != nil {
 		t.Errorf("Execute failed: %v", err)
 	}

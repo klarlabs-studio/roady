@@ -228,11 +228,8 @@ func printDriftIssues(w io.Writer, issues []drift.Issue) {
 }
 
 func infoGroupLabel(key string) string {
-	switch key {
-	case string(drift.DriftTypePlan) + "/" + string(drift.CategoryOrphan):
+	if key == string(drift.DriftTypePlan)+"/"+string(drift.CategoryOrphan) {
 		return "finished tasks under features the spec no longer has, kept as history"
-	case string(drift.DriftTypePlan) + "/" + string(drift.CategoryUnplanned):
-		return "unplanned tasks"
 	}
 	return "items"
 }

@@ -72,7 +72,7 @@ func TestTaskListRefusesAFilterThatNamesNothing(t *testing.T) {
 	if out, err := runRoady(t, "", "task", "list", "--status", "To-Do"); err == nil {
 		t.Errorf("no such status: %s", out)
 	}
-	if out, err := runRoady(t, "", "task", "list", "--status", " Todo "); err != nil || !strings.Contains(out, "only-one") {
+	if out, err := runRoady(t, "", "task", "list", "--status", " Triage "); err != nil || !strings.Contains(out, "only-one") {
 		t.Errorf("%v\n%s", err, out)
 	}
 }

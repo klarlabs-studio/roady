@@ -81,6 +81,7 @@ every agent's prompt.
 | `roady_drift` | `detect` (`checks: true` re-runs verified tasks' checks) `explain` `semantic` `record` · **`accept`** |
 | `roady_state` | `get` · **`rebuild`** |
 | `roady_audit` | `verify` `trail` |
+| `roady_triage` | `list` `accept` `decline` `snooze` — decide about new tasks; nobody works on one until someone accepts it |
 | `roady_label` | `list` `add` `edit` `remove` — label groups and labels, with open and done task counts; put them on tasks with `roady_capture` |
 | `roady_goal` | `list` `add` `edit` `render` (ROADMAP.md; replacing a hand edit needs the user) `import` (a hand-kept roadmap file into goals) — the roadmap: goals on now, next or later, shipped or out of scope, with the features serving them |
 | `roady_policy` | `check` |

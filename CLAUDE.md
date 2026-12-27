@@ -112,9 +112,16 @@ returns a `prompt.Request` — the caller, which already has a model, runs the
 inference and writes results back through the named tool. See
 `docs/prompts.md`.
 
-### Task State Machine
+### Task Status
 
-Tasks follow strict FSM transitions via statekit:
+What people see is Triage, Backlog, Todo, In Progress, Done or Canceled, with
+blocked, verified and accepted as flags. `planning.Board` derives it from two
+places; ask it instead of reading a status out of `state.json`:
+
+- the decision about a task (`Task.Triage`, stored in `tasks.json`). Every new
+  task starts in triage unless the plan's approval decides about it
+- the work on it (`state.json`), which follows strict FSM transitions via
+  statekit:
 ```
 pending → in_progress → done → verified
             ↓     ↑
@@ -124,7 +131,7 @@ pending → in_progress → done → verified
 Guards enforce:
 - WIP limits (policy.max_wip)
 - Dependency completion before start
-- Plan approval before execution
+- Triage before start; plan approval before start for tasks from the spec
 
 ### MCP Tools
 
@@ -146,7 +153,7 @@ roady mcp --transport ws --addr :8080
 
 Every CLI command that works on a project has an MCP tool: one per noun
 (`roady_task`, `roady_plan`, `roady_spec`, `roady_drift`, `roady_audit`,
-`roady_state`, `roady_policy`, `roady_git`, `roady_goal`, `roady_label`) with the CLI verbs as its
+`roady_state`, `roady_policy`, `roady_git`, `roady_goal`, `roady_label`, `roady_triage`) with the CLI verbs as its
 `action`, plus `roady_next`, `roady_status`, `roady_query`, `roady_capture`
 and `roady_init`. `NounActions` in `mcp/nouns.go` is the single table.
 `TestEveryCLICommandHasAnMCPTool` (cli package) walks the command tree and
@@ -248,7 +255,7 @@ See `.claude/commands/` for pre-configured Claude Code commands:
 
 For projects with Roady MCP configured, the agent works through `roady_next`,
 `roady_capture` and `roady_task` (`start`, `check`, `complete`); see
-`docs/mcp-guide.md` for all fifteen tools.
+`docs/mcp-guide.md` for all sixteen tools.
 
 Roady's MCP server works with Claude Code, OpenCode, Claude Desktop, OpenAI Codex, and Google Gemini. Use `roady setup <platform>` to configure.
 

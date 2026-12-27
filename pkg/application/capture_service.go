@@ -97,6 +97,10 @@ type CaptureTask struct {
 	Labels      *[]string       `json:"labels,omitempty" yaml:"labels,omitempty" jsonschema:"description=The labels the task has (replaces the current ones; an empty list clears them). They must be defined: see roady_label"`
 	AddLabels   *[]string       `json:"add_labels,omitempty" yaml:"add_labels,omitempty" jsonschema:"description=Labels to add; one of a group replaces the task's label of that group"`
 	DropLabels  *[]string       `json:"drop_labels,omitempty" yaml:"drop_labels,omitempty" jsonschema:"description=Labels to remove, keeping the others"`
+	Accept      bool            `json:"accept,omitempty" yaml:"accept,omitempty" jsonschema:"description=Take the task out of triage, where every new task starts. Needs a priority and a label of the group Type; who accepted is recorded"`
+	Status      *string         `json:"status,omitempty" yaml:"status,omitempty" jsonschema:"description=todo or backlog: where an accepted task goes. Work moves on through roady_task"`
+	// triage is set by the builders in triage.go, never by a document.
+	triage *triageStep
 	// Source cites where the task came from (doc:line), e.g. a step in an
 	// imported plan file.
 	Source *planning.TaskSource `json:"source,omitempty" yaml:"source,omitempty" jsonschema:"description=Where the task came from: doc and line"`
@@ -188,7 +192,7 @@ func (s *CaptureService) Capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 }
 
 func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureResult, error) {
-	actor, dryRun := opts.Actor, opts.DryRun
+	dryRun := opts.DryRun
 	result := &CaptureResult{Created: []string{}, Updated: []string{}, DryRun: dryRun}
 
 	current, err := s.repo.LoadSpec()
@@ -215,7 +219,12 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 	applyDecisions(doc.Decisions, nextSpec, tracker, result)
 	derived := s.applyFeatures(doc.Features, nextSpec, nextPlan, tracker, result)
 	labelsBefore := len(planning.CountLabels(&planning.Plan{LabelSet: nextPlan.LabelSet}, nil))
-	s.applyTasks(doc.Tasks, nextSpec, nextPlan, derived, opts.Origin, opts.CreateLabels, tracker, result)
+	decisions := newTriager(doc, opts, tracker, s.repo)
+	var missing *planning.StateMissingError
+	if decisions.unread != nil && !dryRun && !errors.As(decisions.unread, &missing) {
+		return nil, fmt.Errorf("load state: %w; nothing was written", decisions.unread)
+	}
+	s.applyTasks(doc.Tasks, nextSpec, nextPlan, derived, decisions, tracker, result)
 	if nextPlan.LabelSet != nil {
 		for _, l := range nextPlan.LabelSet.Labels[labelsBefore:] {
 			tracker.created("label:" + l.Name)
@@ -243,7 +252,10 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 		(prevPlan != nil && !sameJSON(clonePlan(prevPlan, current.ID), clonePlan(nextPlan, current.ID)))
 	if !specChanged && !planChanged {
 		result.PlanApproval = approvalOf(prevPlan)
-		return result, nil
+		if dryRun {
+			return result, nil
+		}
+		return result, markUndecided(s.repo, prevPlan) // an earlier try may have failed there
 	}
 
 	mode := policy.PlanApprovalScope
@@ -282,29 +294,36 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 		}
 	}
 	result.Applied = true
-	if err := guard.Record(guarded, actor); err != nil {
-		return result, err
-	}
+	// The plan is saved. The record of it and the marker for older releases do
+	// not depend on each other, so one that fails does not stop the other.
+	return result, errors.Join(s.record(guard, guarded, nextPlan.ID, opts, tracker, result), markUndecided(s.repo, nextPlan))
+}
 
-	if s.audit != nil {
-		meta := map[string]any{
-			"plan_id":  nextPlan.ID,
-			"created":  result.Created,
-			"updated":  result.Updated,
-			"approval": result.PlanApproval,
-			"changes":  tracker.changes(),
-		}
-		if opts.Note != "" {
-			meta["note"] = opts.Note
-		}
-		if opts.Via != "" {
-			meta["via"] = opts.Via
-		}
-		if err := s.audit.Log("plan.capture", actor, meta); err != nil {
-			return result, fmt.Errorf("write audit log: %w", err)
-		}
+// record writes what a capture changed into the audit log.
+func (s *CaptureService) record(guard *CheckGuard, guarded []GuardedCheckChange, planID string, opts CaptureOptions, tracker *changeTracker, result *CaptureResult) error {
+	if err := guard.Record(guarded, opts.Actor); err != nil {
+		return err
 	}
-	return result, nil
+	if s.audit == nil {
+		return nil
+	}
+	meta := map[string]any{
+		"plan_id":  planID,
+		"created":  result.Created,
+		"updated":  result.Updated,
+		"approval": result.PlanApproval,
+		"changes":  tracker.changes(),
+	}
+	if opts.Note != "" {
+		meta["note"] = opts.Note
+	}
+	if opts.Via != "" {
+		meta["via"] = opts.Via
+	}
+	if err := s.audit.Log("plan.capture", opts.Actor, meta); err != nil {
+		return fmt.Errorf("write audit log: %w", err)
+	}
+	return nil
 }
 
 // lockInStep reports whether the spec lock holds the intent of the current
@@ -582,6 +601,7 @@ func upsertDerivedTask(plan *planning.Plan, f spec.Feature, req spec.Requirement
 	task.Priority = planning.TaskPriority(req.Priority)
 	task.Estimate = req.Estimate
 	task.FeatureID = f.ID
+	task.PlanDecides()
 	task.Check = taskCheck(req.Check)
 	if req.Source.Doc != "" {
 		task.Source = planning.TaskSource{Doc: req.Source.Doc, Line: req.Source.Line}
@@ -596,7 +616,8 @@ func upsertDerivedTask(plan *planning.Plan, f spec.Feature, req spec.Requirement
 	t.compare("task:"+id, before, *task)
 }
 
-func (s *CaptureService) applyTasks(tasks []CaptureTask, sp *spec.ProductSpec, plan *planning.Plan, _ map[string]bool, origin planning.TaskOrigin, createLabels bool, t *changeTracker, result *CaptureResult) {
+func (s *CaptureService) applyTasks(tasks []CaptureTask, sp *spec.ProductSpec, plan *planning.Plan, _ map[string]bool, decisions triager, t *changeTracker, result *CaptureResult) {
+	origin, createLabels := decisions.opts.Origin, decisions.opts.CreateLabels
 	if origin == "" {
 		origin = planning.OriginAI
 	}
@@ -649,7 +670,8 @@ func (s *CaptureService) applyTasks(tasks []CaptureTask, sp *spec.ProductSpec, p
 			}
 		}
 		ti := taskIndex(plan, id)
-		if ti < 0 {
+		isNew := ti < 0
+		if isNew {
 			if ct.Title == nil || strings.TrimSpace(*ct.Title) == "" {
 				result.Rejected = append(result.Rejected, CaptureRejection{Item: item, Reason: "a new task needs a title"})
 				continue
@@ -704,6 +726,16 @@ func (s *CaptureService) applyTasks(tasks []CaptureTask, sp *spec.ProductSpec, p
 			continue
 		}
 		task.Labels = labels
+		if isNew {
+			decisions.enter(task, ct)
+		}
+		if err := decisions.decide(plan, task, ct); err != nil {
+			result.Rejected = append(result.Rejected, CaptureRejection{Item: item, Reason: err.Error()})
+			continue
+		}
+		if !isNew && ct.triage == nil && !sameJSON(before, *task) {
+			task.WakeUp()
+		}
 		t.compare(item, before, *task)
 	}
 }

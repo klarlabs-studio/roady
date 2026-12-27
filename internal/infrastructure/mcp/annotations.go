@@ -47,8 +47,9 @@ var toolBehaviours = map[string]toolBehaviour{
 	"roady_git":  {idempotent: true},
 	"roady_goal": {idempotent: true},
 	// remove refuses a label that is in use, so nothing is lost.
-	"roady_label": {idempotent: true},
-	"roady_init":  {},
+	"roady_label":  {idempotent: true},
+	"roady_triage": {},
+	"roady_init":   {},
 
 	// These nouns include operations that replace intent or state (approve,
 	// reject, prune, accept, lock, analyze, import, rebuild). Those run only

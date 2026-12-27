@@ -52,10 +52,10 @@ roady capture --dry-run < plan.yaml
   dependencies only when the capture states it, so edges set on a task
   directly survive an unrelated edit to its requirement.
 - **Extra tasks** name a `requirement` (which implies the feature) or a
-  `feature_id`, and a `title` when new. A task with neither is **unplanned
-  work** — a chore, a quick fix — kept in the inbox, or under a roadmap
-  `goal`. Drift notes it as `UNPLANNED` (severity `info`, below every gate)
-  instead of an orphan, and `plan prune` keeps it.
+  `feature_id`, and a `title` when new. A task with neither stands on its own,
+  or under a roadmap `goal`. That is no drift, and `plan prune` keeps it.
+- **A new task starts in triage** ([below](#triage)), unless the approval of
+  the plan decides about it.
 - **All or nothing.** The resulting spec and plan are validated together —
   spec rules, dependencies that exist, no cycles, valid priorities and checks.
   If anything fails, nothing is written, and every rejection is reported with
@@ -108,6 +108,59 @@ tasks:
 labels it has. Labels are no part of the plan's approval, whatever
 `plan_approval` says. They are stored in `.roady/tasks.json`; commit it with
 the plan. An older roady does not show labels but cannot lose them
+([ADR 0004](adr/0004-tasks-and-labels.md)).
+
+## Triage
+
+Every new task starts in **Triage**. Nobody can start it, and `roady next` does
+not offer it, until someone decides about it:
+
+```bash
+roady triage                                         # what waits, oldest first, and what it needs
+roady triage accept task-crash -p high --label bug   # to Todo
+roady triage accept task-idea -p low --label feature --backlog
+roady triage decline task-idea --reason "Out of scope"
+roady triage snooze task-idea --until 2027-01-15     # until then, or until it changes
+roady add "Crash on an empty file" -p high --label bug --accept
+roady edit task-idea --todo                          # from the backlog; --backlog puts it back
+roady task reopen task-idea                          # a canceled task goes back to triage
+```
+
+Accepting needs a priority and a label of the group Type. Who accepted, and
+when, is recorded on the task. An accepted task needs no plan approval.
+
+| Status | Meaning |
+|---|---|
+| Triage | Nobody has decided yet |
+| Backlog | Accepted, not planned: not offered, but it can be started by name |
+| Todo | To be done; `roady next` offers it when nothing blocks it |
+| In Progress | Someone works on it |
+| Done | Finished; shows whether it is verified or accepted without |
+| Canceled | Declined; blocks nothing |
+
+**Blocked** is not a status: a task is blocked while a task it depends on is
+open, or while someone has given a reason with `roady task block`.
+
+In a capture document, `accept: true` accepts a task and `status: backlog` or
+`status: todo` moves an accepted one:
+
+```yaml
+tasks:
+  - id: task-crash
+    title: Crash on an empty file
+    priority: high
+    labels: [bug]
+    accept: true
+```
+
+These do not go through triage, because the plan's approval decides about them:
+the task of a requirement, tasks captured together with their new feature or
+requirement, and the steps of an imported plan file (unless `--feature`
+attaches them to a feature that exists). The parts of a split task are new tasks
+and start in triage. Tasks from before triage are in Todo.
+
+The decision is stored in `.roady/tasks.json`. For an older roady, which does
+not know triage, the task is also marked as blocked in `state.json`
 ([ADR 0004](adr/0004-tasks-and-labels.md)).
 
 ## Goals: the roadmap
@@ -228,7 +281,7 @@ roady move task-load-test --req perf-budget
 
 - **add** — the task belongs to `--req` (implying its feature) or
   `--feature`; with neither, it joins the feature of the first `--after`
-  task, and with none of those it is unplanned work (`--goal` files it under
+  task, and with none of those it stands on its own (`--goal` files it under
   a roadmap goal). `--after` tasks become its dependencies, `--before` tasks come to
   depend on it. Its id is `task-<title>` (or `--id`); adding the same title
   again changes nothing. `--check-run` / `--check-manual` give it a check.

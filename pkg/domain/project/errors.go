@@ -81,9 +81,9 @@ type UndecidedError struct {
 
 func (e *UndecidedError) Error() string {
 	if e.Status == planning.BoardCanceled {
-		return "task " + e.TaskID + " is canceled"
+		return "task " + e.TaskID + " is canceled; `roady task reopen " + e.TaskID + "` puts it back into triage"
 	}
-	return "task " + e.TaskID + " is in triage: nobody accepted it yet"
+	return "task " + e.TaskID + " is in triage; someone accepts it first (`roady triage accept " + e.TaskID + "`, MCP roady_triage)"
 }
 
 // Is allows errors.Is to work with UndecidedError.

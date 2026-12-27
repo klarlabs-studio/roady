@@ -143,7 +143,7 @@ func (s *DispatchService) assertReady(ctx context.Context, taskID string) error 
 			case t.Status == planning.BoardTriage || t.Status == planning.BoardCanceled:
 				return &project.UndecidedError{TaskID: taskID, Status: t.Status}
 			case t.Status == planning.BoardBacklog:
-				return fmt.Errorf("task %q is in the backlog", taskID)
+				return fmt.Errorf("task %q is in the backlog; `roady edit %s --todo` plans it", taskID, taskID)
 			case t.Status == planning.BoardInProgress:
 				return fmt.Errorf("task %q is already in progress (owner: %s)", taskID, orUnowned(t.Owner))
 			case len(t.BlockedBy) > 0:

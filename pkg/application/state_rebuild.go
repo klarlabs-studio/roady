@@ -80,6 +80,12 @@ func (s *StateRebuildService) Rebuild() (*planning.ExecutionState, *RebuildResul
 		}
 	}
 
+	// The log does not hold the markers for older releases.
+	plan, err := s.repo.LoadPlan()
+	if err != nil {
+		return nil, nil, fmt.Errorf("load plan: %w", err)
+	}
+	rebuilt.MarkUndecided(plan)
 	result.TasksAffected = len(rebuilt.TaskStates)
 
 	// Report divergence so an operator can see what a rebuild would change

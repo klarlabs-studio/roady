@@ -20,13 +20,15 @@ import (
 // did), while re-showing the plan measurably improved plan adherence. So the
 // brief is small enough to inject unconditionally.
 type TaskBrief struct {
-	Mode       string                `json:"mode"` // active | suggested | none
-	Owner      string                `json:"owner,omitempty"`
-	Task       *BriefTask            `json:"task,omitempty"`
-	AlsoActive []BriefRef            `json:"also_active,omitempty"`
-	Next       *BriefRef             `json:"next,omitempty"`
-	Ready      int                   `json:"ready"`
-	Blocked    int                   `json:"blocked"`
+	Mode       string     `json:"mode"` // active | suggested | none
+	Owner      string     `json:"owner,omitempty"`
+	Task       *BriefTask `json:"task,omitempty"`
+	AlsoActive []BriefRef `json:"also_active,omitempty"`
+	Next       *BriefRef  `json:"next,omitempty"`
+	Ready      int        `json:"ready"`
+	Blocked    int        `json:"blocked"`
+	// Triage is how many tasks wait for a decision.
+	Triage     int                   `json:"triage"`
 	PlanStatus string                `json:"plan_status,omitempty"`
 	Remaining  int                   `json:"remaining"`
 	Rules      []string              `json:"rules,omitempty"`
@@ -37,6 +39,11 @@ type TaskBrief struct {
 	NeedsDecision []NeedsDecision `json:"needs_decision,omitempty"`
 	// Decisions are the standing decisions that apply to the task.
 	Decisions []BriefDecision `json:"decisions,omitempty"`
+	// WaitsForPlan: the suggested task starts only once a person approves the
+	// plan.
+	WaitsForPlan bool `json:"waits_for_plan,omitempty"`
+	// PlanHolds is how many open tasks start only once the plan is approved.
+	PlanHolds int `json:"plan_holds,omitempty"`
 	// Coordination says how far claims reach when it is not every checkout
 	// (docs/coordination.md); empty otherwise.
 	Coordination string `json:"coordination,omitempty"`
@@ -114,13 +121,21 @@ func (s *TaskService) BriefWithDueOrder(ctx context.Context, owner string, sortD
 		}
 		if !sum.Status.Closed() {
 			brief.Remaining++
+			if sum.NeedsPlanApproval && !plan.ApprovalStatus.IsApproved() {
+				brief.PlanHolds++
+			}
 		}
 	}
 	brief.Ready = len(ready)
+	brief.Triage = len(NewInbox(plan, state, false, time.Now()).Tasks)
 	sortByPriority(mine)
 	sortByPriority(ready)
 	if sortDue {
 		project.SortByDue(ready, time.Local)
+	}
+	if !plan.ApprovalStatus.IsApproved() {
+		// What can start now goes before what waits for the approval.
+		sort.SliceStable(ready, func(i, j int) bool { return !ready[i].NeedsPlanApproval && ready[j].NeedsPlanApproval })
 	}
 
 	var focus *project.TaskSummary
@@ -178,6 +193,7 @@ func (s *TaskService) BriefWithDueOrder(ctx context.Context, owner string, sortD
 		}
 		brief.Task = bt
 		brief.Coordination = s.CoordinationNote()
+		brief.WaitsForPlan = brief.Mode == "suggested" && focus.NeedsPlanApproval && !plan.ApprovalStatus.IsApproved()
 		if sp, err := s.repo.LoadSpec(); err == nil {
 			brief.Decisions = decisionsForTask(sp, task)
 		}
@@ -210,6 +226,9 @@ func (b *TaskBrief) Render() string {
 	if n := len(b.NeedsDecision); n > 0 {
 		out += fmt.Sprintf("- %d task(s) wait on a person's decision (spec-conflict / cannot-complete); see `roady status`\n", n)
 	}
+	if b.Triage > 0 {
+		out += fmt.Sprintf("- %d task(s) in triage wait for a decision; see `roady triage`\n", b.Triage)
+	}
 	return out
 }
 
@@ -221,8 +240,8 @@ func (b *TaskBrief) render() string {
 		if b.Remaining > 0 {
 			fmt.Fprintf(&w, " %d task(s) remain, %d blocked; see `roady status`.", b.Remaining, b.Blocked)
 		}
-		if b.PlanStatus != "" && b.PlanStatus != string(planning.ApprovalApproved) {
-			fmt.Fprintf(&w, " The plan is %s: it must be approved before work starts.", b.PlanStatus)
+		if b.PlanHolds > 0 {
+			fmt.Fprintf(&w, " The plan is %s: it must be approved before work on %d of them starts.", b.PlanStatus, b.PlanHolds)
 		}
 		w.WriteString("\n")
 		for _, r := range b.Rules {
@@ -232,6 +251,10 @@ func (b *TaskBrief) render() string {
 	case "active":
 		w.WriteString("Roady — current task\n")
 	default:
+		if b.WaitsForPlan {
+			fmt.Fprintf(&w, "Roady — no task in progress; this is next once a person approves the plan, which is %s (`roady plan approve`)\n", b.PlanStatus)
+			break
+		}
 		w.WriteString("Roady — no task in progress; start this next (`roady task start " + b.Task.ID + "`)\n")
 	}
 	t := b.Task
