@@ -24,7 +24,8 @@ var (
 )
 
 var captureCmd = &cobra.Command{
-	Use:   "capture",
+	Use:   "capture [FILE]",
+	Args:  captureArgs,
 	Short: "Record features, requirements and tasks in one write (YAML or JSON)",
 	Long: `Record intent at whatever size it arrives: one task, a few, or a whole plan
 with the features and requirements behind it.
@@ -35,7 +36,11 @@ value, so the same shape edits an item. A requirement gets its task
 item is invalid, nothing is written and each rejection is reported. Sending the
 same document again changes nothing.
 
-Reads from --file, or stdin when no file is given:
+Reads FILE (or --file FILE), or stdin when no file is given. On stdin it gives
+up when nothing arrives within a minute; - as the file waits as long as it
+takes:
+
+  roady capture plan.yaml
 
   roady capture <<'EOF'
   features:
@@ -74,18 +79,13 @@ capture format; your model answers with the document, which you capture:
 		if len(captureNotes) > 0 {
 			return notesPrompt(cmd, root)
 		}
-		in := cmd.InOrStdin()
-		if captureFile != "" && captureFile != "-" {
-			f, err := os.Open(captureFile) // #nosec G304 -- user-named input file
-			if err != nil {
-				return fmt.Errorf("open %s: %w", captureFile, err)
-			}
-			defer func() { _ = f.Close() }()
-			in = f
+		source := captureFile
+		if len(args) > 0 {
+			source = args[0]
 		}
-		raw, err := io.ReadAll(in)
+		raw, err := readCaptureInput(cmd, source)
 		if err != nil {
-			return fmt.Errorf("read capture: %w", err)
+			return err
 		}
 		doc, err := parseCaptureDoc(raw)
 		if err != nil {
@@ -130,7 +130,7 @@ capture format; your model answers with the document, which you capture:
 func parseCaptureDoc(raw []byte) (application.CaptureDoc, error) {
 	var doc application.CaptureDoc
 	if len(strings.TrimSpace(string(raw))) == 0 {
-		return doc, fmt.Errorf("nothing to capture: provide YAML or JSON on stdin or with --file")
+		return doc, fmt.Errorf("nothing to capture: provide YAML or JSON in a file or on stdin")
 	}
 	dec := yaml.NewDecoder(strings.NewReader(string(raw)))
 	dec.KnownFields(true)
@@ -175,7 +175,7 @@ func printCaptureResult(w io.Writer, r *application.CaptureResult) {
 }
 
 func init() {
-	captureCmd.Flags().StringVarP(&captureFile, "file", "f", "", "Read the capture document from a file instead of stdin")
+	captureCmd.Flags().StringVarP(&captureFile, "file", "f", "", "The capture document; the same as naming FILE")
 	captureCmd.Flags().BoolVar(&captureDryRun, "dry-run", false, "Report what would change without writing")
 	captureCmd.Flags().BoolVar(&captureCreate, "create-labels", false, "Define labels the project does not have yet instead of refusing them")
 	captureCmd.Flags().BoolVar(&captureJSON, "json", false, "Print the result as JSON")

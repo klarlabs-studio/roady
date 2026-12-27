@@ -13,7 +13,8 @@ import (
 )
 
 var initCmd = &cobra.Command{
-	Use:   "init",
+	Use:   "init [name]",
+	Args:  cobra.MaximumNArgs(1),
 	Short: "Initialize a new roady project",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cwd, cErr := getProjectRoot()

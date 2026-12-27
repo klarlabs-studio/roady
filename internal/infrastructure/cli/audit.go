@@ -17,6 +17,7 @@ var auditCmd = &cobra.Command{
 
 var auditVerifyCmd = &cobra.Command{
 	Use:   "verify",
+	Args:  cobra.NoArgs,
 	Short: "Verify the integrity of the project audit trail",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cwd, err := getProjectRoot()

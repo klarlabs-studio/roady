@@ -12,6 +12,7 @@ import (
 
 var doctorCmd = &cobra.Command{
 	Use:   "doctor",
+	Args:  cobra.NoArgs,
 	Short: "Check the health of the Roady environment",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		fmt.Println("Running Roady Doctor...")

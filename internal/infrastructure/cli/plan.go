@@ -17,6 +17,7 @@ var planChangeChecks bool
 
 var planGenerateCmd = &cobra.Command{
 	Use:   "generate",
+	Args:  cobra.NoArgs,
 	Short: "Generate a plan from the current spec",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		services, err := loadServicesForCurrentDir()
@@ -65,7 +66,8 @@ var planGenerateCmd = &cobra.Command{
 
 var planApproveCmd = &cobra.Command{
 
-	Use: "approve",
+	Use:  "approve",
+	Args: cobra.NoArgs,
 
 	Short: "Approve the current plan for execution",
 
@@ -86,7 +88,8 @@ var planApproveCmd = &cobra.Command{
 
 var planRejectCmd = &cobra.Command{
 
-	Use: "reject",
+	Use:  "reject",
+	Args: cobra.NoArgs,
 
 	Short: "Reject the current plan",
 
@@ -107,7 +110,8 @@ var planRejectCmd = &cobra.Command{
 
 var planPruneCmd = &cobra.Command{
 
-	Use: "prune",
+	Use:  "prune",
+	Args: cobra.NoArgs,
 
 	Short: "Remove tasks from the plan that are no longer in the spec",
 
@@ -128,6 +132,7 @@ var planPruneCmd = &cobra.Command{
 
 var planPrioritizeCmd = &cobra.Command{
 	Use:   "prioritize",
+	Args:  cobra.NoArgs,
 	Short: "Emit a prompt asking your model to suggest task priorities",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		services, err := loadServicesForCurrentDir()
@@ -145,6 +150,7 @@ var planPrioritizeCmd = &cobra.Command{
 
 var planSmartDecomposeCmd = &cobra.Command{
 	Use:   "smart-decompose",
+	Args:  cobra.NoArgs,
 	Short: "Emit a codebase-aware decomposition prompt for your model",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		services, err := loadServicesForCurrentDir()

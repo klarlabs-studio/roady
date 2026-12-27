@@ -62,6 +62,7 @@ var hookCmd = &cobra.Command{
 
 var hookSessionStartCmd = &cobra.Command{
 	Use:   "session-start",
+	Args:  cobra.ArbitraryArgs, // as for every hook: a host's extra argument must not stop the agent
 	Short: "SessionStart: put the current task brief into the agent's context",
 	Long: `Prints the brief from 'roady next'. Registered for every SessionStart source,
 including "compact", so the brief is back in context after compaction too.`,
@@ -81,6 +82,7 @@ including "compact", so the brief is back in context after compaction too.`,
 
 var hookPlanApprovedCmd = &cobra.Command{
 	Use:   "plan-approved",
+	Args:  cobra.ArbitraryArgs,
 	Short: "After the agent's plan is approved (ExitPlanMode, exit_plan_mode): import it into roady",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		in := readHookInput(cmd.InOrStdin())
@@ -106,6 +108,7 @@ var hookPlanApprovedCmd = &cobra.Command{
 
 var hookGuardWriteCmd = &cobra.Command{
 	Use:   "guard-write",
+	Args:  cobra.ArbitraryArgs,
 	Short: "Before a file write: redirect roadmap, TODO and plan markdown files to roady",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		in := readHookInput(cmd.InOrStdin())

@@ -13,6 +13,7 @@ var gitCmd = &cobra.Command{
 
 var gitSyncCmd = &cobra.Command{
 	Use:   "sync",
+	Args:  cobra.NoArgs,
 	Short: "Scan recent git commits for task completion markers [roady:task-id]",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		services, err := loadServicesForCurrentDir()

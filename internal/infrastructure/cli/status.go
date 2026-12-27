@@ -7,7 +7,6 @@ import (
 	"os"
 	"path"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/felixgeelhaar/roady/internal/infrastructure/wiring"
@@ -34,6 +33,7 @@ var (
 
 var statusCmd = &cobra.Command{
 	Use:   "status",
+	Args:  cobra.NoArgs,
 	Short: "Show a high-level summary of the project state",
 	Long: `Show a high-level summary of the project state.
 
@@ -96,6 +96,12 @@ type driftJSONOutput struct {
 
 func runStatusCmd(cmd *cobra.Command, args []string) error {
 	if err := planning.ValidateDueFilter(statusDue); err != nil {
+		return err
+	}
+	if _, err := planning.ParseTaskStatuses(statusFilter); err != nil {
+		return err
+	}
+	if _, err := planning.ParseTaskPriorities(priorityFilter); err != nil {
 		return err
 	}
 	if hint, ok := emptyStateHintForCurrentDir(); ok {
@@ -331,25 +337,9 @@ func auditLogPath(project string) string {
 func filterTasks(tasks []planning.Task, state *planning.ExecutionState, labels planning.LabelFilter) []planning.Task {
 	var filtered []planning.Task
 
-	// Parse status filter
-	var statusFilters []planning.TaskStatus
-	if statusFilter != "" {
-		for _, s := range strings.Split(statusFilter, ",") {
-			if parsed, err := planning.ParseTaskStatus(strings.TrimSpace(s)); err == nil {
-				statusFilters = append(statusFilters, parsed)
-			}
-		}
-	}
-
-	// Parse priority filter
-	var priorityFilters []planning.TaskPriority
-	if priorityFilter != "" {
-		for _, p := range strings.Split(priorityFilter, ",") {
-			if parsed, err := planning.ParseTaskPriority(strings.TrimSpace(p)); err == nil {
-				priorityFilters = append(priorityFilters, parsed)
-			}
-		}
-	}
+	// runStatusCmd has refused values that do not parse.
+	statusFilters, _ := planning.ParseTaskStatuses(statusFilter)
+	priorityFilters, _ := planning.ParseTaskPriorities(priorityFilter)
 
 	now := time.Now()
 	for _, t := range tasks {

@@ -12,6 +12,7 @@ var semanticJSON bool
 
 var driftSemanticCmd = &cobra.Command{
 	Use:   "semantic",
+	Args:  cobra.NoArgs,
 	Short: "Build the prompt for judging whether implementations still mean what their requirements say",
 	Long: `Build the question the structural drift checks cannot ask.
 

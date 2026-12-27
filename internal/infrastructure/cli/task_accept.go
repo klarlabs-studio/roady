@@ -13,6 +13,7 @@ var (
 
 var taskAcceptCmd = &cobra.Command{
 	Use:   "accept [task-id...]",
+	Args:  cobra.ArbitraryArgs,
 	Short: "Accept finished tasks as done without verification (work finished before roady tracked it)",
 	Long: `Accept finished tasks as done without verification.
 

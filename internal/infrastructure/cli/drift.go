@@ -34,6 +34,7 @@ func driftGateError(gating []drift.Issue, threshold drift.Severity) error {
 
 var driftExplainCmd = &cobra.Command{
 	Use:   "explain",
+	Args:  cobra.NoArgs,
 	Short: "Provide an AI-generated explanation and resolution steps for current drift",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		services, err := loadServicesForCurrentDir()
@@ -64,9 +65,13 @@ var driftExplainCmd = &cobra.Command{
 
 var driftDetectCmd = &cobra.Command{
 	Use:   "detect",
+	Args:  cobra.NoArgs,
 	Short: "Check for discrepancies between the current Spec and Plan",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		outputFormat, _ := cmd.Flags().GetString("output")
+		if outputFormat != "text" && outputFormat != "json" {
+			return fmt.Errorf("unknown output format %q: use text or json", outputFormat)
+		}
 
 		services, err := loadServicesForCurrentDir()
 		if err != nil {
@@ -136,6 +141,7 @@ var driftAcceptChangeChecks bool
 
 var driftAcceptCmd = &cobra.Command{
 	Use:   "accept",
+	Args:  cobra.NoArgs,
 	Short: "Accept current drift by locking the spec snapshot",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		services, err := loadServicesForCurrentDir()

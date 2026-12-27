@@ -9,6 +9,7 @@ import (
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"github.com/felixgeelhaar/roady/pkg/domain/spec"
 	"github.com/felixgeelhaar/roady/pkg/storage"
+	mcpserver "go.klarlabs.de/mcp/server"
 )
 
 func TestServerHandleStatusCounts(t *testing.T) {
@@ -147,6 +148,18 @@ func TestServerHandleStatusFiltering(t *testing.T) {
 		}
 		if !strings.Contains(status, "High Pending") {
 			t.Errorf("expected pending task in output, got:\n%s", status)
+		}
+	})
+
+	t.Run("MisspeltFilterIsRefused", func(t *testing.T) {
+		for _, args := range []StatusArgs{{Status: "pendign"}, {Priority: "urgent"}} {
+			result, err := server.handleStatus(context.Background(), args)
+			if err != nil {
+				t.Fatalf("handleStatus failed: %v", err)
+			}
+			if res, ok := result.(*mcpserver.StructuredResult); !ok || !res.IsError {
+				t.Errorf("%+v: want a tool error, got %v", args, result)
+			}
 		}
 	})
 

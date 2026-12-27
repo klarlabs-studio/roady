@@ -37,7 +37,7 @@ tasks:
 ```
 
 ```bash
-roady capture -f plan.yaml      # or pipe it on stdin; JSON works too
+roady capture plan.yaml         # or pipe it on stdin; JSON works too
 roady capture --dry-run < plan.yaml
 ```
 
