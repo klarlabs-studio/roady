@@ -30,7 +30,8 @@ func TestSquashedSubjects(t *testing.T) {
 		"no pull request":                   {"Docs", "* one [roady:x]\n", nil},
 		"git, a subject on two lines": {"Squashed commit of the following:",
 			"commit " + h1 + "\nAuthor: a\nDate:   b\n\n    one\n    [roady:a]\n    \n    not [roady:x]\n\ncommit " + h2 + "\nAuthor: a\n\n    two [roady:b]\n",
-			[]string{"one [roady:a]", "two [roady:b]"}},
+			[]string{"two [roady:b]", "one [roady:a]"}},
+		"git, no commit": {"Squashed commit of the following:", "commit guidelines\n\n    example [roady:x]\n", nil},
 	} {
 		if got := squashedSubjects(tc.subject, tc.body); !slices.Equal(got, tc.want) {
 			t.Errorf("%s: got %q, want %q", name, got, tc.want)

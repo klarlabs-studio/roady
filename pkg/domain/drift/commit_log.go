@@ -2,6 +2,7 @@ package drift
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -32,8 +33,12 @@ const gitSquashSubject = "Squashed commit of the following:"
 // pullRequestTitle is the subject GitHub gives a squashed pull request.
 var pullRequestTitle = regexp.MustCompile(`\(#\d+\)$`)
 
+// squashedCommit starts a commit in the message git proposes; decorations may
+// follow the hash.
+var squashedCommit = regexp.MustCompile(`^commit [0-9a-f]{40,64}\b`)
+
 // squashedSubjects returns the subjects of the commits a squash merge folded
-// into one, nil for any other commit. Only the two known layouts count: text
+// into one, oldest first, nil for any other commit. Only the two known layouts count: text
 // in a commit's body is prose, and a marker mentioned there claims nothing.
 func squashedSubjects(subject, body string) []string {
 	switch {
@@ -61,7 +66,7 @@ func gitSquashSubjects(body string) []string {
 		text, indented := strings.CutPrefix(line, "    ")
 		text = strings.TrimSpace(text)
 		switch {
-		case strings.HasPrefix(line, "commit "):
+		case squashedCommit.MatchString(line):
 			end()
 			wanted = true
 		case indented && text != "" && wanted:
@@ -71,6 +76,7 @@ func gitSquashSubjects(body string) []string {
 		}
 	}
 	end()
+	slices.Reverse(subjects) // git lists the newest first
 	return subjects
 }
 
