@@ -1,7 +1,7 @@
 # ADR 0005: Projects, milestones and initiatives, for those who want them
 
-- Status: accepted, 2026-12-27. Nothing is built yet. The section
-  [Figures](#figures) was added the same day and is proposed.
+- Status: accepted, 2026-12-27, with the section [Figures](#figures) accepted
+  the same day. Nothing is built yet.
 
 ## Context
 
