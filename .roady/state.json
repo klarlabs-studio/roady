@@ -1,6 +1,6 @@
 {
   "project_id": "agent-handoff",
-  "version": 523,
+  "version": 528,
   "task_states": {
     "task-accept-finished-without-verification": {
       "status": "verified",
@@ -420,6 +420,39 @@
       "started_at": "2026-08-02T13:44:54.797911+02:00",
       "completed_at": "2026-08-02T13:44:54.849875+02:00",
       "elapsed_minutes": 0
+    },
+    "task-capture-file-argument": {
+      "status": "done",
+      "path": "",
+      "owner": "Felix Geelhaar",
+      "evidence": [
+        "ignored_input_test.go: capture FILE, silent stdin, stray arguments, misspelt filters"
+      ],
+      "started_at": "2026-12-27T19:36:23.20364+01:00",
+      "completed_at": "2026-12-27T19:38:54.459931+01:00",
+      "elapsed_minutes": 2
+    },
+    "task-capture-keeps-drift": {
+      "status": "done",
+      "path": "",
+      "owner": "Felix Geelhaar",
+      "started_at": "2026-12-27T18:01:39.352214+01:00",
+      "completed_at": "2026-12-27T18:01:40.90138+01:00",
+      "elapsed_minutes": 0,
+      "checks": [
+        {
+          "kind": "run",
+          "command": "go test ./pkg/application -run 'OutstandingDrift|MovesTheLock|SplitNever'",
+          "passed": true,
+          "exit_code": 0,
+          "commit": "361c79bf63bb17d909d51f65b00acd2de239d804",
+          "dirty": true,
+          "by": "Felix Geelhaar",
+          "at": "2026-12-27T18:01:39.594709+01:00",
+          "duration": "1.229s",
+          "output": "ok  \tgithub.com/felixgeelhaar/roady/pkg/application\t0.184s\n"
+        }
+      ]
     },
     "task-capture-unknown-field-hint": {
       "status": "verified",
@@ -2710,5 +2743,5 @@
       "elapsed_minutes": 4
     }
   },
-  "updated_at": "2026-12-27T17:46:55.545888+01:00"
+  "updated_at": "2026-12-27T19:38:54.459933+01:00"
 }

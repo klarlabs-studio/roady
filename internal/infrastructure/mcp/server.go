@@ -576,23 +576,13 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 		return withSpecWarning("No execution state found.", specHealth(svc)), nil
 	}
 
-	// Parse filters
-	var statusFilters []planning.TaskStatus
-	if args.Status != "" {
-		for _, s := range strings.Split(args.Status, ",") {
-			if parsed, err := planning.ParseTaskStatus(strings.TrimSpace(s)); err == nil {
-				statusFilters = append(statusFilters, parsed)
-			}
-		}
+	statusFilters, err := planning.ParseTaskStatuses(args.Status)
+	if err != nil {
+		return mcpErr(err.Error()), nil
 	}
-
-	var priorityFilters []planning.TaskPriority
-	if args.Priority != "" {
-		for _, p := range strings.Split(args.Priority, ",") {
-			if parsed, err := planning.ParseTaskPriority(strings.TrimSpace(p)); err == nil {
-				priorityFilters = append(priorityFilters, parsed)
-			}
-		}
+	priorityFilters, err := planning.ParseTaskPriorities(args.Priority)
+	if err != nil {
+		return mcpErr(err.Error()), nil
 	}
 
 	labels, err := plan.LabelFilter(args.Labels, args.WithoutLabels)

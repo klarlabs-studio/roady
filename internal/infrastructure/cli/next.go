@@ -14,6 +14,7 @@ var nextSortDue bool
 
 var nextCmd = &cobra.Command{
 	Use:   "next",
+	Args:  cobra.NoArgs,
 	Short: "Brief on the task you are on, or should start next",
 	Long: `Print a compact brief of your current task — or, when none is in progress,
 the ready task to start next: why it exists (with its doc:line), what done means

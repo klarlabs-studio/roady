@@ -20,6 +20,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are stored in `.roady/tasks.json`, so an older roady that rewrites the plan
   cannot lose them ([ADR 0004](docs/adr/0004-tasks-and-labels.md)).
 - **`roady task list --status open`** lists everything not done yet.
+- **`roady capture FILE`** reads the file, like `--file FILE`; `-` is stdin.
+
+### Changed
+
+- **Commands refuse arguments they do not take.** 30 commands dropped them
+  without a word; `roady mcp <path>` for one served another project than the
+  one named.
+
+### Fixed
+
+- **`roady capture` no longer waits for ever.** It ignored a file named
+  without `--file` and read stdin instead. On a terminal it now says what to
+  type, and otherwise it gives up when nothing arrives on stdin within a
+  minute. `roady capture -` waits as long as it takes.
+- **A misspelt filter value is refused**, not ignored: `roady status --status`
+  and `--priority`, the same filters of the MCP tool `roady_status`, and
+  `roady drift detect --output`. `roady status --status pendign` listed every
+  task.
 
 ## [0.31.0] - 2026-12-26
 

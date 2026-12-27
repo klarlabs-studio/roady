@@ -21,6 +21,7 @@ var (
 
 var mcpCmd = &cobra.Command{
 	Use:   "mcp",
+	Args:  cobra.NoArgs,
 	Short: "Start the Roady MCP server",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if os.Getenv("ROADY_SKIP_MCP_START") == "true" {
