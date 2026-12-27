@@ -23,9 +23,10 @@ var triageCmd = &cobra.Command{
 	Short: "Decide about new tasks: accept, decline or snooze",
 	Long: `List the tasks waiting for a decision, oldest first, and decide about them.
 
-Every new task starts in triage. Nobody works on it, and roady next does not
-offer it, until someone accepts it. Accepting needs a priority and a label of
-the group Type; who accepted is recorded.
+A new task starts in triage. Nobody works on it, and roady next does not offer
+it, until someone accepts it. Accepting needs a priority and a label of the
+group Type; who accepted is recorded. Tasks that come with a new feature or
+requirement wait for the plan's approval instead.
 
   roady triage
   roady triage accept task-crash --priority high --label bug

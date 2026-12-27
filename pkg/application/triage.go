@@ -18,6 +18,8 @@ import (
 // triageStep is what happens to a task's decision in a capture. It is set by
 // the builders below, not by a document.
 type triageStep struct {
+	// accept refuses a task that someone else decided about meanwhile.
+	accept bool
 	cancel bool
 	reason string
 	snooze string
@@ -40,7 +42,7 @@ func AcceptTaskDoc(plan *planning.Plan, id string, a AcceptTask) (CaptureDoc, er
 	if t.Triage == nil || t.Triage.Status == planning.TriageAccepted || t.Triage.Status == planning.TriageBacklog {
 		return CaptureDoc{}, fmt.Errorf("%s is not in triage; `roady edit %s --backlog` or `--todo` moves it", id, id)
 	}
-	ct := CaptureTask{ID: id, Accept: true}
+	ct := CaptureTask{ID: id, Accept: true, triage: &triageStep{accept: true}}
 	if a.Priority != "" {
 		ct.Priority = &a.Priority
 	}
@@ -120,7 +122,10 @@ func (tr triager) enter(task *planning.Task, ct CaptureTask) {
 
 // decide applies what the capture says about a task's decision, after its
 // other fields: accepting looks at the priority and labels just given.
-func (tr triager) decide(plan *planning.Plan, task *planning.Task, ct CaptureTask) error {
+func (tr triager) decide(plan *planning.Plan, task *planning.Task, ct CaptureTask, isNew bool) error {
+	if _, undecided := task.Undecided(); !undecided && ct.triage != nil && ct.triage.accept {
+		return fmt.Errorf("someone accepted %s meanwhile", task.ID)
+	}
 	if tr.unread != nil && (ct.Accept || ct.Status != nil || (ct.triage != nil && (ct.triage.cancel || ct.triage.reopen))) {
 		return fmt.Errorf("whether %s is being worked on is not known: %w", task.ID, tr.unread)
 	}
@@ -135,12 +140,16 @@ func (tr triager) decide(plan *planning.Plan, task *planning.Task, ct CaptureTas
 	if ct.Status != nil {
 		status := planning.BoardStatus(strings.ToLower(strings.TrimSpace(*ct.Status)))
 		toBacklog = status == planning.BoardBacklog
-		if !ct.Accept || task.Triage == nil || task.Triage.Status != planning.TriageWaiting {
+		if ct.Accept && !toBacklog && status != planning.BoardTodo {
+			return fmt.Errorf("a task is accepted to %s or %s, not to %q", planning.BoardTodo, planning.BoardBacklog, status)
+		}
+		// With accept the status says where the acceptance puts the task. Sent
+		// again it moves nothing: the task may have moved on since.
+		_, undecided := task.Undecided()
+		if !ct.Accept || (isNew && !undecided) {
 			if err := task.MoveTo(status, tr.now, planning.NewBoard(plan, tr.state).Status(*task)); err != nil {
 				return err
 			}
-		} else if !toBacklog && status != planning.BoardTodo {
-			return fmt.Errorf("a task is accepted to %s or %s, not to %q", planning.BoardTodo, planning.BoardBacklog, status)
 		}
 	}
 	if ct.Accept {
@@ -150,7 +159,7 @@ func (tr triager) decide(plan *planning.Plan, task *planning.Task, ct CaptureTas
 	}
 	step := ct.triage
 	switch {
-	case step == nil:
+	case step == nil, step.accept:
 		return nil
 	case step.cancel:
 		return task.Cancel(tr.opts.Actor, tr.now, step.reason, tr.state.GetTaskStatus(task.ID))
@@ -160,11 +169,31 @@ func (tr triager) decide(plan *planning.Plan, task *planning.Task, ct CaptureTas
 	return task.Snooze(step.snooze, time.Now())
 }
 
-// markUndecided keeps state.json in line for an older roady. The caller holds
-// the intent lock and has read the plan under it: an older plan would undo the
-// marker of a decision made since. A state that is
-// missing is left to the commands that need it: an older roady stops there too.
+// markUndecided keeps state.json in line with the saved plan, for an older
+// roady. The caller holds the intent lock and has read the plan under it: an
+// older plan would undo the marker of a decision made since.
 func markUndecided(repo domain.WorkspaceRepository, plan *planning.Plan) error {
+	err := changeMarkers(repo, func(s *planning.ExecutionState) bool { return s.MarkUndecided(plan) })
+	if err != nil {
+		// Not wrapped: a conflict here is not one of the plan, which would
+		// be reported as "nothing was written".
+		return fmt.Errorf("the plan is saved, but state.json could not be brought in line with it: %v; the next change of any task tries again", err)
+	}
+	return nil
+}
+
+// blockUndecided marks what a plan about to be saved leaves undecided.
+func blockUndecided(repo domain.WorkspaceRepository, plan *planning.Plan) error {
+	err := changeMarkers(repo, func(s *planning.ExecutionState) bool { return s.BlockUndecided(plan) })
+	if err != nil {
+		return fmt.Errorf("state.json could not be written: %v; nothing was written", err)
+	}
+	return nil
+}
+
+// changeMarkers saves the state when change changed it. A state that is missing
+// is left to the commands that need it: an older roady stops there too.
+func changeMarkers(repo domain.WorkspaceRepository, change func(*planning.ExecutionState) bool) error {
 	for i := 0; ; i++ {
 		state, err := repo.LoadState()
 		var missing *planning.StateMissingError
@@ -172,21 +201,15 @@ func markUndecided(repo domain.WorkspaceRepository, plan *planning.Plan) error {
 			return nil
 		}
 		if err == nil {
-			if state == nil || !state.MarkUndecided(plan) {
+			if state == nil || !change(state) {
 				return nil
 			}
 			err = repo.SaveState(state)
 		}
 		var conflict *planning.ConflictError
-		if errors.As(err, &conflict) && i < claimRetries {
-			continue
+		if !errors.As(err, &conflict) || i >= claimRetries {
+			return err
 		}
-		if err != nil {
-			// Not wrapped: a conflict here is not one of the plan, which would
-			// be reported as "nothing was written".
-			return fmt.Errorf("the plan is saved, but state.json could not be brought in line with it: %v; the next change of any task tries again", err)
-		}
-		return nil
 	}
 }
 

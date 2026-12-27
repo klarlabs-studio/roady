@@ -3,6 +3,7 @@ package application_test
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -403,8 +404,13 @@ func (brokenState) SaveState(*planning.ExecutionState) error { return os.ErrPerm
 
 func TestACaptureIsLoggedThoughTheMarkerFails(t *testing.T) {
 	p := newTriageProject(t)
+	id := p.add(application.AddTask{Title: "Crash"})
 	repo := brokenState{p.repo}
-	doc, _, err := application.AddTaskDoc(p.plan(), application.AddTask{Title: "Crash"})
+	doc, err := application.AcceptTaskDoc(p.plan(), id, application.AcceptTask{Priority: "low", Labels: []string{"bug"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, err := p.repo.LoadEvents()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -412,9 +418,33 @@ func TestACaptureIsLoggedThoughTheMarkerFails(t *testing.T) {
 	if err == nil || res == nil || !res.Applied {
 		t.Fatalf("want an applied capture and the reason: %+v %v", res, err)
 	}
-	events, err := p.repo.LoadEvents()
-	if err != nil || len(events) == 0 || events[len(events)-1].Action != "plan.capture" {
+	if events, err := p.repo.LoadEvents(); err != nil || len(events) != len(before)+1 {
 		t.Errorf("what was saved is not in the log: %+v %v", events, err)
+	}
+}
+
+// The marker for older releases comes before the plan: a task nobody accepted
+// is never there without it.
+func TestNothingIsWrittenWithoutTheMarker(t *testing.T) {
+	p := newTriageProject(t)
+	add, _, err := application.AddTaskDoc(p.plan(), application.AddTask{Title: "Crash"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	decline, err := application.DeclineTaskDoc(p.plan(), "old", "no")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := p.plan()
+	for name, doc := range map[string]application.CaptureDoc{"add": add, "decline": decline} {
+		for _, repo := range []domain.WorkspaceRepository{brokenState{p.repo}, busyState{p.repo}} {
+			if _, err := application.NewCaptureService(repo, nil).Capture(doc, application.CaptureOptions{Actor: "ana"}); err == nil || !strings.Contains(err.Error(), "nothing was written") {
+				t.Errorf("%s: %v", name, err)
+			}
+		}
+	}
+	if after := p.plan(); !reflect.DeepEqual(before, after) {
+		t.Errorf("the plan changed: %+v", after)
 	}
 }
 
@@ -603,17 +633,14 @@ func TestATaskTakenOverByARequirementNeedsTheApproval(t *testing.T) {
 
 func TestSendingACaptureAgainRepairsTheMarker(t *testing.T) {
 	p := newTriageProject(t)
-	doc, id, err := application.AddTaskDoc(p.plan(), application.AddTask{Title: "Crash"})
-	if err != nil {
-		t.Fatal(err)
-	}
-	broken := brokenState{p.repo}
-	if _, err := application.NewCaptureService(broken, nil).Capture(doc, application.CaptureOptions{Actor: "ana"}); err == nil {
+	id := p.add(application.AddTask{Title: "Crash", Priority: "low", Labels: []string{"bug"}})
+	doc := application.CaptureDoc{Tasks: []application.CaptureTask{{ID: id, Accept: true}}}
+	if _, err := application.NewCaptureService(brokenState{p.repo}, nil).Capture(doc, application.CaptureOptions{Actor: "ana"}); err == nil {
 		t.Fatal("the failure was not reported")
 	}
 	p.do(doc, nil)
-	if state, _ := p.repo.LoadState(); state.TaskStates[id].Status != planning.StatusBlocked {
-		t.Error("an older roady can still start it")
+	if state, _ := p.repo.LoadState(); state.TaskStates[id].Status == planning.StatusBlocked {
+		t.Error("an older roady still refuses to start it")
 	}
 }
 
@@ -672,7 +699,8 @@ func (busyState) SaveState(*planning.ExecutionState) error {
 
 func TestACaptureThatWasSavedSaysSo(t *testing.T) {
 	p := newTriageProject(t)
-	doc, id, err := application.AddTaskDoc(p.plan(), application.AddTask{Title: "Crash"})
+	id := p.add(application.AddTask{Title: "Crash"})
+	doc, err := application.AcceptTaskDoc(p.plan(), id, application.AcceptTask{Priority: "low", Labels: []string{"bug"}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -680,7 +708,9 @@ func TestACaptureThatWasSavedSaysSo(t *testing.T) {
 	if err == nil || strings.Contains(err.Error(), "nothing was written") || !strings.Contains(err.Error(), "plan is saved") {
 		t.Errorf("%v", err)
 	}
-	p.get(id)
+	if p.status(id) != planning.BoardTodo {
+		t.Errorf("it is in %s", p.status(id))
+	}
 }
 
 // A claim waits for whoever is deciding about the task.
@@ -776,9 +806,6 @@ func TestReopeningNeedsAReadableState(t *testing.T) {
 // any task brings the state in line, and the error says so.
 func TestTheNextChangeRepairsTheMarkers(t *testing.T) {
 	for name, decide := range map[string]func(p triageProject) (application.CaptureDoc, error){
-		"decline": func(p triageProject) (application.CaptureDoc, error) {
-			return application.DeclineTaskDoc(p.plan(), "old", "no")
-		},
 		"accept": func(p triageProject) (application.CaptureDoc, error) {
 			id := p.add(application.AddTask{Title: "Crash"})
 			return application.AcceptTaskDoc(p.plan(), id, application.AcceptTask{Priority: "low", Labels: []string{"bug"}})
@@ -1091,5 +1118,61 @@ func TestTheBriefDoesNotHoldBackWhatIsStarted(t *testing.T) {
 	}
 	if brief.PlanHolds != 0 || strings.Contains(brief.Render(), "must be approved") {
 		t.Errorf("%d held back:\n%s", brief.PlanHolds, brief.Render())
+	}
+}
+
+// The first decision counts. A second one made from an older plan would change
+// its terms and keep the first one's name.
+func TestTheSecondAcceptanceIsRefused(t *testing.T) {
+	p := newTriageProject(t)
+	id := p.add(application.AddTask{Title: "Crash"})
+	late, err := application.AcceptTaskDoc(p.plan(), id, application.AcceptTask{Priority: "high", Labels: []string{"feature"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.do(application.AcceptTaskDoc(p.plan(), id, application.AcceptTask{Priority: "low", Labels: []string{"bug"}}))
+	if res := p.try(late, nil); len(res.Rejected) != 1 || !strings.Contains(res.Rejected[0].Reason, "meanwhile") {
+		t.Errorf("%+v", res)
+	}
+	if got := p.get(id); got.Priority != "low" || len(got.Labels) != 1 || got.Labels[0] != "Bug" {
+		t.Errorf("%+v", got)
+	}
+}
+
+func TestAddingAndAcceptingAgainChangesNothing(t *testing.T) {
+	p := newTriageProject(t)
+	title, priority, backlog := "Crash", "low", "backlog"
+	doc := application.CaptureDoc{Tasks: []application.CaptureTask{{ID: "crash", Title: &title, Priority: &priority, Labels: &[]string{"bug"}, Accept: true, Status: &backlog}}}
+	p.do(doc, nil)
+	step := func(event string, want planning.BoardStatus) {
+		t.Helper()
+		if event != "" {
+			if err := p.task.TransitionTask("crash", event, "bot", ""); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if res := p.do(doc, nil); len(res.Updated) > 0 {
+			t.Errorf("after %q it changed %v", event, res.Updated)
+		}
+		if got := p.status("crash"); got != want {
+			t.Errorf("after %q it is in %s, want %s", event, got, want)
+		}
+	}
+	step("", planning.BoardBacklog)
+	step("start", planning.BoardInProgress)
+	step("stop", planning.BoardTodo)
+	step("start", planning.BoardInProgress)
+	step("complete", planning.BoardDone)
+}
+
+// The approval decides about a task that comes with its feature, and the
+// capture still says where it goes.
+func TestAPlannedTaskCanGoToTheBacklogAtOnce(t *testing.T) {
+	p := newTriageProject(t)
+	title, feature, backlog := "New", "new", "backlog"
+	p.do(application.CaptureDoc{Features: []application.CaptureFeature{{ID: feature, Title: &title}},
+		Tasks: []application.CaptureTask{{ID: "n", Title: &title, FeatureID: &feature, Accept: true, Status: &backlog}}}, nil)
+	if got := p.status("n"); got != planning.BoardBacklog {
+		t.Errorf("it is in %s", got)
 	}
 }

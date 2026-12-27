@@ -268,8 +268,13 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 		return result, nil
 	}
 
-	// The plan goes first: its version check is what detects a writer that
-	// did not hold the intent lock, and it must fail before anything else
+	// Before the plan: an older release must never find a task nobody accepted
+	// without its marker. This roady ignores one that is left over.
+	if err := blockUndecided(s.repo, nextPlan); err != nil {
+		return nil, err
+	}
+	// Of the intent the plan goes first: its version check is what detects a
+	// writer that did not hold the intent lock, and it must fail before the spec
 	// is written so the capture can run again from a clean load.
 	save := s.repo.SavePlan
 	if rw, ok := s.repo.(planRewriter); ok && tracker.onlyLabels() {
@@ -279,8 +284,7 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 	if err := save(nextPlan); err != nil {
 		return nil, fmt.Errorf("save plan: %w", err)
 	}
-	// Right after the plan: whatever fails below, an older release must not
-	// start a task nobody accepted.
+	// The markers of accepted tasks go once they are accepted.
 	marked := markUndecided(s.repo, nextPlan)
 	if specChanged {
 		if err := s.repo.SaveSpec(nextSpec); err != nil {
@@ -730,7 +734,7 @@ func (s *CaptureService) applyTasks(tasks []CaptureTask, sp *spec.ProductSpec, p
 		if isNew {
 			decisions.enter(task, ct)
 		}
-		if err := decisions.decide(plan, task, ct); err != nil {
+		if err := decisions.decide(plan, task, ct, isNew); err != nil {
 			result.Rejected = append(result.Rejected, CaptureRejection{Item: item, Reason: err.Error()})
 			continue
 		}

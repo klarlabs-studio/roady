@@ -291,7 +291,7 @@ func (s *Server) registerTools() {
 		Handler(s.handleGoal)
 
 	s.tool("roady_triage").
-		Description("roady triage: decide about new tasks. Every new task starts in triage, and nobody works on it until someone accepts it. list shows what waits and what each task needs; accept, decline and snooze decide. Who decided is recorded.").
+		Description("roady triage: decide about new tasks. A new task starts in triage, and nobody works on it until someone accepts it; tasks captured with a new feature or requirement wait for the plan's approval instead. list shows what waits and what each task needs; accept, decline and snooze decide. Who decided is recorded.").
 		Handler(s.handleTriage)
 
 	s.tool("roady_label").

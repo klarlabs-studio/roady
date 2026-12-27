@@ -112,8 +112,9 @@ the plan. An older roady does not show labels but cannot lose them
 
 ## Triage
 
-Every new task starts in **Triage**. Nobody can start it, and `roady next` does
-not offer it, until someone decides about it:
+A new task starts in **Triage**, unless the plan's approval decides about it
+(below). Nobody can start it, and `roady next` does not offer it, until someone
+decides:
 
 ```bash
 roady triage                                         # what waits, oldest first, and what it needs
