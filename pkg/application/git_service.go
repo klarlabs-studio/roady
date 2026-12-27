@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os/exec"
 	"regexp"
-	"slices"
 	"time"
 
 	"github.com/felixgeelhaar/roady/pkg/domain"
@@ -58,15 +57,14 @@ func (s *GitService) SyncMarkers(n int) ([]string, error) {
 // roadyMarker matches a [roady:<task-id>] marker in a commit subject.
 var roadyMarker = regexp.MustCompile(`\[roady:([^\]\s]+)\]`)
 
-// markedTasks returns the tasks a commit's markers name, each once: those in
-// its subject and in the subjects a squash merge folded into it.
+// markedTasks returns the tasks a commit's markers name, in order: those in
+// its subject and in the subjects a squash merge folded into it. A repeat is
+// kept, as the second one can start what the first could not.
 func markedTasks(commit drift.Commit) []string {
 	var ids []string
 	for _, subject := range commit.Subjects() {
 		for _, m := range roadyMarker.FindAllStringSubmatch(subject, -1) {
-			if !slices.Contains(ids, m[1]) {
-				ids = append(ids, m[1])
-			}
+			ids = append(ids, m[1])
 		}
 	}
 	return ids

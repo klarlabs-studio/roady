@@ -123,3 +123,18 @@ func TestSyncLeavesMarkersInACommitTextAlone(t *testing.T) {
 		}
 	}
 }
+
+// The second marker of a task counts when one in between finished what the
+// first was waiting for.
+func TestSyncReadsRepeatedMarkers(t *testing.T) {
+	git := branchWithTwoTasks(t)
+	git("commit", "-q", "--allow-empty", "-m", "both [roady:t1] [roady:t2] [roady:t1]")
+	repo, svc := threeTaskService(t)
+	repo.Plan.Tasks[0].DependsOn = []string{"t2"}
+	if _, err := svc.SyncMarkers(1); err != nil {
+		t.Fatal(err)
+	}
+	if got := repo.State.GetTaskStatus("t1"); got != planning.StatusDone {
+		t.Errorf("t1 is %s", got)
+	}
+}

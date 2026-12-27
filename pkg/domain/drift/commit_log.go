@@ -89,5 +89,8 @@ func gitHubSquashSubjects(body string) []string {
 		}
 		subjects = append(subjects, strings.TrimSpace(text))
 	}
+	if len(subjects) < 2 {
+		return nil // GitHub lists the commits only when there are several
+	}
 	return subjects
 }

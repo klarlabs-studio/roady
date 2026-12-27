@@ -26,6 +26,7 @@ func TestSquashedSubjects(t *testing.T) {
 		"GitHub, a list in a commit's text": {"Add both (#7)", "* one\n\nLeft over:\n* later [roady:x]\n* much later [roady:y]\n\n* two\n", []string{"one", "two"}},
 		"a pull request with a list":        {"Docs (#7)", "* still open [roady:x]\n* also open [roady:y]\n", nil},
 		"a pull request that ends in one":   {"Docs (#7)", "Still open:\n\n* later [roady:x]\n", nil},
+		"a pull request with one point":     {"Docs (#7)", "* later [roady:x]\n", nil},
 		"no pull request":                   {"Docs", "* one [roady:x]\n", nil},
 		"git, a subject on two lines": {"Squashed commit of the following:",
 			"commit " + h1 + "\nAuthor: a\nDate:   b\n\n    one\n    [roady:a]\n    \n    not [roady:x]\n\ncommit " + h2 + "\nAuthor: a\n\n    two [roady:b]\n",
