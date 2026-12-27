@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"sort"
 	"strings"
 	"time"
@@ -202,6 +203,7 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 		return nil, fmt.Errorf("load plan: %w", err)
 	}
 
+	inStep := s.lockInStep(current)
 	nextSpec := cloneSpec(current)
 	nextPlan := clonePlan(prevPlan, current.ID)
 
@@ -267,10 +269,11 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 			return nil, fmt.Errorf("save spec: %w", err)
 		}
 	}
-	// The lock records the intent the plan was made from, as plan updates
-	// already do; otherwise every capture would read as spec drift.
-	// Labels say nothing about intent, so they leave the lock as it is.
-	if !tracker.onlyLabels() {
+	// The lock records the intent the plan was made from; without this every
+	// capture would read as spec drift. When the spec had drifted before this
+	// capture, the lock stays: moving it would accept that drift, and only the
+	// user does that (`roady drift accept`).
+	if inStep {
 		if err := s.repo.SaveSpecLock(nextSpec); err != nil {
 			return nil, fmt.Errorf("save spec lock: %w", err)
 		}
@@ -299,6 +302,17 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 		}
 	}
 	return result, nil
+}
+
+// lockInStep reports whether the spec lock holds the intent of the current
+// spec. A project without a lock counts as in step: there is no agreed
+// intent to differ from.
+func (s *CaptureService) lockInStep(current *spec.ProductSpec) bool {
+	lock, err := s.repo.LoadSpecLock()
+	if errors.Is(err, fs.ErrNotExist) || (err == nil && lock == nil) {
+		return true
+	}
+	return err == nil && lock.Hash() == current.Hash()
 }
 
 // approvalAfterCapture decides the plan's approval status after a change.

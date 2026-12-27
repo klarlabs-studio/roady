@@ -1,6 +1,6 @@
 # ADR 0004: One thing to plan with: the task, sorted by labels
 
-- Status: proposed (2026-12-27)
+- Status: accepted, 2026-12-27
 
 ## Context
 
@@ -106,7 +106,7 @@ merges by line, so what this gives was measured with git:
 versions of a line two branches changed, and it breaks the JSON when both add
 at the end. `plan.json` conflicts today as soon as both branches add a task,
 since both append to the list and raise the version. Tests on real git and a
-merge that understands both files are step 4 of the work.
+merge that understands both files are step 3 of the work.
 
 ## Commands and MCP calls
 
@@ -139,5 +139,5 @@ merge that understands both files are step 4 of the work.
 ## Order of work
 
 1. Labels and groups. 2. No approval for plain tasks, and `related`.
-3. Import from GitHub issues. 4. Tests on real git for branches, squash merges
-and worktrees, and merging.
+3. Tests on real git for branches, squash merges and worktrees, and a merge for
+`plan.json` and `tasks.json`. 4. Import from GitHub issues.
