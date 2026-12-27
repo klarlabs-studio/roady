@@ -39,7 +39,8 @@ type TaskView struct {
 	BlockedBy []string
 	// Held: someone gave a reason, whatever it waits for.
 	Held bool
-	// Ready tasks are offered next.
+	// Ready: in Todo, and nothing blocks it. Whether it also waits for the
+	// plan's approval says Task.NeedsPlanApproval.
 	Ready bool
 	// Verified and Accepted qualify Done: its check passed, or a person took
 	// it as done without.
@@ -105,7 +106,8 @@ func (b *Board) Status(t Task) BoardStatus {
 	return BoardTodo
 }
 
-// StatusOf is Status by id; an unknown task is Todo.
+// StatusOf is Status by id. For a task the plan no longer has, the work on it
+// counts: finished work stays finished. Without any it is Todo.
 func (b *Board) StatusOf(id string) BoardStatus {
 	t, ok := b.tasks[id]
 	if !ok {

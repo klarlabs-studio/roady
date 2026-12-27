@@ -73,9 +73,13 @@ func (r *PlanReconciler) Reconcile(existing *Plan, proposedTasks []Task, opts Re
 			proposed.DueDate = currentTaskState[proposed.ID].DueDate
 		}
 		// A decision about a task is made in triage, not proposed with a plan.
-		// The proposed ones are made from the spec, so the plan's approval
-		// decides about them.
-		proposed.Triage = currentTaskState[proposed.ID].Triage.Clone()
+		// The plan's approval decides about the ones made from the spec, and
+		// someone has to accept any other new one.
+		current, known := currentTaskState[proposed.ID]
+		proposed.Triage = current.Triage.Clone()
+		if !known && proposed.FeatureID == "" {
+			proposed.EnterTriage(time.Now().UTC(), proposed.Priority != "")
+		}
 		proposed.PlanDecides()
 		// No labels given keeps the task's own; an empty list clears them.
 		if proposed.Labels == nil {

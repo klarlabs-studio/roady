@@ -293,6 +293,9 @@ func TestAcceptedByNobodyNeedsTheApproval(t *testing.T) {
 		if !(Task{FeatureID: "f", Triage: &Triage{Status: status}}).NeedsPlanApproval() {
 			t.Errorf("%s by nobody", status)
 		}
+		if !(Task{FeatureID: "f", Triage: &Triage{Status: status, AcceptedBy: "  "}}).NeedsPlanApproval() {
+			t.Errorf("%s by a name of spaces", status)
+		}
 		if (Task{FeatureID: "f", Triage: &Triage{Status: status, AcceptedBy: "ana"}}).NeedsPlanApproval() {
 			t.Errorf("%s by ana", status)
 		}
@@ -314,12 +317,12 @@ func TestReconcileKeepsDecisions(t *testing.T) {
 		{ID: "taken", Title: "Taken over", Triage: &Triage{Status: TriageAccepted, AcceptedBy: "ana"}},
 		{ID: "declined", Title: "Declined", FeatureID: "f", Triage: &Triage{Status: TriageCanceled, Planned: true, CanceledBy: "ana"}},
 	}}
-	next, err := NewPlanReconciler().Reconcile(old, []Task{{ID: "taken", Title: "T", FeatureID: "f"}, {ID: "declined", Title: "D", FeatureID: "f"}, {ID: "new", Title: "N", FeatureID: "f"}}, ReconcileOptions{})
+	next, err := NewPlanReconciler().Reconcile(old, []Task{{ID: "taken", Title: "T", FeatureID: "f"}, {ID: "declined", Title: "D", FeatureID: "f"}, {ID: "new", Title: "N", FeatureID: "f"}, {ID: "loose", Title: "L"}}, ReconcileOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	board := NewBoard(next, nil)
-	for id, want := range map[string]BoardStatus{"plain": BoardTriage, "taken": BoardTodo, "declined": BoardCanceled, "new": BoardTodo} {
+	for id, want := range map[string]BoardStatus{"plain": BoardTriage, "taken": BoardTodo, "declined": BoardCanceled, "new": BoardTodo, "loose": BoardTriage} {
 		if got := board.StatusOf(id); got != want {
 			t.Errorf("%s is in %s, want %s", id, got, want)
 		}
@@ -332,5 +335,17 @@ func TestReconcileKeepsDecisions(t *testing.T) {
 	}
 	if len(old.Tasks[0].Triage.Needs) != 1 {
 		t.Error("changed the plan it came from")
+	}
+}
+
+// A finished task that was pruned from the plan stays finished. What waited
+// for it would be blocked for good otherwise.
+func TestAPrunedTaskStaysFinished(t *testing.T) {
+	state := NewExecutionState("p")
+	state.SetTaskStatus("pruned", StatusDone)
+	plan := &Plan{Tasks: []Task{{ID: "next", DependsOn: []string{"pruned"}}, {ID: "never", DependsOn: []string{"unknown"}}}}
+	board := NewBoard(plan, state)
+	if !board.View(plan.Tasks[0]).Ready || board.View(plan.Tasks[1]).Ready {
+		t.Errorf("%+v %+v", board.View(plan.Tasks[0]), board.View(plan.Tasks[1]))
 	}
 }

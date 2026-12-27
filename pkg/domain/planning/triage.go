@@ -144,7 +144,7 @@ func (t Task) NeedsPlanApproval() bool {
 	case tr == nil || tr.Planned:
 		return true
 	case tr.Status == TriageAccepted || tr.Status == TriageBacklog:
-		return tr.AcceptedBy == "" // nobody did, so the plan still decides
+		return strings.TrimSpace(tr.AcceptedBy) == "" // nobody did, so the plan still decides
 	}
 	return false
 }
