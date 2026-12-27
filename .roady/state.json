@@ -1,6 +1,6 @@
 {
   "project_id": "agent-handoff",
-  "version": 521,
+  "version": 523,
   "task_states": {
     "task-accept-finished-without-verification": {
       "status": "verified",
@@ -1306,16 +1306,26 @@
       ]
     },
     "task-labels": {
-      "status": "in_progress",
+      "status": "done",
       "path": "",
       "owner": "Felix Geelhaar",
       "started_at": "2026-12-27T17:26:10.859982+01:00",
-      "elapsed_minutes": 0,
-      "lease": {
-        "holder": "Felix Geelhaar",
-        "expires_at": "2026-12-27T19:26:10.859982+01:00",
-        "renewed_at": "2026-12-27T17:26:10.859982+01:00"
-      }
+      "completed_at": "2026-12-27T17:46:55.545888+01:00",
+      "elapsed_minutes": 20,
+      "checks": [
+        {
+          "kind": "run",
+          "command": "go test ./pkg/... ./internal/infrastructure/... -run Label",
+          "passed": true,
+          "exit_code": 0,
+          "commit": "36f4276358abf8d112f903d3cec83ca5c76e06e0",
+          "dirty": true,
+          "by": "Felix Geelhaar",
+          "at": "2026-12-27T17:46:48.3256+01:00",
+          "duration": "7.138s",
+          "output": "ok  \tgithub.com/felixgeelhaar/roady/pkg/application\t0.206s\nok  \tgithub.com/felixgeelhaar/roady/pkg/domain\t0.239s [no tests to run]\nok  \tgithub.com/felixgeelhaar/roady/pkg/domain/audit\t0.222s [no tests to run]\n?   \tgithub.com/felixgeelhaar/roady/pkg/domain/dispatch\t[no test files]\nok  \tgithub.com/felixgeelhaar/roady/pkg/domain/drift\t0.255s [no tests to run]\nok  \tgithub.com/felixgeelhaar/roady/pkg/domain/events\t0.247s [no tests to run]\nok  \tgithub.com/felixgeelhaar/roady/pkg/domain/planning\t0.180s\nok  \tgithub.com/felixgeelhaar/roady/pkg/domain/policy\t0.206s [no tests to run]\nok  \tgithub.com/felixgeelhaar/roady/pkg/domain/policy/rules\t0.179s [no tests to run]\nok  \tgithub.com/felixgeelhaar/roady/pkg/domain/project\t0.108s [no tests to run]\n?   \tgithub.com/felixgeelhaar/roady/pkg/domain/prompt\t[no test files]\nok  \tgithub.com/felixgeelhaar/roady/pkg/domain/provenance\t0.188s [no tests to run]\nok  \tgithub.com/felixgeelhaar/roady/pkg/domain/spec\t0.204s [no tests to run]\nok  \tgithub.com/felixgeelhaar/roady/pkg/infrastructure/report\t0.181s [no tests to run]\nok  \tgithub.com/felixgeelhaar/roady/pkg/mcp\t0.410s [no tests to run]\nok  \tgithub.com/felixgeelhaar/roady/pkg/sdk\t0.156s [no tests to run]\nok  \tgithub.com/felixgeelhaar/roady/pkg/storage\t0.193s\nok  \tgithub.com/felixgeelhaar/roady/internal/infrastructure/cli\t0.277s [no tests to run]\nok  \tgithub.com/felixgeelhaar/roady/internal/infrastructure/mcp\t0.289s [no tests to run]\nok  \tgithub.com/felixgeelhaar/roady/internal/infrastructure/wiring\t0.223s [no tests to run]\n"
+        }
+      ]
     },
     "task-leased-claims": {
       "status": "verified",
@@ -2700,5 +2710,5 @@
       "elapsed_minutes": 4
     }
   },
-  "updated_at": "2026-12-27T17:26:10.859982+01:00"
+  "updated_at": "2026-12-27T17:46:55.545888+01:00"
 }

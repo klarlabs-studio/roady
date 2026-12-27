@@ -213,6 +213,10 @@ func (p *Plan) resolveLabels(names, carried []string, create bool) ([]string, er
 			continue
 		}
 		known, ok := p.findLabel(name, carried)
+		if ok && create && p.labelSet().label(known) < 0 {
+			// Carried but not defined, and the caller asks to define it.
+			name, ok = known, false
+		}
 		if !ok {
 			set := p.labelSet()
 			if i := set.group(name); i >= 0 {
@@ -445,6 +449,17 @@ func (p *Plan) renameLabel(i int, to string) {
 			SortLabels(t.Labels)
 		}
 	}
+}
+
+// UniqueLabels drops labels that repeat an earlier one in any case.
+func UniqueLabels(labels []string) []string {
+	var out []string
+	for _, l := range labels {
+		if indexFold(out, l) < 0 {
+			out = append(out, l)
+		}
+	}
+	return out
 }
 
 func indexFold(labels []string, name string) int {

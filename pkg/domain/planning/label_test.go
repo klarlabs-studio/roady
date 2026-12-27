@@ -76,6 +76,17 @@ func TestApplyLabelsCreatesOnlyWhenAsked(t *testing.T) {
 	}
 }
 
+func TestCreateDefinesALabelTheTaskAlreadyCarries(t *testing.T) {
+	p := labelPlan()
+	got, err := p.ApplyLabels([]string{"left over"}, planning.LabelChange{Add: []string{"Left Over"}, Create: true})
+	if err != nil || !reflect.DeepEqual(got, []string{"left over"}) {
+		t.Fatalf("got %q (%v)", got, err)
+	}
+	if defined := p.DefinedLabels([]string{"left over"}); len(defined) != 1 {
+		t.Fatal("the label was not defined")
+	}
+}
+
 func TestLabelFilter(t *testing.T) {
 	tests := []struct {
 		name      string
@@ -181,13 +192,13 @@ func TestReconcileKeepsLabels(t *testing.T) {
 	proposed := []planning.Task{
 		{ID: "a", Title: "A again"},
 		{ID: "b", Title: "B again", Labels: []string{"feature"}},
-		{ID: "c", Title: "C again", Labels: []string{}},
+		{ID: "c", Title: "C again", Labels: []string{"left over"}},
 	}
 	next, err := planning.NewPlanReconciler().Reconcile(existing, proposed, planning.ReconcileOptions{SpecID: "s"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := map[string][]string{"a": {"Bug", "P1"}, "b": {"Feature"}, "c": nil}
+	want := map[string][]string{"a": {"Bug", "P1"}, "b": {"Feature"}, "c": {"left over"}}
 	for _, task := range next.Tasks {
 		if !reflect.DeepEqual(task.Labels, want[task.ID]) {
 			t.Errorf("%s: labels %q, want %q", task.ID, task.Labels, want[task.ID])

@@ -195,13 +195,13 @@ func TestAPlanThatCannotBeReadIsNotAnEmptyBrief(t *testing.T) {
 	}
 }
 
-func TestDefiningALabelDoesNotMakeAPlanLookFresh(t *testing.T) {
+func TestLabelsDoNotMakeAPlanLookFresh(t *testing.T) {
 	root := t.TempDir()
 	repo := storage.NewFilesystemRepository(root)
 	if err := repo.Initialize(); err != nil {
 		t.Fatal(err)
 	}
-	if err := repo.SaveSpec(&spec.ProductSpec{ID: "s", Title: "S"}); err != nil {
+	if err := repo.SaveSpec(&spec.ProductSpec{ID: "s", Title: "S", Features: []spec.Feature{{ID: "base", Title: "Base"}}}); err != nil {
 		t.Fatal(err)
 	}
 	if err := repo.SavePlan(&planning.Plan{ID: "p", Tasks: []planning.Task{{ID: "a", Title: "A"}}}); err != nil {
@@ -214,6 +214,11 @@ func TestDefiningALabelDoesNotMakeAPlanLookFresh(t *testing.T) {
 	svc := application.NewLabelService(repo, application.NewAuditService(repo))
 	if changed, err := svc.Add("me", planning.Label{Name: "Later"}); err != nil || !changed {
 		t.Fatalf("changed %v, err %v", changed, err)
+	}
+	res, err := application.NewCaptureService(repo, application.NewAuditService(repo)).Capture(
+		application.CaptureDoc{Tasks: []application.CaptureTask{{ID: "a", AddLabels: &[]string{"later"}}}}, application.CaptureOptions{Actor: "me"})
+	if err != nil || !res.Applied {
+		t.Fatalf("capture %+v, err %v", res, err)
 	}
 	after, err := repo.LoadPlan()
 	if err != nil {

@@ -82,6 +82,12 @@ An older roady that changes tasks does so in `plan.json` only:
 | splits a task | The task keeps its entry. Its parts have new ids and start without labels. |
 | renames a task | Kept. The entry hangs on the id, which a new title does not change. |
 
+Two files are written one after the other under one lock. A write that fails
+puts the first one back. A process killed between the two, or a listing read
+in that moment, can pair the labels of one version with the tasks of the
+other; a save based on such a read is refused. The same holds today between
+`plan.json`, `spec.yaml` and `state.json`.
+
 ### Merging branches
 
 `tasks.json` has one line per group, label and task, tasks in id order. Git

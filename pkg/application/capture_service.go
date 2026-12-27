@@ -244,11 +244,15 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 		return result, nil
 	}
 
-	nextPlan.UpdatedAt = time.Now()
 	// The plan goes first: its version check is what detects a writer that
 	// did not hold the intent lock, and it must fail before anything else
 	// is written so the capture can run again from a clean load.
-	if err := s.repo.SavePlan(nextPlan); err != nil {
+	save := s.repo.SavePlan
+	if rw, ok := s.repo.(planRewriter); ok && tracker.onlyLabels() {
+		// Labels do not say that the plan still describes the work.
+		save = rw.RewritePlan
+	}
+	if err := save(nextPlan); err != nil {
 		return nil, fmt.Errorf("save plan: %w", err)
 	}
 	if specChanged {

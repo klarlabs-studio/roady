@@ -76,7 +76,7 @@ func (r *PlanReconciler) Reconcile(existing *Plan, proposedTasks []Task, opts Re
 		if proposed.Labels == nil {
 			proposed.Labels = currentTaskState[proposed.ID].Labels
 		} else {
-			labels, err := labelled.ApplyLabels(nil, LabelChange{Set: &proposed.Labels})
+			labels, err := labelled.ApplyLabels(currentTaskState[proposed.ID].Labels, LabelChange{Set: &proposed.Labels})
 			if err != nil {
 				return nil, fmt.Errorf("task %s: %w", proposed.ID, err)
 			}

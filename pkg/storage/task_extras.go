@@ -73,6 +73,7 @@ func attachTaskExtras(p *planning.Plan, x *taskExtras) error {
 		if err := planning.CheckLabelText(t.Labels...); err != nil {
 			return fmt.Errorf("task %s: %w", t.ID, err)
 		}
+		t.Labels = planning.UniqueLabels(t.Labels)
 	}
 	return nil
 }
@@ -170,6 +171,9 @@ func writeTaskExtras(path string, x *taskExtras) (undo func() error, err error) 
 		return nil, fmt.Errorf("marshal %s: %w", TasksFile, err)
 	}
 	previous, readErr := os.ReadFile(path) // #nosec G304 -- as above
+	if readErr != nil && !os.IsNotExist(readErr) {
+		return nil, fmt.Errorf("read %s: %w", TasksFile, readErr)
+	}
 	if readErr == nil && bytes.Equal(previous, data) {
 		return unchanged, nil
 	}

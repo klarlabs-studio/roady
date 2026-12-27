@@ -194,6 +194,17 @@ func TestLabelsOfATaskAnOlderRoadyRemovedAreDropped(t *testing.T) {
 	}
 }
 
+func TestRepeatedStoredLabelsCountOnce(t *testing.T) {
+	repo, dir := labelRepo(t)
+	savedPlan(t, repo)
+	if err := os.WriteFile(filepath.Join(dir, "tasks.json"), []byte(`{"format":1,"tasks":{"a":{"labels":["Bug","bug"]}}}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := labelsOf(t, repo, "a"); !reflect.DeepEqual(got, []string{"Bug"}) {
+		t.Fatalf("labels %q", got)
+	}
+}
+
 func TestLabelsStayWhenThePlanCannotBeWritten(t *testing.T) {
 	repo, dir := labelRepo(t)
 	savedPlan(t, repo, "Bug")
