@@ -64,15 +64,19 @@ func readUnnamedStdin(in io.Reader) ([]byte, error) {
 		return nil, errors.New("nothing to capture: use " + captureCalls)
 	}
 	buffered := bufio.NewReader(in)
-	started := make(chan struct{})
+	first := make(chan error, 1)
 	go func() {
-		_, _ = buffered.Peek(1) // the read below meets the same error
-		close(started)
+		_, err := buffered.Peek(1)
+		first <- err
 	}()
 	select {
-	case <-started:
+	case err := <-first:
+		if err != nil && !errors.Is(err, io.EOF) {
+			return nil, fmt.Errorf("read capture: %w", err)
+		}
 		return readAllCapture(buffered)
 	case <-time.After(stdinPatience):
+		// The reader above stays blocked; the process ends with this error.
 		return nil, fmt.Errorf("nothing arrived on stdin in %s: use %s", stdinPatience, captureCalls)
 	}
 }

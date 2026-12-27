@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -169,5 +170,23 @@ func TestMisspeltFilterValuesAreRefused(t *testing.T) {
 		if _, err := runRoady(t, "", tc.args...); err == nil || !strings.Contains(err.Error(), tc.want) {
 			t.Errorf("%v: want a refusal naming %q, got %v", tc.args, tc.want, err)
 		}
+	}
+}
+
+// failsOnce reports an error on the first read and stays silent afterwards.
+type failsOnce struct{ read bool }
+
+func (f *failsOnce) Read([]byte) (int, error) {
+	if f.read {
+		select {}
+	}
+	f.read = true
+	return 0, errors.New("stdin is broken")
+}
+
+func TestCaptureReportsAStdinThatFails(t *testing.T) {
+	captureProject(t)
+	if err := runCaptureOn(t, &failsOnce{}); err == nil || !strings.Contains(err.Error(), "stdin is broken") {
+		t.Fatalf("want the read error, got %v", err)
 	}
 }
