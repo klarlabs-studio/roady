@@ -355,3 +355,36 @@ func TestAPrunedTaskStaysFinished(t *testing.T) {
 		t.Errorf("%+v %+v", board.View(plan.Tasks[0]), board.View(plan.Tasks[1]))
 	}
 }
+
+// A name roady could not read back would make the whole plan unreadable.
+func TestDecisionsRefuseANameTheFileCannotHold(t *testing.T) {
+	plan := &Plan{}
+	task := triageTask("t", inTriage(), "Bug")
+	if err := plan.Accept(&task, "ana\nben", triageDay, false); err == nil || !strings.Contains(err.Error(), "accepted by") {
+		t.Error("accepted by a name with a line break")
+	}
+	if err := task.Cancel("ana\x1b[2J", triageDay, "no", StatusPending); err == nil {
+		t.Error("canceled by a name with a control character")
+	}
+	if task.Triage.Status != TriageWaiting {
+		t.Errorf("%+v", task.Triage)
+	}
+}
+
+func TestMarkersInAnEmptyState(t *testing.T) {
+	state := &ExecutionState{}
+	if !state.MarkUndecided(&Plan{Tasks: []Task{triageTask("t", inTriage())}}) || state.TaskStates["t"].Status != StatusBlocked {
+		t.Errorf("%+v", state)
+	}
+}
+
+// What a person or agent called "roady" typed is a block, not a marker.
+func TestATypedBlockIsNoMarker(t *testing.T) {
+	for _, detail := range []string{"in triage", "canceled"} {
+		state := NewExecutionState("p")
+		state.TaskStates["t"] = TaskResult{Status: StatusBlocked, Block: &Block{Detail: detail, By: "roady"}}
+		if state.MarkUndecided(&Plan{Tasks: []Task{{ID: "t"}}}) || state.GetTaskStatus("t") != StatusBlocked {
+			t.Errorf("%q was taken for a marker", detail)
+		}
+	}
+}

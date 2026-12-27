@@ -175,10 +175,14 @@ func (p *Plan) Accept(t *Task, by string, at time.Time, backlog bool) error {
 	if needs := p.TriageNeeds(*t); len(needs) > 0 {
 		return fmt.Errorf("%s cannot be accepted: it needs %s", t.ID, strings.Join(needs, " and "))
 	}
-	t.Triage = &Triage{Status: TriageAccepted, Since: at, AcceptedBy: by, AcceptedAt: &at}
+	next := &Triage{Status: TriageAccepted, Since: at, AcceptedBy: by, AcceptedAt: &at}
 	if backlog {
-		t.Triage.Status = TriageBacklog
+		next.Status = TriageBacklog
 	}
+	if err := next.Check(); err != nil {
+		return fmt.Errorf("%s cannot be accepted by %q: %w", t.ID, by, err)
+	}
+	t.Triage = next
 	return nil
 }
 
@@ -199,6 +203,9 @@ func (t *Task) Cancel(by string, at time.Time, reason string, work TaskStatus) e
 	next := &Triage{Status: TriageCanceled, Since: at, CanceledBy: by, Reason: reason, Planned: t.NeedsPlanApproval()}
 	if t.Triage != nil {
 		next.Needs = t.Triage.Needs
+	}
+	if err := next.Check(); err != nil {
+		return fmt.Errorf("%s cannot be canceled by %q: %w", t.ID, by, err)
 	}
 	t.Triage = next
 	return nil
@@ -293,8 +300,8 @@ func (t *Task) MoveTo(to BoardStatus, at time.Time, from BoardStatus) error {
 // unknown status there would break it for every task, so a task it must not
 // start is blocked with one of these.
 const (
-	markInTriage = "in triage"
-	markCanceled = "canceled"
+	markInTriage = "in triage: nobody accepted this task yet (set by roady)"
+	markCanceled = "canceled in triage (set by roady)"
 	markedBy     = "roady"
 )
 
@@ -309,6 +316,9 @@ func (r TaskResult) marked() bool {
 func (s *ExecutionState) MarkUndecided(p *Plan) bool {
 	if p == nil {
 		return false
+	}
+	if s.TaskStates == nil {
+		s.TaskStates = map[string]TaskResult{}
 	}
 	changed := false
 	for _, t := range p.Tasks {

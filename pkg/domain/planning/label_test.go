@@ -188,16 +188,18 @@ func TestDefineEditRemoveLabels(t *testing.T) {
 	if got := p.Tasks[0].Labels; !reflect.DeepEqual(got, []string{"Defect", "P1"}) {
 		t.Fatalf("a rename did not reach the tasks: %q", got)
 	}
-	must(p.EditLabel("Type", planning.LabelEdit{Name: str("Kind")}))
-	if got, err := p.ApplyLabels([]string{"Defect"}, planning.LabelChange{Add: []string{"Feature"}}); err != nil || !reflect.DeepEqual(got, []string{"Feature"}) {
+	refused(p.EditLabel("Type", planning.LabelEdit{Name: str("Kind")}), "stays")
+	must(p.EditLabel("Milestone", planning.LabelEdit{Name: str("Release")}))
+	if got, err := p.ApplyLabels([]string{"Defect"}, planning.LabelChange{Add: []string{"v1"}}); err != nil || !reflect.DeepEqual(got, []string{"Defect", "v1"}) {
 		t.Fatalf("a renamed group lost its labels: %q (%v)", got, err)
 	}
-	refused(p.EditLabel("P1", planning.LabelEdit{Group: str("Kind")}), "a")
+	refused(p.EditLabel("P1", planning.LabelEdit{Group: str("Type")}), "a")
 	refused(p.EditLabel("P1", planning.LabelEdit{Name: str("feature")}), "exists")
 	must(p.EditLabel("Search", planning.LabelEdit{Group: str("")}))
 
 	refused(p.RemoveLabel("P1"), "1 task")
-	refused(p.RemoveLabel("Kind"), "Defect")
+	refused(p.RemoveLabel("Type"), "stays")
+	refused(p.RemoveLabel("Release"), "v1")
 	must(p.RemoveLabel("Theme"))
 	must(p.RemoveLabel("search"))
 	refused(p.RemoveLabel("search"), "no label")
@@ -229,5 +231,21 @@ func TestReconcileKeepsLabels(t *testing.T) {
 	next.LabelSet.Labels[0].Name = "Changed"
 	if existing.LabelSet.Labels[0].Name != "Bug" {
 		t.Error("the plans share their definitions")
+	}
+}
+
+func TestTheGroupTypeIsFixed(t *testing.T) {
+	plan := &planning.Plan{}
+	name := "Kind"
+	if err := plan.EditLabel("type", planning.LabelEdit{Name: &name}); err == nil {
+		t.Error("renamed the group accept depends on")
+	}
+	plan.LabelSet = &planning.LabelSet{Groups: []planning.LabelGroup{{Name: "Type"}}}
+	if err := plan.RemoveLabel("Type"); err == nil {
+		t.Error("removed it")
+	}
+	desc := "What it is"
+	if err := plan.EditLabel("Type", planning.LabelEdit{Description: &desc}); err != nil {
+		t.Errorf("its description can change: %v", err)
 	}
 }

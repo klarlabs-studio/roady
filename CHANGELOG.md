@@ -27,6 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Commands refuse arguments they do not take.** 30 commands dropped them
   without a word; `roady mcp <path>` for one served another project than the
   one named.
+- **The label group Type can no longer be renamed or removed.** Its labels can.
 
 ### Removed
 

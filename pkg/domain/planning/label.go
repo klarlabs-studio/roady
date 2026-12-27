@@ -403,6 +403,9 @@ func (p *Plan) EditLabel(name string, e LabelEdit) error {
 				return fmt.Errorf("tasks already carry %q, which the project does not define; define it with `roady label add` or take it off them first", next)
 			}
 		}
+		if gi >= 0 && isTypeGroup(set.Groups[gi].Name) && !isTypeGroup(next) {
+			return errTypeGroupFixed
+		}
 		if gi >= 0 {
 			p.renameGroup(gi, next)
 		} else {
@@ -499,6 +502,9 @@ func (p *Plan) RemoveLabel(name string) error {
 	}
 	set := p.editLabelSet()
 	if gi := set.group(name); gi >= 0 {
+		if isTypeGroup(name) {
+			return errTypeGroupFixed
+		}
 		if in := set.labelsIn(name); len(in) > 0 {
 			return fmt.Errorf("the group %q still has labels: %s", set.Groups[gi].Name, strings.Join(in, ", "))
 		}
@@ -521,6 +527,11 @@ func (p *Plan) RemoveLabel(name string) error {
 	set.Labels = slices.Delete(set.Labels, li, li+1)
 	return nil
 }
+
+// errTypeGroupFixed: accepting a task asks for a label of this group.
+var errTypeGroupFixed = fmt.Errorf("the group %s stays: a task needs one of its labels to be accepted; the labels in it can change", TypeGroup)
+
+func isTypeGroup(name string) bool { return strings.EqualFold(name, TypeGroup) }
 
 func (p *Plan) noSuchLabel(name string) error {
 	var names []string
@@ -575,7 +586,7 @@ func (f LabelFilter) Match(labels []string) bool {
 }
 
 // LabelCount is a label with how many tasks carry it, and how many of them
-// are still open (neither done nor verified).
+// are still open (neither done nor canceled).
 type LabelCount struct {
 	Label       string `json:"label"`
 	Group       string `json:"group,omitempty"`
@@ -599,8 +610,9 @@ func CountLabels(plan *Plan, state *ExecutionState) []LabelCount {
 		out = append(out, LabelCount{Label: l.Name, Group: l.Group, Description: l.Description})
 	}
 	defined := len(out)
+	board := NewBoard(plan, state)
 	for _, t := range plan.Tasks {
-		done := state != nil && state.GetTaskStatus(t.ID).IsComplete()
+		status := board.Status(t)
 		for _, l := range t.Labels {
 			i := slices.IndexFunc(out, func(c LabelCount) bool { return strings.EqualFold(c.Label, l) })
 			if i < 0 {
@@ -608,9 +620,10 @@ func CountLabels(plan *Plan, state *ExecutionState) []LabelCount {
 				out = append(out, LabelCount{Label: l, Undefined: true})
 			}
 			out[i].Total++
-			if done {
+			switch {
+			case status == BoardDone:
 				out[i].Done++
-			} else {
+			case !status.Closed():
 				out[i].Open++
 			}
 		}
