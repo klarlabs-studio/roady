@@ -39,7 +39,7 @@ var taskListCmd = &cobra.Command{
 			return err
 		}
 		ctx := cmd.Context()
-		status := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(taskListStatus)), "-", "_")
+		status := strings.ReplaceAll(strings.ToLower(taskListStatus), "-", "_")
 		if status == "" {
 			status = "all"
 		}
