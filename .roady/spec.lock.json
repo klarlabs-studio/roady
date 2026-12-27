@@ -237,6 +237,13 @@
       "status": "shipped",
       "milestone": "v0.28.0",
       "source": {}
+    },
+    {
+      "id": "goal-tasks-live-in-roady",
+      "title": "Tasks live in roady instead of an issue tracker",
+      "description": "A project can keep its bugs, chores and ideas as roady tasks. Labels sort them, existing GitHub issues come in once, and parallel branches merge cleanly.",
+      "horizon": "now",
+      "source": {}
     }
   ],
   "decisions": [

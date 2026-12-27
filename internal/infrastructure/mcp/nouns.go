@@ -44,6 +44,7 @@ var NounActions = map[string][]string{
 	"roady_policy": {"check"},
 	"roady_git":    {"sync", "suggest", "link"},
 	"roady_goal":   {"list", "add", "edit", "render", "import"},
+	"roady_label":  {"list", "add", "edit", "remove"},
 }
 
 // SingleTools are CLI commands without verbs, served as one tool each.
@@ -78,12 +79,15 @@ type TaskArgs struct {
 	Agent     string   `json:"agent,omitempty" jsonschema:"description=Acting agent; for dispatch, the subagent taking the task"`
 	SessionID string   `json:"session_id,omitempty" jsonschema:"description=Session ID recorded in the audit trail"`
 	DryRun    bool     `json:"dry_run,omitempty" jsonschema:"description=dispatch: build the brief without claiming"`
-	Status    string   `json:"status,omitempty" jsonschema:"description=list: ready (default), in_progress, blocked, done (awaiting verification), accepted, verified, unassigned or all"`
+	Status    string   `json:"status,omitempty" jsonschema:"description=list: ready (default), open (not done yet), in_progress, blocked, done (awaiting verification), accepted, verified, unassigned or all"`
 	Owner     string   `json:"owner,omitempty" jsonschema:"description=list: only this owner's tasks"`
 	Due       string   `json:"due,omitempty" jsonschema:"description=list: upcoming or overdue unfinished tasks"`
 	SortDue   bool     `json:"sort_due,omitempty" jsonschema:"description=list: earliest deadline first; undated tasks last"`
 	Limit     int      `json:"limit,omitempty" jsonschema:"description=list: page size"`
 	Offset    int      `json:"offset,omitempty" jsonschema:"description=list: page start"`
+
+	Labels        []string `json:"labels,omitempty" jsonschema:"description=list: only tasks with all of these labels"`
+	WithoutLabels []string `json:"without_labels,omitempty" jsonschema:"description=list: only tasks with none of these labels"`
 	scope
 }
 
@@ -117,6 +121,7 @@ func (s *Server) handleTask(ctx context.Context, a TaskArgs) (any, error) {
 		return s.handleRenewClaim(a)
 	case a.Action == "list":
 		return s.handleTasks(ctx, TasksArgs{Status: a.Status, Assignee: a.Owner, Limit: a.Limit, Offset: a.Offset, Due: a.Due, SortDue: a.SortDue,
+			Labels: a.Labels, WithoutLabels: a.WithoutLabels,
 			ProjectPath: a.ProjectPath, Project: a.Project})
 	}
 	return actionError("roady_task", a.Action)

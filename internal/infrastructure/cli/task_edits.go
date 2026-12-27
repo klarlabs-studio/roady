@@ -16,6 +16,7 @@ import (
 
 var (
 	editDryRun bool
+	editCreate bool
 	editJSON   bool
 
 	addID, addReq, addFeature, addDesc, addPriority, addEstimate string
@@ -28,6 +29,8 @@ var (
 	editDependsOn, editAddDep, editDropDep          []string
 	editCheckRun, editCheckManual                   string
 	editChecks                                      bool
+
+	addLabels, editLabels, editAddLabel, editDropLabel []string
 
 	splitSequential bool
 
@@ -46,7 +49,7 @@ func applyEditVia(cmd *cobra.Command, ws *wiring.Workspace, doc application.Capt
 		actor = "unknown-human"
 	}
 	result, err := application.NewCaptureService(ws.Repo, ws.Audit).Capture(doc, application.CaptureOptions{
-		Actor: actor, DryRun: editDryRun, Origin: planning.OriginHuman, AllowCheckChange: allowChecks, Note: summary, Via: via,
+		Actor: actor, DryRun: editDryRun, Origin: planning.OriginHuman, AllowCheckChange: allowChecks, Note: summary, Via: via, CreateLabels: editCreate,
 	})
 	if err != nil {
 		return MapError(err)
@@ -125,7 +128,7 @@ task-<title>, or --id. Adding the same title again changes nothing.`,
 		}
 		doc, id, err := application.AddTaskDoc(plan, application.AddTask{
 			Title: args[0], ID: addID, Description: addDesc, Requirement: addReq, Feature: addFeature,
-			After: addAfter, Before: addBefore, Priority: addPriority, Estimate: addEstimate, DueDate: due, Check: check, Goal: addGoal,
+			After: addAfter, Before: addBefore, Priority: addPriority, Estimate: addEstimate, DueDate: due, Check: check, Goal: addGoal, Labels: addLabels,
 		})
 		if err != nil {
 			return err
@@ -142,6 +145,7 @@ var editCmd = &cobra.Command{
   roady edit task-pdf-gen --priority high --estimate 2d
   roady edit task-pdf-gen --add-dep task-fonts --drop-dep task-old-renderer
   roady edit task-pdf-gen --check-run "go test ./pdf"
+  roady edit task-pdf-gen --add-label bug --drop-label "needs info"
 
 Changing the check of work already started needs --change-checks, and is
 recorded as an override.`,
@@ -155,7 +159,7 @@ recorded as an override.`,
 		if err != nil {
 			return err
 		}
-		e := application.EditTask{AddDeps: editAddDep, DropDeps: editDropDep, Check: check}
+		e := application.EditTask{AddDeps: editAddDep, DropDeps: editDropDep, Check: check, AddLabels: editAddLabel, DropLabels: editDropLabel}
 		flags := cmd.Flags()
 		if flags.Changed("title") {
 			e.Title = &editTitle
@@ -175,6 +179,10 @@ recorded as an override.`,
 		if flags.Changed("depends-on") {
 			deps := append([]string{}, editDependsOn...)
 			e.DependsOn = &deps
+		}
+		if flags.Changed("label") {
+			labels := append([]string{}, editLabels...)
+			e.Labels = &labels
 		}
 		doc, err := application.EditTaskDoc(plan, args[0], e)
 		if err != nil {
@@ -244,6 +252,7 @@ func init() {
 	f.StringVarP(&addPriority, "priority", "p", "", "low, medium or high")
 	f.StringVar(&addDue, "due", "", "Due date (YYYY-MM-DD, through the local day) or RFC3339 timestamp")
 	f.StringVar(&addEstimate, "estimate", "", "Estimate, e.g. 4h or 2d")
+	f.StringSliceVar(&addLabels, "label", nil, "Labels (comma-separated or repeated); see `roady label list`")
 	f.StringVar(&addCheckRun, "check-run", "", "Acceptance check: a command that exits 0 when done")
 	f.StringVar(&addCheckManual, "check-manual", "", "Acceptance check a person confirms")
 
@@ -256,9 +265,16 @@ func init() {
 	f.StringSliceVar(&editDependsOn, "depends-on", nil, "Replace the dependencies (empty to clear)")
 	f.StringSliceVar(&editAddDep, "add-dep", nil, "Add dependencies")
 	f.StringSliceVar(&editDropDep, "drop-dep", nil, "Remove dependencies")
+	f.StringSliceVar(&editLabels, "label", nil, "Replace the labels (empty to clear)")
+	f.StringSliceVar(&editAddLabel, "add-label", nil, "Add labels; one of a group replaces the task's label of that group")
+	f.StringSliceVar(&editDropLabel, "drop-label", nil, "Remove labels")
 	f.StringVar(&editCheckRun, "check-run", "", "Set a run check")
 	f.StringVar(&editCheckManual, "check-manual", "", "Set a manual check")
 	f.BoolVar(&editChecks, "change-checks", false, "Allow changing the check of work already started (recorded as an override)")
+
+	for _, c := range []*cobra.Command{addCmd, editCmd} {
+		c.Flags().BoolVar(&editCreate, "create-labels", false, "Define labels the project does not have yet instead of refusing them")
+	}
 
 	splitCmd.Flags().BoolVar(&splitSequential, "sequential", false, "Chain the parts in the order given")
 

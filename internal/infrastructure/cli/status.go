@@ -28,6 +28,8 @@ var (
 	statusLimit    int
 	statusJSON     bool
 	snapshotMode   bool
+	statusLabels   []string
+	statusNoLabels []string
 )
 
 var statusCmd = &cobra.Command{
@@ -38,6 +40,8 @@ var statusCmd = &cobra.Command{
 Use flags to filter tasks:
   --status, -s    Filter by status (pending,blocked,in_progress,done,verified)
   --priority, -p  Filter by priority (high,medium,low)
+  --label         Show only tasks with all of these labels
+  --no-label      Show only tasks with none of these labels
   --ready         Show only tasks ready to start (unlocked + pending)
   --blocked       Show only blocked tasks
   --active        Show only in-progress tasks
@@ -69,6 +73,8 @@ type planJSONOutput struct {
 	Progress float64          `json:"progress"`
 	Counts   map[string]int   `json:"counts"`
 	Items    []taskJSONOutput `json:"tasks,omitempty"`
+	// Labels counts the plan's tasks per label, whatever the filters.
+	Labels []planning.LabelCount `json:"labels,omitempty"`
 }
 
 type taskJSONOutput struct {
@@ -80,6 +86,7 @@ type taskJSONOutput struct {
 	DueDate   planning.DueDate `json:"due_date,omitempty"`
 	DueStatus string           `json:"due_status,omitempty"`
 	Unlocked  bool             `json:"unlocked,omitempty"`
+	Labels    []string         `json:"labels,omitempty"`
 }
 
 type driftJSONOutput struct {
@@ -121,6 +128,11 @@ func runStatusCmd(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
+	labels, err := plan.LabelFilter(statusLabels, statusNoLabels)
+	if err != nil {
+		return err
+	}
+
 	// Check drift
 	var driftCount int
 	report, driftErr := services.Drift.DetectDrift(cmd.Context())
@@ -135,14 +147,14 @@ func runStatusCmd(cmd *cobra.Command, args []string) error {
 
 	// JSON output mode
 	if statusJSON {
-		return outputStatusJSON(productSpec, plan, state, driftCount)
+		return outputStatusJSON(productSpec, plan, state, driftCount, labels)
 	}
 
 	// Text output mode
-	return outputStatusText(cmd, productSpec, plan, state, driftCount)
+	return outputStatusText(cmd, productSpec, plan, state, driftCount, labels)
 }
 
-func outputStatusJSON(productSpec *spec.ProductSpec, plan *planning.Plan, state *planning.ExecutionState, driftCount int) error {
+func outputStatusJSON(productSpec *spec.ProductSpec, plan *planning.Plan, state *planning.ExecutionState, driftCount int, labels planning.LabelFilter) error {
 	output := statusJSONOutput{
 		Project:  productSpec.Title,
 		Version:  productSpec.Version,
@@ -159,6 +171,7 @@ func outputStatusJSON(productSpec *spec.ProductSpec, plan *planning.Plan, state 
 		}
 
 		planOutput := &planJSONOutput{
+			Labels:   planning.LabelsInUse(planning.CountLabels(plan, state)),
 			Status:   string(plan.ApprovalStatus),
 			Tasks:    len(plan.Tasks),
 			Progress: progress,
@@ -177,7 +190,7 @@ func outputStatusJSON(productSpec *spec.ProductSpec, plan *planning.Plan, state 
 
 		// Filter and include tasks
 		now := time.Now()
-		filteredTasks := filterTasks(plan.Tasks, state)
+		filteredTasks := filterTasks(plan.Tasks, state, labels)
 		for _, t := range filteredTasks {
 			status := getTaskStatus(t.ID, state)
 			planOutput.Items = append(planOutput.Items, taskJSONOutput{
@@ -189,6 +202,7 @@ func outputStatusJSON(productSpec *spec.ProductSpec, plan *planning.Plan, state 
 				DueDate:   t.DueDate,
 				DueStatus: t.DueDate.Status(now, status),
 				Unlocked:  isTaskUnlocked(t, state, plan),
+				Labels:    t.Labels,
 			})
 		}
 
@@ -208,7 +222,7 @@ func outputStatusJSON(productSpec *spec.ProductSpec, plan *planning.Plan, state 
 	return enc.Encode(output)
 }
 
-func outputStatusText(cmd *cobra.Command, productSpec *spec.ProductSpec, plan *planning.Plan, state *planning.ExecutionState, driftCount int) error {
+func outputStatusText(cmd *cobra.Command, productSpec *spec.ProductSpec, plan *planning.Plan, state *planning.ExecutionState, driftCount int, labels planning.LabelFilter) error {
 	if productSpec.Version != "" {
 		fmt.Printf("Project: %s (v%s)\n", productSpec.Title, productSpec.Version)
 	} else {
@@ -242,7 +256,7 @@ func outputStatusText(cmd *cobra.Command, productSpec *spec.ProductSpec, plan *p
 	}
 
 	// Filter tasks
-	filteredTasks := filterTasks(plan.Tasks, state)
+	filteredTasks := filterTasks(plan.Tasks, state, labels)
 
 	// Show filter info if any filter is active
 	if hasActiveFilters() {
@@ -274,6 +288,9 @@ func outputStatusText(cmd *cobra.Command, productSpec *spec.ProductSpec, plan *p
 			} else {
 				marker += fmt.Sprintf(" from %s", t.Source.Doc)
 			}
+		}
+		if labels := planning.FormatLabels(t.Labels); labels != "" {
+			marker += " " + labels
 		}
 		if label := t.DueDate.Label(t.DueDate.Status(now, status)); label != "" {
 			marker += " — " + label
@@ -308,7 +325,7 @@ func auditLogPath(project string) string {
 }
 
 // filterTasks applies all active filters to the task list
-func filterTasks(tasks []planning.Task, state *planning.ExecutionState) []planning.Task {
+func filterTasks(tasks []planning.Task, state *planning.ExecutionState, labels planning.LabelFilter) []planning.Task {
 	var filtered []planning.Task
 
 	// Parse status filter
@@ -335,6 +352,10 @@ func filterTasks(tasks []planning.Task, state *planning.ExecutionState) []planni
 	for _, t := range tasks {
 		status := getTaskStatus(t.ID, state)
 		if statusDue != "" && t.DueDate.Status(now, status) != statusDue {
+			continue
+		}
+
+		if !labels.Match(t.Labels) {
 			continue
 		}
 
@@ -488,7 +509,8 @@ func containsPriority(priorities []planning.TaskPriority, p planning.TaskPriorit
 
 // hasActiveFilters returns true if any filter is active
 func hasActiveFilters() bool {
-	return statusFilter != "" || priorityFilter != "" || statusDue != "" || readyOnly || blockedOnly || activeOnly
+	return statusFilter != "" || priorityFilter != "" || statusDue != "" || readyOnly || blockedOnly || activeOnly ||
+		len(statusLabels) > 0 || len(statusNoLabels) > 0
 }
 
 func outputSnapshot(services *wiring.AppServices, jsonOut bool) error {
@@ -560,6 +582,8 @@ func init() {
 	statusCmd.Flags().StringVarP(&priorityFilter, "priority", "p", "",
 		"Filter by priority (high,medium,low)")
 	statusCmd.Flags().StringVar(&statusDue, "due", "", "Filter unfinished tasks by deadline: upcoming or overdue")
+	statusCmd.Flags().StringSliceVar(&statusLabels, "label", nil, "Only tasks with all of these labels")
+	statusCmd.Flags().StringSliceVar(&statusNoLabels, "no-label", nil, "Only tasks with none of these labels")
 	statusCmd.Flags().BoolVar(&readyOnly, "ready", false,
 		"Show only tasks ready to start (unlocked + pending)")
 	statusCmd.Flags().BoolVar(&blockedOnly, "blocked", false,

@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Labels on tasks, in groups.** `roady label` defines them; a task has at
+  most one label of a group. Every project starts with the group Type (Bug,
+  Feature, Improvement, Maintenance, Security). Set them with `--label`,
+  `--add-label` and `--drop-label` on `roady add` and `roady edit`, or `labels`
+  in a capture; filter `roady task list` and `roady status` with `--label` and
+  `--no-label`. An unknown label is refused with the nearest known one. The new
+  MCP tool `roady_label` and new fields on `roady_capture`, `roady_task` and
+  `roady_status` do the same. Labels do not reopen the plan's approval. They
+  are stored in `.roady/tasks.json`, so an older roady that rewrites the plan
+  cannot lose them ([ADR 0004](docs/adr/0004-tasks-and-labels.md)).
+- **`roady task list --status open`** lists everything not done yet.
+
 ## [0.31.0] - 2026-12-26
 
 Several agents and people can now write to one project on the same machine

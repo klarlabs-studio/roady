@@ -970,9 +970,89 @@
       "check": {
         "run": "go test ./pkg/application ./internal/infrastructure/cli -run GoalImportSectionMap"
       }
+    },
+    {
+      "id": "task-labels",
+      "title": "Labels in groups on tasks, set by capture, add and edit, and used as a filter",
+      "description": "Defined once per project, at most one of a group per task, an unknown one refused with the nearest. Kept through generate, split and move; counted per label; no part of the approval; an older roady must not lose them. ADR 0004.",
+      "priority": "high",
+      "estimate": "",
+      "depends_on": [],
+      "feature_id": "",
+      "goal": "goal-tasks-live-in-roady",
+      "origin": "human",
+      "source": {},
+      "check": {
+        "run": "go test ./pkg/... ./internal/infrastructure/... -run Label"
+      }
+    },
+    {
+      "id": "task-capture-file-argument",
+      "title": "roady capture FILE reads the file instead of waiting on stdin",
+      "description": "Also find other commands that ignore an argument or a misspelt value without a word, such as roady status --status with an unknown status.",
+      "priority": "high",
+      "estimate": "",
+      "depends_on": [],
+      "feature_id": "",
+      "goal": "goal-tasks-live-in-roady",
+      "origin": "human",
+      "source": {}
+    },
+    {
+      "id": "task-import-github-issues",
+      "title": "Import tasks from GitHub issues",
+      "description": "One way and optional. Number, title, text, labels, priority and link; safe to repeat; reports what it left out; never stores a token; treats issue text as untrusted data.",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [
+        "task-labels"
+      ],
+      "feature_id": "",
+      "goal": "goal-tasks-live-in-roady",
+      "origin": "human",
+      "source": {}
+    },
+    {
+      "id": "task-merge-trials",
+      "title": "Prove task edits on parallel branches, squash merges and worktrees",
+      "description": "Tests on real git for two branches that both add tasks, the roady marker after a squash merge, and two worktrees at once. Includes a merge for plan.json and tasks.json, which conflict when both branches add a task.",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [],
+      "feature_id": "",
+      "goal": "goal-tasks-live-in-roady",
+      "origin": "human",
+      "source": {}
+    },
+    {
+      "id": "task-plain-tasks-need-no-approval",
+      "title": "A plain task is ready without a plan approval",
+      "description": "A task without a feature starts unless something blocks it, and drift does not note it. Adds the related relation. ADR 0004, after review.",
+      "priority": "high",
+      "estimate": "",
+      "depends_on": [
+        "task-labels"
+      ],
+      "feature_id": "",
+      "goal": "goal-tasks-live-in-roady",
+      "origin": "human",
+      "source": {}
+    },
+    {
+      "id": "task-spec-removal-proposal",
+      "title": "Write down what taking the spec out would mean",
+      "description": "Who uses goals, features, requirements and drift, with the files, commands and MCP tools, as a proposal. Nothing is removed.",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [],
+      "feature_id": "",
+      "goal": "goal-tasks-live-in-roady",
+      "origin": "human",
+      "source": {}
     }
   ],
   "approval_status": "approved",
   "created_at": "2026-01-31T18:00:00+01:00",
-  "updated_at": "2026-09-28T14:04:08.272141+02:00"
+  "updated_at": "2026-12-27T17:39:47.464815+01:00",
+  "version": 4
 }

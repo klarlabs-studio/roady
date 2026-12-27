@@ -326,7 +326,7 @@ func TestFilterTasks_EmptyFilters(t *testing.T) {
 	state.TaskStates["t2"] = planning.TaskResult{Status: planning.StatusDone}
 
 	resetStatusFlags()
-	result := filterTasks(tasks, state)
+	result := filterTasks(tasks, state, planning.LabelFilter{})
 
 	if len(result) != 2 {
 		t.Errorf("expected 2 tasks with no filters, got %d", len(result))

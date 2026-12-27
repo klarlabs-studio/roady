@@ -55,6 +55,7 @@ type BriefTask struct {
 	Check     *planning.Check  `json:"check,omitempty"`
 	DependsOn []BriefRef       `json:"depends_on,omitempty"`
 	Unblocks  []string         `json:"unblocks,omitempty"`
+	Labels    []string         `json:"labels,omitempty"`
 }
 
 // BriefRef names another task in the brief.
@@ -150,6 +151,7 @@ func (s *TaskService) BriefWithDueOrder(ctx context.Context, owner string, sortD
 			DueStatus: focus.DueStatus,
 			Why:       truncateRunes(strings.TrimSpace(task.Description), briefWhyLimit),
 			Check:     task.Check,
+			Labels:    focus.Labels,
 		}
 		if !task.Source.IsZero() {
 			bt.Source = fmt.Sprintf("%s:%d", task.Source.Doc, task.Source.Line)
@@ -233,7 +235,11 @@ func (b *TaskBrief) render() string {
 	if t.Priority != "" {
 		fmt.Fprintf(&w, ", %s", t.Priority)
 	}
-	fmt.Fprintf(&w, "] %s\n", t.Title)
+	fmt.Fprintf(&w, "] %s", t.Title)
+	if labels := planning.FormatLabels(t.Labels); labels != "" {
+		w.WriteString(" " + labels)
+	}
+	w.WriteString("\n")
 	if label := t.DueDate.Label(t.DueStatus); label != "" {
 		fmt.Fprintf(&w, "%s\n", label)
 	}

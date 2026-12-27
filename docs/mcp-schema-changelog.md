@@ -6,6 +6,16 @@
 - **Minor** (1.x.0): New optional fields (`omitempty`), new tools, fields deprecated
 - **Major** (x.0.0): Required fields added/removed, tool signatures changed
 
+## v5.4.0 — Labels on tasks
+
+**Minor**: new tool `roady_label` with the actions `list`, `add`, `edit` and
+`remove`. Tasks in `roady_capture` accept `labels` (replaces), `add_labels`
+and `drop_labels`; `create_labels` defines unknown labels instead of refusing
+them. `roady_task` `list` and `roady_status` accept `labels` (tasks with all of
+them) and `without_labels` (tasks with none), and return each task's `labels`.
+`list` accepts `status: open`. `roady_status` with `json` returns the counts of
+the labels in use as `labels`.
+
 ## v5.3.0 — Accepted tasks in listings; roadmap section mappings
 
 `roady_git` gains `suggest` (commits no task claims, each with the task it

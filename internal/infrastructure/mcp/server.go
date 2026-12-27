@@ -290,6 +290,10 @@ func (s *Server) registerTools() {
 		Description("roady goal: list (the roadmap: goals by horizon with their features and progress), add, edit (move between now/next/later, ship, link features), render (write ROADMAP.md; replacing hand edits needs the user). A goal can be only an idea.").
 		Handler(s.handleGoal)
 
+	s.tool("roady_label").
+		Description("roady label: list (label groups and labels, with open and done task counts), add (a label, in a group or alone, or a group with is_group), edit, remove. Put labels on tasks with roady_capture.").
+		Handler(s.handleLabel)
+
 	s.tool("roady_task").
 		Description("roady task: start, complete, block, unblock, stop, reopen, verify (re-runs the acceptance check), check (run it and record the result), dispatch (hand to a subagent), list, renew. start claims the task with a lease that roady_next renews; an unrenewed claim lapses and frees the task.").
 		Handler(s.handleTask)
@@ -451,18 +455,20 @@ func (fi *FlexInt) UnmarshalJSON(data []byte) error {
 
 // StatusArgs defines filter parameters for roady_status tool
 type StatusArgs struct {
-	Due         string   `json:"due,omitempty" jsonschema:"description=Filter unfinished tasks: upcoming or overdue"`
-	Stats       FlexBool `json:"stats,omitempty" jsonschema:"description=Return the adoption numbers (roady stats) instead"`
-	Status      string   `json:"status,omitempty" jsonschema:"description=Comma-separated: pending,blocked,in_progress,done,verified"`
-	Priority    string   `json:"priority,omitempty" jsonschema:"description=Comma-separated: high,medium,low"`
-	Ready       FlexBool `json:"ready,omitempty" jsonschema:"description=Only tasks ready to start"`
-	Blocked     FlexBool `json:"blocked,omitempty" jsonschema:"description=Only blocked tasks"`
-	Active      FlexBool `json:"active,omitempty" jsonschema:"description=Only in-progress tasks"`
-	Limit       FlexInt  `json:"limit,omitempty" jsonschema:"description=Maximum tasks returned"`
-	JSON        FlexBool `json:"json,omitempty" jsonschema:"description=Structured output instead of text"`
-	Snapshot    FlexBool `json:"snapshot,omitempty" jsonschema:"description=Progress and task ids by lifecycle stage instead of the task list"`
-	ProjectPath string   `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string   `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
+	Due           string   `json:"due,omitempty" jsonschema:"description=Filter unfinished tasks: upcoming or overdue"`
+	Stats         FlexBool `json:"stats,omitempty" jsonschema:"description=Return the adoption numbers (roady stats) instead"`
+	Status        string   `json:"status,omitempty" jsonschema:"description=Comma-separated: pending,blocked,in_progress,done,verified"`
+	Priority      string   `json:"priority,omitempty" jsonschema:"description=Comma-separated: high,medium,low"`
+	Ready         FlexBool `json:"ready,omitempty" jsonschema:"description=Only tasks ready to start"`
+	Labels        []string `json:"labels,omitempty" jsonschema:"description=Only tasks with all of these labels"`
+	WithoutLabels []string `json:"without_labels,omitempty" jsonschema:"description=Only tasks with none of these labels"`
+	Blocked       FlexBool `json:"blocked,omitempty" jsonschema:"description=Only blocked tasks"`
+	Active        FlexBool `json:"active,omitempty" jsonschema:"description=Only in-progress tasks"`
+	Limit         FlexInt  `json:"limit,omitempty" jsonschema:"description=Maximum tasks returned"`
+	JSON          FlexBool `json:"json,omitempty" jsonschema:"description=Structured output instead of text"`
+	Snapshot      FlexBool `json:"snapshot,omitempty" jsonschema:"description=Progress and task ids by lifecycle stage instead of the task list"`
+	ProjectPath   string   `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
+	Project       string   `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
 }
 
 func (s *Server) handleTransitionTask(ctx context.Context, args TransitionTaskArgs) (any, error) {
@@ -586,6 +592,11 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 		}
 	}
 
+	labels, err := plan.LabelFilter(args.Labels, args.WithoutLabels)
+	if err != nil {
+		return mcpErr(err.Error()), nil
+	}
+
 	// Filter tasks
 	now := time.Now()
 	var filtered []planning.Task
@@ -596,6 +607,9 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 		}
 
 		if args.Due != "" && t.DueDate.Status(now, status) != args.Due {
+			continue
+		}
+		if !labels.Match(t.Labels) {
 			continue
 		}
 		// Apply shortcut flags
@@ -654,6 +668,7 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 			DueDate   planning.DueDate `json:"due_date,omitempty"`
 			DueStatus string           `json:"due_status,omitempty"`
 			Unlocked  bool             `json:"unlocked,omitempty"`
+			Labels    []string         `json:"labels,omitempty"`
 		}
 
 		tasks := make([]taskOutput, 0, len(filtered))
@@ -673,6 +688,7 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 				DueDate:   t.DueDate,
 				DueStatus: t.DueDate.Status(now, status),
 				Unlocked:  status == planning.StatusPending && isTaskUnlockedByDeps(t, state),
+				Labels:    t.Labels,
 			})
 		}
 
@@ -681,6 +697,9 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 			"filtered_count": len(filtered),
 			"counts":         counts,
 			"tasks":          tasks,
+		}
+		if lc := planning.LabelsInUse(planning.CountLabels(plan, state)); len(lc) > 0 {
+			output["labels"] = lc
 		}
 		if nd := application.NeedsDecisions(state); len(nd) > 0 {
 			output["needs_decision"] = nd
@@ -708,7 +727,7 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 		statusStr += "\n\n" + strings.TrimRight(nd, "\n")
 	}
 
-	if args.Due != "" || len(statusFilters) > 0 || len(priorityFilters) > 0 || bool(args.Ready) || bool(args.Blocked) || bool(args.Active) {
+	if labels.Active() || args.Due != "" || len(statusFilters) > 0 || len(priorityFilters) > 0 || bool(args.Ready) || bool(args.Blocked) || bool(args.Active) {
 		statusStr += fmt.Sprintf("\n\nFiltered Tasks: %d", len(filtered))
 		for _, t := range filtered {
 			status := planning.StatusPending
@@ -716,6 +735,9 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 				status = res.Status
 			}
 			statusStr += fmt.Sprintf("\n- [%s] %s (%s)", status, t.Title, t.Priority)
+			if l := planning.FormatLabels(t.Labels); l != "" {
+				statusStr += " " + l
+			}
 			if label := t.DueDate.Label(t.DueDate.Status(now, status)); label != "" {
 				statusStr += " — " + label
 			}
@@ -860,16 +882,17 @@ func (s *Server) handleTaskCheck(ctx context.Context, args TaskCheckArgs) (any, 
 
 // CaptureArgs is a capture document plus the usual project selectors.
 type CaptureArgs struct {
-	Decisions   []application.CaptureDecision `json:"decisions,omitempty" jsonschema:"description=Decisions to record: title, choice, context, consequences, goals/features/requirements they apply to, supersedes"`
-	Goals       []application.CaptureGoal     `json:"goals,omitempty" jsonschema:"description=Roadmap goals to add or update (horizon now/next/later); features link to them with goal"`
-	Features    []application.CaptureFeature  `json:"features,omitempty" jsonschema:"description=Features to add or update; each may carry requirements"`
-	Tasks       []application.CaptureTask     `json:"tasks,omitempty" jsonschema:"description=Tasks to add or update"`
-	DryRun      bool                          `json:"dry_run,omitempty" jsonschema:"description=Report what would change without writing"`
-	Reason      string                        `json:"reason,omitempty" jsonschema:"description=Why the plan changed; recorded in the audit history"`
-	FromNotes   []string                      `json:"from_notes,omitempty" jsonschema:"description=Markdown notes (files or a directory) to turn into a capture document: returns a prompt and writes nothing"`
-	Actor       string                        `json:"actor,omitempty" jsonschema:"description=Who is capturing (defaults to ai-agent)"`
-	ProjectPath string                        `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string                        `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
+	Decisions    []application.CaptureDecision `json:"decisions,omitempty" jsonschema:"description=Decisions to record: title, choice, context, consequences, goals/features/requirements they apply to, supersedes"`
+	Goals        []application.CaptureGoal     `json:"goals,omitempty" jsonschema:"description=Roadmap goals to add or update (horizon now/next/later); features link to them with goal"`
+	Features     []application.CaptureFeature  `json:"features,omitempty" jsonschema:"description=Features to add or update; each may carry requirements"`
+	Tasks        []application.CaptureTask     `json:"tasks,omitempty" jsonschema:"description=Tasks to add or update"`
+	DryRun       bool                          `json:"dry_run,omitempty" jsonschema:"description=Report what would change without writing"`
+	Reason       string                        `json:"reason,omitempty" jsonschema:"description=Why the plan changed; recorded in the audit history"`
+	CreateLabels bool                          `json:"create_labels,omitempty" jsonschema:"description=Define labels the project does not have yet instead of refusing them"`
+	FromNotes    []string                      `json:"from_notes,omitempty" jsonschema:"description=Markdown notes (files or a directory) to turn into a capture document: returns a prompt and writes nothing"`
+	Actor        string                        `json:"actor,omitempty" jsonschema:"description=Who is capturing (defaults to ai-agent)"`
+	ProjectPath  string                        `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
+	Project      string                        `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
 }
 
 func (s *Server) handleCapture(ctx context.Context, args CaptureArgs) (any, error) {
@@ -893,7 +916,7 @@ func (s *Server) handleCapture(ctx context.Context, args CaptureArgs) (any, erro
 		actor = "ai-agent"
 	}
 	result, err := svc.Capture.Capture(application.CaptureDoc{Decisions: args.Decisions, Goals: args.Goals, Features: args.Features, Tasks: args.Tasks},
-		application.CaptureOptions{Actor: actor, DryRun: args.DryRun, Origin: planning.OriginAI, Note: strings.TrimSpace(args.Reason)})
+		application.CaptureOptions{Actor: actor, DryRun: args.DryRun, Origin: planning.OriginAI, Note: strings.TrimSpace(args.Reason), CreateLabels: args.CreateLabels})
 	if err != nil {
 		return mcpErr(fmt.Sprintf("Failed to capture: %v", err)), nil
 	}

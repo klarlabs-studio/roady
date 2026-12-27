@@ -46,15 +46,23 @@ otherwise. Removing it is a separate proposal.
 ```json
 {
   "format": 1,
-  "groups": [{"name": "Type", "description": "What kind of work it is"}],
-  "labels": [{"name": "Bug", "group": "Type", "description": "Something is broken"}],
+  "groups": [
+    {"name":"Type","description":"What kind of work it is"}
+  ],
+  "labels": [
+    {"name":"Bug","group":"Type","description":"Something does not work as it should"}
+  ],
   "tasks": {
-    "task-crash": {"labels": ["Bug"], "related": ["task-slow-list"]}
+    "task-crash": {"labels":["Bug"]},
+    "task-slow-list": {"labels":["Bug"],"related":["task-crash"]}
   }
 }
 ```
 
-The reason is the older roady. Every release up to v0.31.0 rewrites
+`format` is raised with every field added (`related` comes with format 2), so a
+roady that would drop a field refuses the file instead.
+
+The reason for a second file is the older roady. Every release up to v0.31.0 rewrites
 `plan.json` with only the fields it knows, so a new field there is gone after
 its next write, without a message. It never touches a file it does not know.
 
@@ -65,6 +73,32 @@ its next write, without a message. It never touches a file it does not know.
 | A later format, this roady | Refused, naming the version needed. |
 | `tasks.json` does not parse (unresolved merge) | Refused, naming the file. |
 | A merge leaves an undefined label, or two of one group | Read and shown; `roady label list` reports it. Only new writes are strict. |
+
+An older roady that changes tasks does so in `plan.json` only:
+
+| The older roady | The entry in `tasks.json` |
+|---|---|
+| removes a task | Ignored, since the plan has no such task. The next save by a newer roady drops it. If the same id is added again before that, it has its old labels. |
+| splits a task | The task keeps its entry. Its parts have new ids and start without labels. |
+| renames a task | Kept. The entry hangs on the id, which a new title does not change. |
+
+### Merging branches
+
+`tasks.json` has one line per group, label and task, tasks in id order. Git
+merges by line, so what this gives was measured with git:
+
+| Two branches | Merge |
+|---|---|
+| change or add tasks with another task's line between them | clean |
+| change tasks on neighbouring lines | conflict |
+| add tasks at the same place in the order, or both at the end | conflict |
+| change the same task | conflict, as it should be |
+
+`merge=union`, as used for `events.jsonl`, is no way out: it keeps both
+versions of a line two branches changed, and it breaks the JSON when both add
+at the end. `plan.json` conflicts today as soon as both branches add a task,
+since both append to the list and raise the version. Tests on real git and a
+merge that understands both files are step 4 of the work.
 
 ## Commands and MCP calls
 
@@ -83,9 +117,19 @@ its next write, without a message. It never touches a file it does not know.
 | Bundle tasks | goal, feature | also a label in a group; goal and feature stay |
 | Spec, plan approval, drift | as documented | unchanged for tasks that come from a spec; no `UNPLANNED` note for plain tasks |
 
+## Import from GitHub issues
+
+- Labels `bug`, `enhancement` and `documentation` become Bug, Feature and
+  Maintenance of the group Type.
+- `P1`, `P2` and `P3` become the priority high, medium and low, and are not
+  created as labels.
+- Other labels the project defines are kept. Unknown ones are left out and
+  reported, or defined standing alone when asked for.
+- The task keeps the issue's number and link. A second run finds the task by
+  them and changes nothing when the issue has not changed.
+
 ## Order of work
 
 1. Labels and groups. 2. No approval for plain tasks, and `related`.
-3. Import from GitHub issues: `bug`, `enhancement` and `documentation` map to
-Type labels Bug, Improvement and Maintenance; other labels are created
-standing alone, on request.
+3. Import from GitHub issues. 4. Tests on real git for branches, squash merges
+and worktrees, and merging.

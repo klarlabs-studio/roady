@@ -36,6 +36,10 @@ func (r *FilesystemRepository) writePlan(p *planning.Plan) error {
 	if err != nil {
 		return err
 	}
+	extrasPath, err := r.ResolvePath(TasksFile)
+	if err != nil {
+		return err
+	}
 	// Two processes capturing at once each loaded the plan, added their task
 	// and wrote the file: the last writer won and the other capture, already
 	// reported as a success, was gone (G1). The version check and the write
@@ -51,11 +55,22 @@ func (r *FilesystemRepository) writePlan(p *planning.Plan) error {
 				return &planning.ConflictError{Expected: p.Version, Actual: disk.Version}
 			}
 		}
+		stored, err := readTaskExtras(extrasPath)
+		if err != nil {
+			return err
+		}
 		p.Version++
-		data, err := json.MarshalIndent(p, "", "  ")
+		bare, extras := detachTaskExtras(p, stored)
+		data, err := json.MarshalIndent(bare, "", "  ")
 		if err != nil {
 			p.Version--
 			return fmt.Errorf("failed to marshal plan: %w", err)
+		}
+		// Extras first: if the plan write then fails, they belong to tasks the
+		// plan already has or to none, and a retry writes them again.
+		if err := writeTaskExtras(extrasPath, extras); err != nil {
+			p.Version--
+			return err
 		}
 		if err := writeFileAtomic(path, data, 0o600); err != nil {
 			p.Version--
@@ -100,6 +115,16 @@ func (r *FilesystemRepository) LoadPlan() (*planning.Plan, error) {
 	if err := json.Unmarshal(data, &p); err != nil {
 		return nil, fmt.Errorf("failed to unmarshal plan: %w", err)
 	}
+
+	extrasPath, err := r.ResolvePath(TasksFile)
+	if err != nil {
+		return nil, err
+	}
+	extras, err := readTaskExtras(extrasPath)
+	if err != nil {
+		return nil, err
+	}
+	attachTaskExtras(&p, extras)
 
 	return &p, nil
 }

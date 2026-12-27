@@ -69,6 +69,47 @@ The result names every item as `goal:`, `feature:`, `requirement:` or `task:`
 with what happened to it, and the plan's approval afterwards. A feature or
 requirement linked to a different goal shows as `link:feature:<id>`.
 
+## Labels
+
+A project defines its labels once. A label stands alone or belongs to one
+group, and a task has at most one label of a group: setting another one
+replaces it. Every project starts with the group **Type**: Bug, Feature,
+Improvement, Maintenance, Security. Names match in any case.
+
+```bash
+roady label list                                     # groups, labels, open and done tasks
+roady label add Theme --is-group
+roady label add Search --group Theme --description "Finding things"
+roady label edit Search --name Discovery             # tasks follow
+roady label remove Discovery                         # only when no task has it
+
+roady add "Crash on an empty file" --label bug
+roady edit task-crash --add-label feature            # replaces Bug: both are a Type
+roady edit task-crash --drop-label feature           # --label replaces all, --label "" clears
+roady task list --status open --label bug            # open bugs
+roady task list --label bug --no-label discovery     # has all of / has none of
+roady status --label bug
+```
+
+A label the project does not define is refused with the nearest one it has.
+`--create-labels` on `add`, `edit` and `capture` defines it instead, standing
+alone.
+
+In a capture document, `labels` replaces a task's labels, and `add_labels` /
+`drop_labels` change them. A requirement has no labels; label its task:
+
+```yaml
+tasks:
+  - id: task-seq-numbers
+    add_labels: [bug]
+```
+
+`plan generate` keeps labels, and the parts of a split task start with the
+labels it has. Labels are no part of the plan's approval, whatever
+`plan_approval` says. They are stored in `.roady/tasks.json`; commit it with
+the plan. An older roady does not show labels but cannot lose them
+([ADR 0004](adr/0004-tasks-and-labels.md)).
+
 ## Goals: the roadmap
 
 Goals hold what a ROADMAP.md would: outcomes on the `now`, `next` or `later`

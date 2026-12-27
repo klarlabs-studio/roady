@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/felixgeelhaar/roady/pkg/application"
+	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"github.com/felixgeelhaar/roady/pkg/domain/project"
 	"github.com/spf13/cobra"
 )
@@ -242,7 +243,11 @@ func outputTaskSummaries(title string, tasks []project.TaskSummary, jsonOut bool
 	fmt.Printf("%s (%d)\n", title, len(tasks))
 	fmt.Println(strings.Repeat("-", len(title)+10))
 	for _, t := range tasks {
-		fmt.Printf("  %-30s [%s] %s\n", t.ID, t.Priority, t.Title)
+		title := t.Title
+		if labels := planning.FormatLabels(t.Labels); labels != "" {
+			title += " " + labels
+		}
+		fmt.Printf("  %-30s [%s] %s\n", t.ID, t.Priority, title)
 		if t.Owner != "" {
 			fmt.Printf("    → assigned: %s\n", t.Owner)
 		}

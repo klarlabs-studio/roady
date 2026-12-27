@@ -10,6 +10,9 @@ type StatusRequest struct {
 	Blocked  bool   `json:"blocked,omitempty"`
 	Active   bool   `json:"active,omitempty"`
 	Limit    int    `json:"limit,omitempty"`
+	// Labels keeps tasks with all of these; WithoutLabels, with none of these.
+	Labels        []string `json:"labels,omitempty"`
+	WithoutLabels []string `json:"without_labels,omitempty"`
 }
 
 // StatusTyped returns project status as a typed StatusResult.
@@ -29,6 +32,12 @@ func (c *Client) StatusTyped(ctx context.Context, req StatusRequest) (*StatusRes
 	}
 	if req.Active {
 		args["active"] = true
+	}
+	if len(req.Labels) > 0 {
+		args["labels"] = req.Labels
+	}
+	if len(req.WithoutLabels) > 0 {
+		args["without_labels"] = req.WithoutLabels
 	}
 	if req.Limit > 0 {
 		args["limit"] = req.Limit

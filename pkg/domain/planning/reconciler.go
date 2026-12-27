@@ -54,7 +54,10 @@ func (r *PlanReconciler) Reconcile(existing *Plan, proposedTasks []Task, opts Re
 		UpdatedAt:      time.Now(),
 		Tasks:          make([]Task, 0),
 	}
+	labelled := newPlan
 	if existing != nil {
+		labelled = existing
+		newPlan.LabelSet = existing.LabelSet
 		// The new plan replaces the one it was derived from, not a later one.
 		newPlan.Version = existing.Version
 	}
@@ -68,6 +71,16 @@ func (r *PlanReconciler) Reconcile(existing *Plan, proposedTasks []Task, opts Re
 		// Execution state (Status/Path) is persisted separately in state.json.
 		if proposed.DueDate == "" {
 			proposed.DueDate = currentTaskState[proposed.ID].DueDate
+		}
+		// No labels given keeps the task's own; an empty list clears them.
+		if proposed.Labels == nil {
+			proposed.Labels = currentTaskState[proposed.ID].Labels
+		} else {
+			labels, err := labelled.ApplyLabels(nil, LabelChange{Set: &proposed.Labels})
+			if err != nil {
+				return nil, fmt.Errorf("task %s: %w", proposed.ID, err)
+			}
+			proposed.Labels = labels
 		}
 		delete(currentTaskState, proposed.ID)
 		newPlan.Tasks = append(newPlan.Tasks, proposed)

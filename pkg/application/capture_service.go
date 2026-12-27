@@ -93,6 +93,9 @@ type CaptureTask struct {
 	Requirement *string         `json:"requirement,omitempty" yaml:"requirement,omitempty" jsonschema:"description=Requirement the task serves; implies its feature"`
 	Goal        *string         `json:"goal,omitempty" yaml:"goal,omitempty" jsonschema:"description=Goal for unplanned work (a task with no requirement or feature)"`
 	Check       *planning.Check `json:"check,omitempty" yaml:"check,omitempty" jsonschema:"description=Acceptance check for this task: run or manual"`
+	Labels      *[]string       `json:"labels,omitempty" yaml:"labels,omitempty" jsonschema:"description=The labels the task has (replaces the current ones; an empty list clears them). They must be defined: see roady_label"`
+	AddLabels   *[]string       `json:"add_labels,omitempty" yaml:"add_labels,omitempty" jsonschema:"description=Labels to add; one of a group replaces the task's label of that group"`
+	DropLabels  *[]string       `json:"drop_labels,omitempty" yaml:"drop_labels,omitempty" jsonschema:"description=Labels to remove, keeping the others"`
 	// Source cites where the task came from (doc:line), e.g. a step in an
 	// imported plan file.
 	Source *planning.TaskSource `json:"source,omitempty" yaml:"source,omitempty" jsonschema:"description=Where the task came from: doc and line"`
@@ -144,6 +147,9 @@ type CaptureOptions struct {
 	// AllowCheckChange permits removing or changing the check of work
 	// already started. CLI only (--change-checks); never set from MCP.
 	AllowCheckChange bool
+	// CreateLabels defines labels the project does not have yet, standing
+	// alone, instead of refusing them.
+	CreateLabels bool
 	// Note says in words what the capture was for ("Split task-x into 3
 	// parts"); recorded with the event.
 	Note string
@@ -200,7 +206,7 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 	applyGoals(doc.Goals, nextSpec, tracker, result)
 	applyDecisions(doc.Decisions, nextSpec, tracker, result)
 	derived := s.applyFeatures(doc.Features, nextSpec, nextPlan, tracker, result)
-	s.applyTasks(doc.Tasks, nextSpec, nextPlan, derived, opts.Origin, tracker, result)
+	s.applyTasks(doc.Tasks, nextSpec, nextPlan, derived, opts.Origin, opts.CreateLabels, tracker, result)
 	validateCapture(nextSpec, nextPlan, result)
 	guard := NewCheckGuard(s.repo, s.audit)
 	guarded := guard.Inspect(nextSpec, nextPlan)
@@ -292,6 +298,9 @@ func approvalAfterCapture(prev *planning.Plan, t *changeTracker, mode string) (p
 	}
 	if prev.ApprovalStatus != planning.ApprovalApproved {
 		return prev.ApprovalStatus, ""
+	}
+	if t.onlyLabels() {
+		return planning.ApprovalApproved, "only labels changed; they are no part of the approval"
 	}
 	if mode == policy.PlanApprovalEveryChange {
 		return planning.ApprovalPending, "the plan changed and plan_approval is every_change"
@@ -550,7 +559,7 @@ func upsertDerivedTask(plan *planning.Plan, f spec.Feature, req spec.Requirement
 	t.compare("task:"+id, before, *task)
 }
 
-func (s *CaptureService) applyTasks(tasks []CaptureTask, sp *spec.ProductSpec, plan *planning.Plan, _ map[string]bool, origin planning.TaskOrigin, t *changeTracker, result *CaptureResult) {
+func (s *CaptureService) applyTasks(tasks []CaptureTask, sp *spec.ProductSpec, plan *planning.Plan, _ map[string]bool, origin planning.TaskOrigin, createLabels bool, t *changeTracker, result *CaptureResult) {
 	if origin == "" {
 		origin = planning.OriginAI
 	}
@@ -643,6 +652,21 @@ func (s *CaptureService) applyTasks(tasks []CaptureTask, sp *spec.ProductSpec, p
 		if ct.Source != nil {
 			task.Source = *ct.Source
 		}
+		// Applied to the plan loaded under the lock, so two agents labelling
+		// one task at once both succeed.
+		change := planning.LabelChange{Set: ct.Labels, Create: createLabels}
+		if ct.AddLabels != nil {
+			change.Add = *ct.AddLabels
+		}
+		if ct.DropLabels != nil {
+			change.Drop = *ct.DropLabels
+		}
+		labels, err := plan.ApplyLabels(task.Labels, change)
+		if err != nil {
+			result.Rejected = append(result.Rejected, CaptureRejection{Item: item, Reason: err.Error()})
+			continue
+		}
+		task.Labels = labels
 		t.compare(item, before, *task)
 	}
 }
@@ -743,6 +767,26 @@ func (c *changeTracker) scopeChanges() []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// onlyLabels reports whether nothing but task labels changed.
+func (c *changeTracker) onlyLabels() bool {
+	for _, item := range c.order {
+		switch c.state[item] {
+		case "created":
+			return false
+		case "updated":
+			if !strings.HasPrefix(item, "task:") {
+				return false
+			}
+			for field := range c.diffs[item] {
+				if field != "labels" {
+					return false
+				}
+			}
+		}
+	}
+	return true
 }
 
 func (c *changeTracker) summary() (created, updated []string, unchanged int) {

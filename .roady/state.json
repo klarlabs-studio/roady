@@ -1,6 +1,6 @@
 {
   "project_id": "agent-handoff",
-  "version": 520,
+  "version": 521,
   "task_states": {
     "task-accept-finished-without-verification": {
       "status": "verified",
@@ -1304,6 +1304,18 @@
           "output": "ok  \tgithub.com/felixgeelhaar/roady/internal/infrastructure/cli\t0.011s\n"
         }
       ]
+    },
+    "task-labels": {
+      "status": "in_progress",
+      "path": "",
+      "owner": "Felix Geelhaar",
+      "started_at": "2026-12-27T17:26:10.859982+01:00",
+      "elapsed_minutes": 0,
+      "lease": {
+        "holder": "Felix Geelhaar",
+        "expires_at": "2026-12-27T19:26:10.859982+01:00",
+        "renewed_at": "2026-12-27T17:26:10.859982+01:00"
+      }
     },
     "task-leased-claims": {
       "status": "verified",
@@ -2688,5 +2700,5 @@
       "elapsed_minutes": 4
     }
   },
-  "updated_at": "2026-09-28T14:03:51.667683+02:00"
+  "updated_at": "2026-12-27T17:26:10.859982+01:00"
 }
