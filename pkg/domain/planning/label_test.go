@@ -206,9 +206,9 @@ func TestDefineEditRemoveLabels(t *testing.T) {
 func TestReconcileKeepsLabels(t *testing.T) {
 	existing := labelPlan()
 	proposed := []planning.Task{
-		{ID: "a", Title: "A again"},
-		{ID: "b", Title: "B again", Labels: []string{"feature"}},
-		{ID: "c", Title: "C again", Labels: []string{"left over"}},
+		{ID: "a", Title: "A again", FeatureID: "f"},
+		{ID: "b", Title: "B again", FeatureID: "f", Labels: []string{"feature"}},
+		{ID: "c", Title: "C again", FeatureID: "f", Labels: []string{"left over"}},
 	}
 	next, err := planning.NewPlanReconciler().Reconcile(existing, proposed, planning.ReconcileOptions{SpecID: "s"})
 	if err != nil {

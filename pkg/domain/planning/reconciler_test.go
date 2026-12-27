@@ -1,6 +1,7 @@
 package planning_test
 
 import (
+	"strings"
 	"testing"
 	"time"
 
@@ -12,8 +13,8 @@ func TestPlanReconciler_Reconcile(t *testing.T) {
 
 	// Fresh plan with no existing
 	proposed := []planning.Task{
-		{ID: "t1", Title: "Task 1"},
-		{ID: "t2", Title: "Task 2"},
+		{ID: "t1", Title: "Task 1", FeatureID: "f"},
+		{ID: "t2", Title: "Task 2", FeatureID: "f"},
 	}
 
 	plan, err := reconciler.Reconcile(nil, proposed, planning.ReconcileOptions{
@@ -40,15 +41,15 @@ func TestPlanReconciler_ReconcilePreservesOrphans(t *testing.T) {
 		ID:     "existing-plan",
 		SpecID: "spec-1",
 		Tasks: []planning.Task{
-			{ID: "t1", Title: "Task 1"},
-			{ID: "t2", Title: "Orphan Task"},
+			{ID: "t1", Title: "Task 1", FeatureID: "f"},
+			{ID: "t2", Title: "Orphan Task", FeatureID: "f"},
 		},
 		CreatedAt: time.Now().Add(-1 * time.Hour),
 	}
 
 	// Only propose t1, t2 should be preserved as orphan
 	proposed := []planning.Task{
-		{ID: "t1", Title: "Task 1 Updated"},
+		{ID: "t1", Title: "Task 1 Updated", FeatureID: "f"},
 	}
 
 	plan, err := reconciler.Reconcile(existing, proposed, planning.ReconcileOptions{
@@ -79,7 +80,7 @@ func TestPlanReconciler_ReconcileSkipsMalformed(t *testing.T) {
 	proposed := []planning.Task{
 		{ID: "", Title: "No ID"}, // Should be skipped
 		{ID: "t1", Title: ""},    // Should be skipped
-		{ID: "t2", Title: "Valid Task"},
+		{ID: "t2", Title: "Valid Task", FeatureID: "f"},
 	}
 
 	plan, err := reconciler.Reconcile(nil, proposed, planning.ReconcileOptions{
@@ -102,15 +103,15 @@ func TestPlanReconciler_ReconcileDetectsCycles(t *testing.T) {
 
 	// Create a cycle: t1 -> t2 -> t1
 	proposed := []planning.Task{
-		{ID: "t1", Title: "Task 1", DependsOn: []string{"t2"}},
-		{ID: "t2", Title: "Task 2", DependsOn: []string{"t1"}},
+		{ID: "t1", Title: "Task 1", FeatureID: "f", DependsOn: []string{"t2"}},
+		{ID: "t2", Title: "Task 2", FeatureID: "f", DependsOn: []string{"t1"}},
 	}
 
 	_, err := reconciler.Reconcile(nil, proposed, planning.ReconcileOptions{
 		SpecID: "spec-1",
 	})
-	if err == nil {
-		t.Error("expected error for cyclic dependency")
+	if err == nil || !strings.Contains(err.Error(), "dependency graph") {
+		t.Errorf("expected error for cyclic dependency, got %v", err)
 	}
 }
 
@@ -146,7 +147,7 @@ func TestPlanReconciler_ReconcileWithExplicitOptions(t *testing.T) {
 	createdAt := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 
 	proposed := []planning.Task{
-		{ID: "t1", Title: "Task 1"},
+		{ID: "t1", Title: "Task 1", FeatureID: "f"},
 	}
 
 	plan, err := reconciler.Reconcile(nil, proposed, planning.ReconcileOptions{

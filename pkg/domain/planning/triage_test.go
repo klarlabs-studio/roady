@@ -317,12 +317,12 @@ func TestReconcileKeepsDecisions(t *testing.T) {
 		{ID: "taken", Title: "Taken over", Triage: &Triage{Status: TriageAccepted, AcceptedBy: "ana"}},
 		{ID: "declined", Title: "Declined", FeatureID: "f", Triage: &Triage{Status: TriageCanceled, Planned: true, CanceledBy: "ana"}},
 	}}
-	next, err := NewPlanReconciler().Reconcile(old, []Task{{ID: "taken", Title: "T", FeatureID: "f"}, {ID: "declined", Title: "D", FeatureID: "f"}, {ID: "new", Title: "N", FeatureID: "f"}, {ID: "loose", Title: "L"}}, ReconcileOptions{})
+	next, err := NewPlanReconciler().Reconcile(old, []Task{{ID: "taken", Title: "T", FeatureID: "f"}, {ID: "declined", Title: "D", FeatureID: "f"}, {ID: "new", Title: "N", FeatureID: "f"}}, ReconcileOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
 	board := NewBoard(next, nil)
-	for id, want := range map[string]BoardStatus{"plain": BoardTriage, "taken": BoardTodo, "declined": BoardCanceled, "new": BoardTodo, "loose": BoardTriage} {
+	for id, want := range map[string]BoardStatus{"plain": BoardTriage, "taken": BoardTodo, "declined": BoardCanceled, "new": BoardTodo} {
 		if got := board.StatusOf(id); got != want {
 			t.Errorf("%s is in %s, want %s", id, got, want)
 		}
@@ -335,6 +335,12 @@ func TestReconcileKeepsDecisions(t *testing.T) {
 	}
 	if len(old.Tasks[0].Triage.Needs) != 1 {
 		t.Error("changed the plan it came from")
+	}
+	// Taking the feature away would leave a task nothing decides about.
+	for _, id := range []string{"declined", "another"} {
+		if _, err := NewPlanReconciler().Reconcile(old, []Task{{ID: id, Title: "X"}}, ReconcileOptions{}); err == nil {
+			t.Errorf("%s: proposed without a feature", id)
+		}
 	}
 }
 
