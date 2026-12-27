@@ -74,6 +74,7 @@ func BuildRoadmap(sp *spec.ProductSpec, plan *planning.Plan, state *planning.Exe
 	}
 	tasks, done := map[string]int{}, map[string]int{}
 	if plan != nil {
+		board := planning.NewBoard(plan, state)
 		for _, t := range plan.Tasks {
 			// A requirement's own task is task-<requirement id>; its goal link
 			// overrides the feature's.
@@ -87,12 +88,13 @@ func BuildRoadmap(sp *spec.ProductSpec, plan *planning.Plan, state *planning.Exe
 			if g == "" {
 				continue
 			}
-			tasks[g]++
-			if state != nil {
-				if st := state.TaskStates[t.ID].Status; st == planning.StatusDone || st == planning.StatusVerified {
-					done[g]++
-				}
+			switch board.Status(t) {
+			case planning.BoardCanceled:
+				continue
+			case planning.BoardDone:
+				done[g]++
 			}
+			tasks[g]++
 		}
 	}
 

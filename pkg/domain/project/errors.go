@@ -1,6 +1,10 @@
 package project
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/felixgeelhaar/roady/pkg/domain/planning"
+)
 
 // Domain errors for project coordination.
 var (
@@ -67,3 +71,20 @@ func (e *TransitionError) Error() string {
 func (e *TransitionError) Is(target error) bool {
 	return target == ErrInvalidTransition
 }
+
+// UndecidedError refuses to start a task nobody accepted, or that was
+// canceled.
+type UndecidedError struct {
+	TaskID string
+	Status planning.BoardStatus
+}
+
+func (e *UndecidedError) Error() string {
+	if e.Status == planning.BoardCanceled {
+		return "task " + e.TaskID + " is canceled"
+	}
+	return "task " + e.TaskID + " is in triage: nobody accepted it yet"
+}
+
+// Is allows errors.Is to work with UndecidedError.
+func (e *UndecidedError) Is(target error) bool { return target == ErrInvalidTransition }

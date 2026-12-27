@@ -25,6 +25,7 @@ func (r *DependencyRule) Validate(plan *planning.Plan, state *planning.Execution
 		statusMap[id] = res.Status
 	}
 
+	board := planning.NewBoard(plan, state)
 	for _, task := range plan.Tasks {
 		// Only check tasks that are In Progress
 		if statusMap[task.ID] != planning.StatusInProgress {
@@ -34,7 +35,7 @@ func (r *DependencyRule) Validate(plan *planning.Plan, state *planning.Execution
 		// Verified is complete too; external (@project:task) dependencies are
 		// resolved by the coordinator, not from this project's state.
 		for _, depID := range task.LocalDependencies() {
-			if !statusMap[depID].IsComplete() {
+			if !board.StatusOf(depID).Closed() {
 				violations = append(violations, policy.Violation{
 					RuleID:  r.ID(),
 					Level:   policy.ViolationError,

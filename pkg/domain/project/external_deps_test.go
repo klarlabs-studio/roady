@@ -56,8 +56,8 @@ func TestIsUnlockedWithExternalDependencies(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := isUnlocked(task, state, tt.resolver); got != tt.want {
-				t.Errorf("isUnlocked() = %v, want %v", got, tt.want)
+			if got := ready(task, state, tt.resolver); got != tt.want {
+				t.Errorf("ready() = %v, want %v", got, tt.want)
 			}
 		})
 	}
@@ -71,7 +71,7 @@ func TestIsUnlockedLocalStillBlocks(t *testing.T) {
 	task := planning.Task{ID: "t1", DependsOn: []string{"task-local", "@auth:task-signup"}}
 	resolver := stubResolver{"auth:task-signup": planning.StatusDone}
 
-	if isUnlocked(task, state, resolver) {
+	if ready(task, state, resolver) {
 		t.Error("an incomplete local dependency must still block")
 	}
 }
@@ -82,7 +82,12 @@ func TestIsUnlockedPurelyLocalUnaffected(t *testing.T) {
 
 	task := planning.Task{ID: "t1", DependsOn: []string{"task-a"}}
 
-	if !isUnlocked(task, state, nil) {
+	if !ready(task, state, nil) {
 		t.Error("a plan with no cross-project edges must not need a resolver")
 	}
+}
+
+func ready(task planning.Task, state *planning.ExecutionState, resolver ExternalStatusResolver) bool {
+	c := &Coordinator{externalResolver: resolver}
+	return c.Board(&planning.Plan{Tasks: []planning.Task{task}}, state).View(task).Ready
 }

@@ -404,7 +404,7 @@ func TestTaskAcceptNeedsTheUser(t *testing.T) {
 }
 
 // roady_task list tells accepted work apart: its own filter, a flag on each
-// task, and done meaning awaiting verification as status counts it.
+// task, and unverified for what awaits verification.
 func TestTaskListAccepted(t *testing.T) {
 	server := setupCoordinatorTestServer(t)
 	repo := storage.NewFilesystemRepository(server.root)
@@ -416,7 +416,7 @@ func TestTaskListAccepted(t *testing.T) {
 	ctx := context.Background()
 
 	// The fixture already has t4 done.
-	for status, want := range map[string]string{"accepted": "t1", "done": "t2,t4"} {
+	for status, want := range map[string]string{"accepted": "t1", "unverified": "t2,t4"} {
 		res, _ := server.handleTask(ctx, TaskArgs{Action: "list", Status: status})
 		page, ok := res.(taskPage)
 		if !ok {

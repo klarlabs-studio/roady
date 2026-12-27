@@ -57,6 +57,23 @@ type Task struct {
 	DependsOn   []string `json:"depends_on"`
 	FeatureID   string   `json:"feature_id"`
 	Labels      []string `json:"labels,omitempty"`
+	// Triage is the decision about the task; nil when it never needed one.
+	Triage *Triage `json:"triage,omitempty"`
+}
+
+// Triage is the decision about a task.
+type Triage struct {
+	// Status is triage, backlog, accepted or canceled.
+	Status       string     `json:"status"`
+	Since        time.Time  `json:"since"`
+	Needs        []string   `json:"needs,omitempty"`
+	SnoozedUntil string     `json:"snoozed_until,omitempty"`
+	AcceptedBy   string     `json:"accepted_by,omitempty"`
+	AcceptedAt   *time.Time `json:"accepted_at,omitempty"`
+	CanceledBy   string     `json:"canceled_by,omitempty"`
+	Reason       string     `json:"reason,omitempty"`
+	// Planned: the plan's approval decides about the task all the same.
+	Planned bool `json:"planned,omitempty"`
 }
 
 // DriftReport represents a drift detection report.
@@ -81,11 +98,14 @@ type DriftIssue struct {
 // Snapshot represents a project snapshot.
 type Snapshot struct {
 	Progress      float64  `json:"progress"`
+	Triage        []string `json:"triage"`
+	Backlog       []string `json:"backlog"`
 	UnlockedTasks []string `json:"unlocked_tasks"`
 	BlockedTasks  []string `json:"blocked_tasks"`
 	InProgress    []string `json:"in_progress"`
 	Completed     []string `json:"completed"`
 	Verified      []string `json:"verified"`
+	Canceled      []string `json:"canceled"`
 	TotalTasks    int      `json:"total_tasks"`
 	SnapshotTime  string   `json:"snapshot_time"`
 }
@@ -100,12 +120,18 @@ type StatusResult struct {
 
 // StatusTask is a task entry in status output.
 type StatusTask struct {
-	ID       string   `json:"id"`
-	Title    string   `json:"title"`
-	Status   string   `json:"status"`
-	Priority string   `json:"priority"`
-	Unlocked bool     `json:"unlocked,omitempty"`
-	Labels   []string `json:"labels,omitempty"`
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	// Status is triage, backlog, todo, in_progress, done or canceled.
+	Status   string `json:"status"`
+	Priority string `json:"priority"`
+	Unlocked bool   `json:"unlocked,omitempty"`
+	// Blocked: it waits for the tasks in BlockedBy, or someone gave a reason.
+	Blocked   bool     `json:"blocked,omitempty"`
+	BlockedBy []string `json:"blocked_by,omitempty"`
+	Verified  bool     `json:"verified,omitempty"`
+	Accepted  bool     `json:"accepted,omitempty"`
+	Labels    []string `json:"labels,omitempty"`
 }
 
 // SchemaInfo describes the MCP schema version and deprecation info.

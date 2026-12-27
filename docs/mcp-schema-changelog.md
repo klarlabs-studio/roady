@@ -6,6 +6,28 @@
 - **Minor** (1.x.0): New optional fields (`omitempty`), new tools, fields deprecated
 - **Major** (x.0.0): Required fields added/removed, tool signatures changed
 
+## v6.0.0 — Fixed task statuses
+
+**Major**: `status` of a task in `roady_status` and `roady_task` `list` is now
+`triage`, `backlog`, `todo`, `in_progress`, `done` or `canceled`.
+
+| Before | Now |
+|---|---|
+| `pending` | `todo`, `backlog` or `triage` |
+| `blocked` | the status, with `blocked: true`; also set while a dependency is open |
+| `verified` | `done`, with `verified: true` |
+| `is_blocked` in `roady_task` `list` | `blocked` |
+| `counts.pending` | `counts.todo`, `counts.backlog`, `counts.triage` |
+
+`counts.blocked`, `counts.verified` and `counts.accepted` are part of the other
+counts now, and `counts.awaiting_verification` is new in `roady_status`.
+`status: done` as a filter returns every finished task; `unverified` returns
+those awaiting verification. `pending`, `blocked` and `verified` still work as
+filters. Progress leaves canceled tasks out.
+
+**New**: `triage` on tasks in `roady_plan` `get`; `triage`, `backlog` and
+`canceled` in the snapshot.
+
 ## v5.4.0 — Labels on tasks
 
 **Minor**: new tool `roady_label` with the actions `list`, `add`, `edit` and

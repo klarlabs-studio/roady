@@ -79,7 +79,7 @@ type TaskArgs struct {
 	Agent     string   `json:"agent,omitempty" jsonschema:"description=Acting agent; for dispatch, the subagent taking the task"`
 	SessionID string   `json:"session_id,omitempty" jsonschema:"description=Session ID recorded in the audit trail"`
 	DryRun    bool     `json:"dry_run,omitempty" jsonschema:"description=dispatch: build the brief without claiming"`
-	Status    string   `json:"status,omitempty" jsonschema:"description=list: ready (default), open (not done yet), in_progress, blocked, done (awaiting verification), accepted, verified, unassigned or all"`
+	Status    string   `json:"status,omitempty" jsonschema:"description=list: ready (default), open (neither done nor canceled), triage, backlog, todo, in_progress, blocked, done, verified, accepted, unverified, canceled, unassigned or all; several with commas"`
 	Owner     string   `json:"owner,omitempty" jsonschema:"description=list: only this owner's tasks"`
 	Due       string   `json:"due,omitempty" jsonschema:"description=list: upcoming or overdue unfinished tasks"`
 	SortDue   bool     `json:"sort_due,omitempty" jsonschema:"description=list: earliest deadline first; undated tasks last"`

@@ -175,11 +175,9 @@ func (s *PromptService) SuggestPriorities(_ context.Context) (*prompt.Request, e
 	var b strings.Builder
 	b.WriteString("Suggest priority changes for these tasks, considering dependency order, " +
 		"what is already in flight, and what unblocks the most work.\n\nTasks:\n")
+	board := NewProjectCoordinator(s.repo, nil).Board(plan, state)
 	for _, t := range plan.Tasks {
-		status := "pending"
-		if state != nil {
-			status = string(state.GetTaskStatus(t.ID))
-		}
+		status := board.View(t).Word()
 		fmt.Fprintf(&b, "- [%s] %s (priority: %s, status: %s, depends_on: %v)\n",
 			t.ID, t.Title, t.Priority, status, t.DependsOn)
 	}
@@ -217,15 +215,11 @@ func (s *PromptService) QueryProject(_ context.Context, question string) (*promp
 		}
 	}
 	if plan != nil {
-		now := time.Now()
+		now, board := time.Now(), NewProjectCoordinator(s.repo, nil).Board(plan, state)
 		b.WriteString("\nTasks:\n")
 		for _, t := range plan.Tasks {
-			status := planning.StatusPending
-			if state != nil {
-				status = state.GetTaskStatus(t.ID)
-			}
-			fmt.Fprintf(&b, "- [%s] %s (%s)", t.ID, t.Title, status)
-			if label := t.DueDate.Label(t.DueDate.Status(now, status)); label != "" {
+			fmt.Fprintf(&b, "- [%s] %s (%s)", t.ID, t.Title, board.View(t).Word())
+			if label := t.DueDate.Label(board.DueStatus(t, now)); label != "" {
 				fmt.Fprintf(&b, " — %s", label)
 			}
 			b.WriteByte('\n')

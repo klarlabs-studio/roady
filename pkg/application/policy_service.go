@@ -114,6 +114,7 @@ func (s *PolicyService) ValidateTransitionForOwner(taskID, event, owner string) 
 		if err != nil {
 			return err
 		}
+		board := planning.NewBoard(plan, state)
 		for _, depID := range targetTask.DependsOn {
 			// Handle Cross-repo Dependency (format: "project-name:task-id")
 			if strings.Contains(depID, ":") {
@@ -144,7 +145,7 @@ func (s *PolicyService) ValidateTransitionForOwner(taskID, event, owner string) 
 			}
 
 			// Local dependency
-			if res, ok := state.TaskStates[depID]; !ok || (res.Status != planning.StatusDone && res.Status != planning.StatusVerified) {
+			if !board.StatusOf(depID).Closed() {
 				return fmt.Errorf("cannot start task '%s': it depends on '%s', which is not yet completed", taskID, depID)
 			}
 		}

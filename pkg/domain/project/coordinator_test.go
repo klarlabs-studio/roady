@@ -208,7 +208,8 @@ func TestCoordinator_StartTask_OwnerRequired(t *testing.T) {
 }
 
 func TestCoordinator_StartTask_PlanNotApproved(t *testing.T) {
-	plan := createTestPlan() // Status is pending
+	plan := createTestPlan()      // Status is pending
+	plan.Tasks[0].FeatureID = "f" // plain tasks need no approval
 	planRepo := &mockPlanRepo{plan: plan}
 	stateRepo := &mockStateRepo{state: planning.NewExecutionState("plan-1")}
 

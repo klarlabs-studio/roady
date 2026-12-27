@@ -118,15 +118,6 @@ func TestMCPApproveTimesOutWhenClientDoesNotAnswer(t *testing.T) {
 	}
 }
 
-func roadyBinary(t *testing.T) string {
-	t.Helper()
-	bin, _ := filepath.Abs("../../dist/roady")
-	if _, err := os.Stat(bin); err != nil {
-		t.Skip("dist/roady binary not found - run 'go build -o dist/roady ./cmd/roady' first")
-	}
-	return bin
-}
-
 // pendingPlanProject initializes a project whose plan awaits approval.
 func pendingPlanProject(t *testing.T, bin string) string {
 	t.Helper()

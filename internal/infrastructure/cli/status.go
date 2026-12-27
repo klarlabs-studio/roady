@@ -6,7 +6,9 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/felixgeelhaar/roady/internal/infrastructure/wiring"
@@ -38,7 +40,8 @@ var statusCmd = &cobra.Command{
 	Long: `Show a high-level summary of the project state.
 
 Use flags to filter tasks:
-  --status, -s    Filter by status (pending,blocked,in_progress,done,verified)
+  --status, -s    Filter by status (triage,backlog,todo,in_progress,done,canceled;
+                  also open,ready,blocked,verified,accepted,unverified)
   --priority, -p  Filter by priority (high,medium,low)
   --label         Show only tasks with all of these labels
   --no-label      Show only tasks with none of these labels
@@ -49,8 +52,8 @@ Use flags to filter tasks:
   --json          Output in JSON format
 
 Examples:
-  roady status --status pending
-  roady status -s in_progress,blocked -p high
+  roady status --status todo
+  roady status -s in_progress,triage -p high
   roady status --ready --limit 5
   roady status --json`,
 	RunE: runStatusCmd,
@@ -86,6 +89,10 @@ type taskJSONOutput struct {
 	DueDate   planning.DueDate `json:"due_date,omitempty"`
 	DueStatus string           `json:"due_status,omitempty"`
 	Unlocked  bool             `json:"unlocked,omitempty"`
+	Blocked   bool             `json:"blocked,omitempty"`
+	BlockedBy []string         `json:"blocked_by,omitempty"`
+	Verified  bool             `json:"verified,omitempty"`
+	Accepted  bool             `json:"accepted,omitempty"`
 	Labels    []string         `json:"labels,omitempty"`
 }
 
@@ -98,7 +105,8 @@ func runStatusCmd(cmd *cobra.Command, args []string) error {
 	if err := planning.ValidateDueFilter(statusDue); err != nil {
 		return err
 	}
-	if _, err := planning.ParseTaskStatuses(statusFilter); err != nil {
+	statuses, err := planning.ParseStatusFilter(statusFilter)
+	if err != nil {
 		return err
 	}
 	if _, err := planning.ParseTaskPriorities(priorityFilter); err != nil {
@@ -154,16 +162,18 @@ func runStatusCmd(cmd *cobra.Command, args []string) error {
 		return outputSnapshot(services, statusJSON)
 	}
 
+	board := services.Plan.Board(plan, state)
+
 	// JSON output mode
 	if statusJSON {
-		return outputStatusJSON(productSpec, plan, state, driftCount, labels)
+		return outputStatusJSON(productSpec, plan, state, board, driftCount, statuses, labels)
 	}
 
 	// Text output mode
-	return outputStatusText(cmd, productSpec, plan, state, driftCount, labels)
+	return outputStatusText(cmd, productSpec, plan, state, board, driftCount, statuses, labels)
 }
 
-func outputStatusJSON(productSpec *spec.ProductSpec, plan *planning.Plan, state *planning.ExecutionState, driftCount int, labels planning.LabelFilter) error {
+func outputStatusJSON(productSpec *spec.ProductSpec, plan *planning.Plan, state *planning.ExecutionState, board *planning.Board, driftCount int, statuses planning.StatusFilter, labels planning.LabelFilter) error {
 	output := statusJSONOutput{
 		Project:  productSpec.Title,
 		Version:  productSpec.Version,
@@ -171,46 +181,33 @@ func outputStatusJSON(productSpec *spec.ProductSpec, plan *planning.Plan, state 
 	}
 
 	if plan != nil {
-		counts := countTasksByStatus(plan, state)
-		accepted := countAccepted(plan, state)
-		totalDone := counts[planning.StatusDone] + counts[planning.StatusVerified]
-		progress := 0.0
-		if len(plan.Tasks) > 0 {
-			progress = float64(totalDone) / float64(len(plan.Tasks)) * 100
-		}
-
+		counts := board.Count()
 		planOutput := &planJSONOutput{
 			Labels:   planning.LabelsInUse(planning.CountLabels(plan, state)),
 			Status:   string(plan.ApprovalStatus),
 			Tasks:    len(plan.Tasks),
-			Progress: progress,
-			Counts: map[string]int{
-				"pending":     counts[planning.StatusPending],
-				"blocked":     counts[planning.StatusBlocked],
-				"in_progress": counts[planning.StatusInProgress],
-				"done":        counts[planning.StatusDone],
-				"verified":    counts[planning.StatusVerified],
-				// Accepted tasks are done tasks a person took as done without
-				// verification; the rest of done awaits verification.
-				"accepted":              accepted,
-				"awaiting_verification": counts[planning.StatusDone] - accepted,
-			},
+			Progress: counts.Progress(),
+			Counts:   counts.Map(),
 		}
 
 		// Filter and include tasks
 		now := time.Now()
-		filteredTasks := filterTasks(plan.Tasks, state, labels)
+		filteredTasks := filterTasks(plan.Tasks, board, statuses, labels)
 		for _, t := range filteredTasks {
-			status := getTaskStatus(t.ID, state)
+			view := board.View(t)
 			planOutput.Items = append(planOutput.Items, taskJSONOutput{
 				ID:        t.ID,
 				Title:     t.Title,
-				Status:    string(status),
+				Status:    string(view.Status),
 				Priority:  string(t.Priority),
 				Origin:    string(t.NormalisedOrigin()),
 				DueDate:   t.DueDate,
-				DueStatus: t.DueDate.Status(now, status),
-				Unlocked:  isTaskUnlocked(t, state, plan),
+				DueStatus: board.DueStatus(t, now),
+				Unlocked:  view.Ready,
+				Blocked:   view.Blocked,
+				BlockedBy: view.BlockedBy,
+				Verified:  view.Verified,
+				Accepted:  view.Accepted,
 				Labels:    t.Labels,
 			})
 		}
@@ -231,7 +228,7 @@ func outputStatusJSON(productSpec *spec.ProductSpec, plan *planning.Plan, state 
 	return enc.Encode(output)
 }
 
-func outputStatusText(cmd *cobra.Command, productSpec *spec.ProductSpec, plan *planning.Plan, state *planning.ExecutionState, driftCount int, labels planning.LabelFilter) error {
+func outputStatusText(cmd *cobra.Command, productSpec *spec.ProductSpec, plan *planning.Plan, state *planning.ExecutionState, board *planning.Board, driftCount int, statuses planning.StatusFilter, labels planning.LabelFilter) error {
 	if productSpec.Version != "" {
 		fmt.Printf("Project: %s (v%s)\n", productSpec.Title, productSpec.Version)
 	} else {
@@ -245,27 +242,35 @@ func outputStatusText(cmd *cobra.Command, productSpec *spec.ProductSpec, plan *p
 	}
 	fmt.Printf("Plan status: %s\n", plan.ApprovalStatus)
 
-	counts := countTasksByStatus(plan, state)
+	counts := board.Count()
 
 	fmt.Printf("Plan tasks: %d\n", len(plan.Tasks))
-	fmt.Printf("- Pending:     %d\n", counts[planning.StatusPending])
-	fmt.Printf("- Blocked:     %d\n", counts[planning.StatusBlocked])
-	fmt.Printf("- In Progress: %d\n", counts[planning.StatusInProgress])
-	accepted := countAccepted(plan, state)
-	fmt.Printf("- Done:        %d (awaiting verification)\n", counts[planning.StatusDone]-accepted)
-	if accepted > 0 {
-		fmt.Printf("- Accepted:    %d (done, accepted without verification)\n", accepted)
+	line := func(name string, n int, note string) {
+		fmt.Println(strings.TrimRight(fmt.Sprintf("- %-12s %d %s", name+":", n, note), " "))
 	}
-	fmt.Printf("- Verified:    %d\n", counts[planning.StatusVerified])
+	if n := counts.By[planning.BoardTriage]; n > 0 {
+		line("Triage", n, "(waiting for a decision)")
+	}
+	if n := counts.By[planning.BoardBacklog]; n > 0 {
+		line("Backlog", n, "")
+	}
+	line("Todo", counts.By[planning.BoardTodo], "")
+	line("In Progress", counts.By[planning.BoardInProgress], "")
+	line("Blocked", counts.Blocked, "(of the ones above)")
+	line("Done", counts.By[planning.BoardDone], "")
+	if counts.By[planning.BoardDone] > 0 {
+		fmt.Printf("  %d verified, %d accepted without verification, %d awaiting verification\n", counts.Verified, counts.Accepted, counts.Unverified())
+	}
+	if n := counts.By[planning.BoardCanceled]; n > 0 {
+		line("Canceled", n, "")
+	}
 
-	if len(plan.Tasks) > 0 {
-		totalDone := counts[planning.StatusDone] + counts[planning.StatusVerified]
-		progress := float64(totalDone) / float64(len(plan.Tasks)) * 100
-		fmt.Printf("\nOverall Progress: %.1f%% (%d/%d tasks finished)\n", progress, totalDone, len(plan.Tasks))
+	if n := len(plan.Tasks) - counts.By[planning.BoardCanceled]; n > 0 {
+		fmt.Printf("\nOverall Progress: %.1f%% (%d/%d tasks finished)\n", counts.Progress(), counts.By[planning.BoardDone], n)
 	}
 
 	// Filter tasks
-	filteredTasks := filterTasks(plan.Tasks, state, labels)
+	filteredTasks := filterTasks(plan.Tasks, board, statuses, labels)
 
 	// Show filter info if any filter is active
 	if hasActiveFilters() {
@@ -276,12 +281,11 @@ func outputStatusText(cmd *cobra.Command, productSpec *spec.ProductSpec, plan *p
 	fmt.Println("----------------")
 
 	// Sort filtered tasks
-	sortedTasks := sortTasks(filteredTasks, state)
+	sortedTasks := sortTasks(filteredTasks, board)
 
 	now := time.Now()
 	for _, t := range sortedTasks {
-		status := getTaskStatus(t.ID, state)
-		prefix := getStatusPrefix(status)
+		view := board.View(t)
 		origin := t.NormalisedOrigin()
 		marker := ""
 		if origin == planning.OriginAI {
@@ -301,10 +305,10 @@ func outputStatusText(cmd *cobra.Command, productSpec *spec.ProductSpec, plan *p
 		if labels := planning.FormatLabels(t.Labels); labels != "" {
 			marker += " " + labels
 		}
-		if label := t.DueDate.Label(t.DueDate.Status(now, status)); label != "" {
+		if label := t.DueDate.Label(board.DueStatus(t, now)); label != "" {
 			marker += " — " + label
 		}
-		fmt.Printf("%s [%-11s] %-40s (Priority: %s)%s\n", prefix, status, t.Title, t.Priority, marker)
+		fmt.Printf("%s [%-11s] %-40s (Priority: %s)%s\n", getStatusPrefix(view), view.Word(), t.Title, t.Priority, marker)
 	}
 
 	if len(filteredTasks) == 0 && hasActiveFilters() {
@@ -334,48 +338,25 @@ func auditLogPath(project string) string {
 }
 
 // filterTasks applies all active filters to the task list
-func filterTasks(tasks []planning.Task, state *planning.ExecutionState, labels planning.LabelFilter) []planning.Task {
+func filterTasks(tasks []planning.Task, board *planning.Board, statuses planning.StatusFilter, labels planning.LabelFilter) []planning.Task {
 	var filtered []planning.Task
 
-	// runStatusCmd has refused values that do not parse.
-	statusFilters, _ := planning.ParseTaskStatuses(statusFilter)
+	// runStatusCmd has refused a value that does not parse.
 	priorityFilters, _ := planning.ParseTaskPriorities(priorityFilter)
 
 	now := time.Now()
 	for _, t := range tasks {
-		status := getTaskStatus(t.ID, state)
-		if statusDue != "" && t.DueDate.Status(now, status) != statusDue {
+		view := board.View(t)
+		switch {
+		case statusDue != "" && board.DueStatus(t, now) != statusDue,
+			!labels.Match(t.Labels),
+			readyOnly && !view.Ready,
+			blockedOnly && !view.Blocked,
+			activeOnly && view.Status != planning.BoardInProgress,
+			!statuses.Match(view),
+			len(priorityFilters) > 0 && !containsPriority(priorityFilters, t.Priority):
 			continue
 		}
-
-		if !labels.Match(t.Labels) {
-			continue
-		}
-
-		// Apply shortcut flags
-		if readyOnly {
-			// Ready = unlocked AND pending
-			if status != planning.StatusPending || !isTaskUnlockedByDeps(t, state) {
-				continue
-			}
-		}
-		if blockedOnly && status != planning.StatusBlocked {
-			continue
-		}
-		if activeOnly && status != planning.StatusInProgress {
-			continue
-		}
-
-		// Apply status filter
-		if len(statusFilters) > 0 && !containsStatus(statusFilters, status) {
-			continue
-		}
-
-		// Apply priority filter
-		if len(priorityFilters) > 0 && !containsPriority(priorityFilters, t.Priority) {
-			continue
-		}
-
 		filtered = append(filtered, t)
 	}
 
@@ -387,107 +368,47 @@ func filterTasks(tasks []planning.Task, state *planning.ExecutionState, labels p
 	return filtered
 }
 
-// sortTasks sorts tasks by status rank then priority
-func sortTasks(tasks []planning.Task, state *planning.ExecutionState) []planning.Task {
-	statusRank := map[planning.TaskStatus]int{
-		planning.StatusPending:    0,
-		planning.StatusBlocked:    1,
-		planning.StatusInProgress: 2,
-		planning.StatusDone:       3,
-		planning.StatusVerified:   4,
-	}
-
-	sortedTasks := make([]planning.Task, len(tasks))
-	copy(sortedTasks, tasks)
-
-	sort.Slice(sortedTasks, func(i, j int) bool {
-		sI := getTaskStatus(sortedTasks[i].ID, state)
-		sJ := getTaskStatus(sortedTasks[j].ID, state)
-		if sI != sJ {
-			return statusRank[sI] < statusRank[sJ]
+// sortTasks sorts tasks in the order of their statuses, then by priority.
+func sortTasks(tasks []planning.Task, board *planning.Board) []planning.Task {
+	rank := func(t planning.Task) int {
+		v := board.View(t)
+		r := 3 * slices.Index(planning.BoardStatuses(), v.Status)
+		if v.Blocked {
+			r++
 		}
-		return sortedTasks[i].Priority > sortedTasks[j].Priority
+		if v.Verified {
+			r += 2
+		}
+		return r
+	}
+	sorted := slices.Clone(tasks)
+	sort.SliceStable(sorted, func(i, j int) bool {
+		if a, b := rank(sorted[i]), rank(sorted[j]); a != b {
+			return a < b
+		}
+		return sorted[i].Priority > sorted[j].Priority
 	})
-
-	return sortedTasks
-}
-
-// countTasksByStatus counts tasks by their status
-func countTasksByStatus(plan *planning.Plan, state *planning.ExecutionState) map[planning.TaskStatus]int {
-	counts := make(map[planning.TaskStatus]int)
-	for _, t := range plan.Tasks {
-		status := getTaskStatus(t.ID, state)
-		counts[status]++
-	}
-	return counts
-}
-
-// countAccepted counts the plan's done tasks that were accepted without
-// verification (roady task accept).
-func countAccepted(plan *planning.Plan, state *planning.ExecutionState) int {
-	if state == nil {
-		return 0
-	}
-	n := 0
-	for _, t := range plan.Tasks {
-		if state.TaskStates[t.ID].IsAccepted() {
-			n++
-		}
-	}
-	return n
-}
-
-// getTaskStatus returns the current status of a task
-func getTaskStatus(taskID string, state *planning.ExecutionState) planning.TaskStatus {
-	if state != nil {
-		if res, ok := state.TaskStates[taskID]; ok {
-			return res.Status
-		}
-	}
-	return planning.StatusPending
+	return sorted
 }
 
 // getStatusPrefix returns the display prefix for a status
-func getStatusPrefix(status planning.TaskStatus) string {
-	switch status {
-	case planning.StatusVerified:
+func getStatusPrefix(v planning.TaskView) string {
+	switch {
+	case v.Verified:
 		return "[V]"
-	case planning.StatusDone:
+	case v.Status == planning.BoardDone:
 		return "[D]"
-	case planning.StatusInProgress:
+	case v.Status == planning.BoardInProgress:
 		return "[W]"
-	case planning.StatusBlocked:
+	case v.Status == planning.BoardTriage:
+		return "[?]"
+	case v.Status == planning.BoardCanceled:
+		return "[-]"
+	case v.Blocked:
 		return "[B]"
 	default:
 		return "[ ]"
 	}
-}
-
-// isTaskUnlocked checks if a task is unlocked (for JSON output)
-func isTaskUnlocked(task planning.Task, state *planning.ExecutionState, plan *planning.Plan) bool {
-	status := getTaskStatus(task.ID, state)
-	return status == planning.StatusPending && isTaskUnlockedByDeps(task, state)
-}
-
-// isTaskUnlockedByDeps checks if all dependencies are complete
-func isTaskUnlockedByDeps(task planning.Task, state *planning.ExecutionState) bool {
-	for _, depID := range task.DependsOn {
-		depStatus := getTaskStatus(depID, state)
-		if !depStatus.IsComplete() {
-			return false
-		}
-	}
-	return true
-}
-
-// containsStatus checks if a status is in the list
-func containsStatus(statuses []planning.TaskStatus, s planning.TaskStatus) bool {
-	for _, status := range statuses {
-		if status == s {
-			return true
-		}
-	}
-	return false
 }
 
 // containsPriority checks if a priority is in the list
@@ -517,11 +438,14 @@ func outputSnapshot(services *wiring.AppServices, jsonOut bool) error {
 		type snapshotJSON struct {
 			Progress      float64  `json:"progress"`
 			TotalTasks    int      `json:"total_tasks"`
+			Triage        []string `json:"triage"`
+			Backlog       []string `json:"backlog"`
 			UnlockedTasks []string `json:"unlocked_tasks"`
 			BlockedTasks  []string `json:"blocked_tasks"`
 			InProgress    []string `json:"in_progress"`
 			Completed     []string `json:"completed"`
 			Verified      []string `json:"verified"`
+			Canceled      []string `json:"canceled"`
 		}
 
 		totalTasks := 0
@@ -532,11 +456,14 @@ func outputSnapshot(services *wiring.AppServices, jsonOut bool) error {
 		out := snapshotJSON{
 			Progress:      snapshot.Progress,
 			TotalTasks:    totalTasks,
+			Triage:        orEmptySlice(snapshot.Triage),
+			Backlog:       orEmptySlice(snapshot.Backlog),
 			UnlockedTasks: orEmptySlice(snapshot.UnlockedTasks),
 			BlockedTasks:  orEmptySlice(snapshot.BlockedTasks),
 			InProgress:    orEmptySlice(snapshot.InProgress),
 			Completed:     orEmptySlice(snapshot.Completed),
 			Verified:      orEmptySlice(snapshot.Verified),
+			Canceled:      orEmptySlice(snapshot.Canceled),
 		}
 
 		enc := json.NewEncoder(os.Stdout)
@@ -553,11 +480,14 @@ func outputSnapshot(services *wiring.AppServices, jsonOut bool) error {
 	fmt.Printf("================\n")
 	fmt.Printf("Progress:    %.1f%%\n", snapshot.Progress)
 	fmt.Printf("Total Tasks: %d\n", totalTasks)
+	fmt.Printf("Triage:      %d\n", len(snapshot.Triage))
+	fmt.Printf("Backlog:     %d\n", len(snapshot.Backlog))
 	fmt.Printf("Ready:       %d\n", len(snapshot.UnlockedTasks))
 	fmt.Printf("Blocked:     %d\n", len(snapshot.BlockedTasks))
 	fmt.Printf("In Progress: %d\n", len(snapshot.InProgress))
 	fmt.Printf("Completed:   %d\n", len(snapshot.Completed))
 	fmt.Printf("Verified:    %d\n", len(snapshot.Verified))
+	fmt.Printf("Canceled:    %d\n", len(snapshot.Canceled))
 
 	return nil
 }
@@ -571,14 +501,14 @@ func orEmptySlice(s []string) []string {
 
 func init() {
 	statusCmd.Flags().StringVarP(&statusFilter, "status", "s", "",
-		"Filter by status (pending,blocked,in_progress,done,verified)")
+		"Filter by status (triage,backlog,todo,in_progress,done,canceled; also open,ready,blocked,verified,accepted,unverified)")
 	statusCmd.Flags().StringVarP(&priorityFilter, "priority", "p", "",
 		"Filter by priority (high,medium,low)")
 	statusCmd.Flags().StringVar(&statusDue, "due", "", "Filter unfinished tasks by deadline: upcoming or overdue")
 	statusCmd.Flags().StringSliceVar(&statusLabels, "label", nil, "Only tasks with all of these labels")
 	statusCmd.Flags().StringSliceVar(&statusNoLabels, "no-label", nil, "Only tasks with none of these labels")
 	statusCmd.Flags().BoolVar(&readyOnly, "ready", false,
-		"Show only tasks ready to start (unlocked + pending)")
+		"Show only tasks ready to start (in Todo, not blocked)")
 	statusCmd.Flags().BoolVar(&blockedOnly, "blocked", false,
 		"Show only blocked tasks")
 	statusCmd.Flags().BoolVar(&activeOnly, "active", false,

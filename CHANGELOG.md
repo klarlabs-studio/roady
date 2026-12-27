@@ -27,6 +27,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Commands refuse arguments they do not take.** 30 commands dropped them
   without a word; `roady mcp <path>` for one served another project than the
   one named.
+- **Fixed task statuses, the same words everywhere**: Triage, Backlog, Todo, In
+  Progress, Done and Canceled; blocked, verified and accepted are flags. What
+  was pending is Todo.
+- **MCP schema 6.0.0**: the task statuses in JSON changed as above
+  ([changelog](docs/mcp-schema-changelog.md)); `pkg/sdk` follows.
+- **A task counts as blocked while one it depends on is open**, not only when
+  someone blocked it by hand.
+- **`--status done` lists every finished task**, verified and accepted ones too.
+  `--status unverified` lists what awaits verification, as `done` did before.
+- **`roady plan generate` refuses a feature without an id** and names it.
 - **The label group Type can no longer be renamed or removed.** Its labels can.
 
 ### Removed

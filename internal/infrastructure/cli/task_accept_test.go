@@ -50,7 +50,7 @@ func TestTaskAcceptThroughTheCLI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("status: %v", err)
 	}
-	for _, want := range []string{"- Done:        0 (awaiting verification)", "- Accepted:    2 (done, accepted without verification)", "- Verified:    0"} {
+	for _, want := range []string{"- Done:        2", "0 verified, 2 accepted without verification, 0 awaiting verification"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("status lacks %q:\n%s", want, out)
 		}

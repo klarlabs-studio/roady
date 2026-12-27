@@ -2,6 +2,7 @@ package project
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"time"
 
@@ -13,11 +14,14 @@ type ProjectSnapshot struct {
 	Plan          *planning.Plan
 	State         *planning.ExecutionState
 	Progress      float64
+	Triage        []string
+	Backlog       []string
 	UnlockedTasks []string
 	BlockedTasks  []string
 	InProgress    []string
 	Completed     []string
 	Verified      []string
+	Canceled      []string
 	SnapshotTime  time.Time
 }
 
@@ -26,14 +30,24 @@ type TaskSummary struct {
 	ID          string
 	Title       string
 	Description string
-	Status      planning.TaskStatus
+	Status      planning.BoardStatus
 	Priority    planning.TaskPriority
 	Owner       string
 	DueDate     planning.DueDate `json:"due_date,omitempty"`
 	DueStatus   string           `json:"due_status,omitempty"`
 	DependsOn   []string
-	IsBlocked   bool
-	IsUnlocked  bool
+	// IsBlocked: it waits for another task, or someone gave a reason.
+	IsBlocked bool
+	// BlockedBy are the tasks it still waits for.
+	BlockedBy []string `json:",omitempty"`
+	// IsHeld: someone gave a reason.
+	IsHeld bool `json:",omitempty"`
+	// IsUnlocked: it is in Todo and nothing blocks it.
+	IsUnlocked bool
+	// NeedsPlanApproval: it starts only once the plan is approved.
+	NeedsPlanApproval bool `json:",omitempty"`
+	// Verified is a done task whose check passed.
+	Verified bool
 	// Accepted is a done task a person took as done without verification.
 	Accepted bool
 	Labels   []string `json:"labels,omitempty"`
@@ -64,36 +78,31 @@ func (c *Coordinator) GetProjectSnapshot(ctx context.Context) (*ProjectSnapshot,
 		return snapshot, nil
 	}
 
-	// Calculate progress and categorize tasks
-	totalTasks := len(plan.Tasks)
-	completedCount := 0
-
+	board := c.Board(plan, state)
 	for _, task := range plan.Tasks {
-		status := state.GetTaskStatus(task.ID)
-
-		switch {
-		case status.IsBlocked():
+		v := board.View(task)
+		if v.Blocked {
 			snapshot.BlockedTasks = append(snapshot.BlockedTasks, task.ID)
-		case status.IsInProgress():
+		}
+		if v.Ready {
+			snapshot.UnlockedTasks = append(snapshot.UnlockedTasks, task.ID)
+		}
+		switch {
+		case v.Status == planning.BoardTriage:
+			snapshot.Triage = append(snapshot.Triage, task.ID)
+		case v.Status == planning.BoardBacklog:
+			snapshot.Backlog = append(snapshot.Backlog, task.ID)
+		case v.Status == planning.BoardInProgress:
 			snapshot.InProgress = append(snapshot.InProgress, task.ID)
-		case status == planning.StatusDone:
-			snapshot.Completed = append(snapshot.Completed, task.ID)
-			completedCount++
-		case status == planning.StatusVerified:
+		case v.Status == planning.BoardCanceled:
+			snapshot.Canceled = append(snapshot.Canceled, task.ID)
+		case v.Verified:
 			snapshot.Verified = append(snapshot.Verified, task.ID)
-			completedCount++
-		case status.IsPending():
-			// Check if this task is unlocked (all deps complete)
-			if isUnlocked(task, state, c.externalResolver) {
-				snapshot.UnlockedTasks = append(snapshot.UnlockedTasks, task.ID)
-			}
+		case v.Status == planning.BoardDone:
+			snapshot.Completed = append(snapshot.Completed, task.ID)
 		}
 	}
-
-	// Calculate progress percentage
-	if totalTasks > 0 {
-		snapshot.Progress = float64(completedCount) / float64(totalTasks) * 100
-	}
+	snapshot.Progress = board.Count().Progress()
 
 	return snapshot, nil
 }
@@ -120,26 +129,32 @@ func (c *Coordinator) GetTaskSummaries(ctx context.Context) ([]TaskSummary, erro
 	}
 
 	now := time.Now()
+	board := c.Board(plan, state)
 	summaries := make([]TaskSummary, 0, len(plan.Tasks))
 
 	for _, task := range plan.Tasks {
-		status := state.GetTaskStatus(task.ID)
+		view := board.View(task)
 		result, _ := state.GetTaskResult(task.ID)
 
 		summary := TaskSummary{
 			ID:          task.ID,
 			Title:       task.Title,
 			Description: task.Description,
-			Status:      status,
+			Status:      view.Status,
 			Priority:    task.Priority,
 			Owner:       result.Owner,
 			DueDate:     task.DueDate,
-			DueStatus:   task.DueDate.Status(now, status),
+			DueStatus:   board.DueStatus(task, now),
 			DependsOn:   task.DependsOn,
-			IsBlocked:   status.IsBlocked(),
-			IsUnlocked:  status.IsPending() && isUnlocked(task, state, c.externalResolver),
-			Accepted:    result.IsAccepted(),
-			Labels:      task.Labels,
+			IsBlocked:   view.Blocked,
+			BlockedBy:   view.BlockedBy,
+			IsHeld:      view.Held,
+			IsUnlocked:  view.Ready,
+			Verified:    view.Verified,
+			Accepted:    view.Accepted,
+
+			NeedsPlanApproval: task.NeedsPlanApproval(),
+			Labels:            task.Labels,
 		}
 
 		summaries = append(summaries, summary)
@@ -162,18 +177,57 @@ func SelectByLabels(tasks []TaskSummary, filter planning.LabelFilter) []TaskSumm
 	return out
 }
 
-// SelectOpen keeps the tasks that are neither done nor verified.
-func SelectOpen(tasks []TaskSummary) []TaskSummary {
+// View is the summary's status with what qualifies it.
+func (t TaskSummary) View() planning.TaskView {
+	return planning.TaskView{Status: t.Status, Blocked: t.IsBlocked, BlockedBy: t.BlockedBy, Held: t.IsHeld, Ready: t.IsUnlocked, Verified: t.Verified, Accepted: t.Accepted}
+}
+
+// SelectTasks keeps the tasks a list of statuses names. Besides the statuses
+// it takes "all" and "unassigned"; empty is all. With an owner it keeps only
+// theirs, next to the unassigned ones when those are asked for.
+func SelectTasks(tasks []TaskSummary, list, owner string) ([]TaskSummary, error) {
+	var statuses []string
+	all, unassigned := false, false
+	for word := range strings.SplitSeq(list, ",") {
+		switch word = strings.ToLower(strings.TrimSpace(word)); word {
+		case "":
+		case "all":
+			all = true
+		case "unassigned":
+			unassigned = true
+		default:
+			statuses = append(statuses, word)
+		}
+	}
+	filter, err := planning.ParseStatusFilter(strings.Join(statuses, ","))
+	if err != nil {
+		return nil, fmt.Errorf("%w, all or unassigned", err)
+	}
+	all = all || (len(statuses) == 0 && !unassigned)
+	owner = strings.TrimSpace(owner)
 	var out []TaskSummary
 	for _, t := range tasks {
-		if !t.Status.IsComplete() {
+		named := all || (len(statuses) > 0 && filter.Match(t.View()))
+		theirs := owner == "" || strings.EqualFold(strings.TrimSpace(t.Owner), owner)
+		if (named && theirs) || (unassigned && strings.TrimSpace(t.Owner) == "") {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+
+// SelectByStatus keeps the tasks the filter matches.
+func SelectByStatus(tasks []TaskSummary, filter planning.StatusFilter) []TaskSummary {
+	var out []TaskSummary
+	for _, t := range tasks {
+		if filter.Match(t.View()) {
 			out = append(out, t)
 		}
 	}
 	return out
 }
 
-// GetReadyTasks returns tasks that are ready to be started (unlocked and pending).
+// GetReadyTasks returns tasks that are ready to be started (in Todo, not blocked).
 func (c *Coordinator) GetReadyTasks(ctx context.Context) ([]TaskSummary, error) {
 	summaries, err := c.GetTaskSummaries(ctx)
 	if err != nil {
@@ -182,7 +236,7 @@ func (c *Coordinator) GetReadyTasks(ctx context.Context) ([]TaskSummary, error) 
 
 	var ready []TaskSummary
 	for _, s := range summaries {
-		if s.IsUnlocked && s.Status.IsPending() {
+		if s.IsUnlocked {
 			ready = append(ready, s)
 		}
 	}
@@ -240,7 +294,7 @@ func (c *Coordinator) GetInProgressTasks(ctx context.Context) ([]TaskSummary, er
 
 	var inProgress []TaskSummary
 	for _, s := range summaries {
-		if s.Status.IsInProgress() {
+		if s.Status == planning.BoardInProgress {
 			inProgress = append(inProgress, s)
 		}
 	}
@@ -248,40 +302,9 @@ func (c *Coordinator) GetInProgressTasks(ctx context.Context) ([]TaskSummary, er
 	return inProgress, nil
 }
 
-// isUnlocked checks if a task has all its dependencies completed.
 // ExternalStatusResolver reports the status of a task in another
 // sub-project. Supplied by the application layer, which knows how to reach
 // .roady/projects/<name>/; the domain does not.
 type ExternalStatusResolver interface {
 	ExternalTaskStatus(project, taskID string) (planning.TaskStatus, bool)
-}
-
-// isUnlocked reports whether every dependency is satisfied.
-//
-// Local and cross-project edges are separated deliberately. Passing an
-// external reference like "@auth:task-signup" to the local state lookup
-// returns "pending" — not because the work is pending, but because no such
-// local task exists — which silently pinned the task as blocked forever with
-// no way to resolve it and no explanation.
-func isUnlocked(task planning.Task, state *planning.ExecutionState, resolver ExternalStatusResolver) bool {
-	for _, depID := range task.LocalDependencies() {
-		if !state.GetTaskStatus(depID).IsComplete() {
-			return false
-		}
-	}
-
-	for _, ref := range task.ExternalDependencies() {
-		// Without a resolver the honest answer is "cannot confirm", and an
-		// unconfirmed dependency blocks. Reporting ready would hand an agent
-		// work whose prerequisite may not exist.
-		if resolver == nil {
-			return false
-		}
-		status, found := resolver.ExternalTaskStatus(ref.Project, ref.TaskID)
-		if !found || !status.IsComplete() {
-			return false
-		}
-	}
-
-	return true
 }

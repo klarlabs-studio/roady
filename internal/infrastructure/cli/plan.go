@@ -53,11 +53,9 @@ var planGenerateCmd = &cobra.Command{
 		fmt.Printf("Tasks generated: %d\n", len(plan.Tasks))
 
 		state, _ := services.Workspace.Repo.LoadState()
+		board := services.Plan.Board(plan, state)
 		for _, t := range plan.Tasks {
-			status := "pending"
-			if res, ok := state.TaskStates[t.ID]; ok {
-				status = string(res.Status)
-			}
+			status := board.View(t).Word()
 			fmt.Printf("- [%s] %s (Priority: %s, Estimate: %s)\n", status, t.Title, t.Priority, t.Estimate)
 		}
 		return nil
