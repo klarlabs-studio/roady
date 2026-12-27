@@ -734,7 +734,7 @@ func (s *CaptureService) applyTasks(tasks []CaptureTask, sp *spec.ProductSpec, p
 		if isNew {
 			decisions.enter(task, ct)
 		}
-		if err := decisions.decide(plan, task, ct, isNew); err != nil {
+		if err := decisions.decide(plan, task, ct); err != nil {
 			result.Rejected = append(result.Rejected, CaptureRejection{Item: item, Reason: err.Error()})
 			continue
 		}

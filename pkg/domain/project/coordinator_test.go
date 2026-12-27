@@ -312,7 +312,7 @@ func TestCoordinator_UnblockTask(t *testing.T) {
 	stateRepo := &mockStateRepo{state: state}
 	publisher := &mockPublisher{}
 
-	coord := NewCoordinator(&mockPlanRepo{}, stateRepo, publisher)
+	coord := NewCoordinator(nil, stateRepo, publisher)
 
 	err := coord.UnblockTask(context.Background(), "task-1")
 	if err != nil {
@@ -472,7 +472,7 @@ func TestCoordinator_BlockTask_InvalidTransition(t *testing.T) {
 func TestCoordinator_UnblockTask_NoState(t *testing.T) {
 	stateRepo := &mockStateRepo{state: nil}
 
-	coord := NewCoordinator(&mockPlanRepo{}, stateRepo, nil)
+	coord := NewCoordinator(nil, stateRepo, nil)
 
 	err := coord.UnblockTask(context.Background(), "task-1")
 	if err != ErrNoState {
@@ -485,7 +485,7 @@ func TestCoordinator_UnblockTask_InvalidTransition(t *testing.T) {
 	state.TaskStates["task-1"] = planning.TaskResult{Status: planning.StatusInProgress}
 	stateRepo := &mockStateRepo{state: state}
 
-	coord := NewCoordinator(&mockPlanRepo{}, stateRepo, nil)
+	coord := NewCoordinator(nil, stateRepo, nil)
 
 	err := coord.UnblockTask(context.Background(), "task-1")
 	if err == nil {

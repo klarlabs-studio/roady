@@ -122,7 +122,7 @@ func (tr triager) enter(task *planning.Task, ct CaptureTask) {
 
 // decide applies what the capture says about a task's decision, after its
 // other fields: accepting looks at the priority and labels just given.
-func (tr triager) decide(plan *planning.Plan, task *planning.Task, ct CaptureTask, isNew bool) error {
+func (tr triager) decide(plan *planning.Plan, task *planning.Task, ct CaptureTask) error {
 	if _, undecided := task.Undecided(); !undecided && ct.triage != nil && ct.triage.accept {
 		return fmt.Errorf("someone accepted %s meanwhile", task.ID)
 	}
@@ -146,7 +146,7 @@ func (tr triager) decide(plan *planning.Plan, task *planning.Task, ct CaptureTas
 		// With accept the status says where the acceptance puts the task. Sent
 		// again it moves nothing: the task may have moved on since.
 		_, undecided := task.Undecided()
-		if !ct.Accept || (isNew && !undecided) {
+		if !ct.Accept || (!undecided && tr.tracker.isCreated("task:"+task.ID)) {
 			if err := task.MoveTo(status, tr.now, planning.NewBoard(plan, tr.state).Status(*task)); err != nil {
 				return err
 			}

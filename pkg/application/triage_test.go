@@ -1176,3 +1176,17 @@ func TestAPlannedTaskCanGoToTheBacklogAtOnce(t *testing.T) {
 		t.Errorf("it is in %s", got)
 	}
 }
+
+// The task of a new requirement is made just before the capture's own words
+// about it are applied, and is as new as one it adds itself.
+func TestTheTaskOfANewRequirementCanGoToTheBacklogAtOnce(t *testing.T) {
+	p := newTriageProject(t)
+	title, backlog := "New", "backlog"
+	p.do(application.CaptureDoc{
+		Features: []application.CaptureFeature{{ID: "new", Title: &title, Requirements: []application.CaptureRequirement{{ID: "n", Title: &title}}}},
+		Tasks:    []application.CaptureTask{{ID: "task-n", Accept: true, Status: &backlog}},
+	}, nil)
+	if got := p.status("task-n"); got != planning.BoardBacklog {
+		t.Errorf("it is in %s", got)
+	}
+}

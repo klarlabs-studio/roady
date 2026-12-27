@@ -445,9 +445,11 @@ func (c *Coordinator) UnblockTask(ctx context.Context, taskID string) error {
 			Event:      "unblock",
 		}
 	}
-	plan, err := c.planRepo.Load(ctx)
-	if err != nil {
-		return fmt.Errorf("load plan: %w", err)
+	var plan *planning.Plan
+	if c.planRepo != nil {
+		if plan, err = c.planRepo.Load(ctx); err != nil {
+			return fmt.Errorf("load plan: %w", err)
+		}
 	}
 
 	state.SetTaskStatus(taskID, planning.StatusPending)
