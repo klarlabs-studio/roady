@@ -2,6 +2,7 @@ package drift
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
@@ -38,10 +39,10 @@ type Commit struct {
 	Squashed []string `json:"-"`
 }
 
-// Subjects returns every subject the commit stands for: its own, and those
-// of the commits squashed into it.
+// Subjects returns every subject the commit stands for: those of the commits
+// squashed into it, which came first, and its own.
 func (c Commit) Subjects() []string {
-	return append([]string{c.Subject}, c.Squashed...)
+	return append(slices.Clone(c.Squashed), c.Subject)
 }
 
 // Staleness thresholds. A plan is called stale when the repository has moved

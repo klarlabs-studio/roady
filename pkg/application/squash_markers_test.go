@@ -138,3 +138,18 @@ func TestSyncReadsRepeatedMarkers(t *testing.T) {
 		t.Errorf("t1 is %s", got)
 	}
 }
+
+// The title of a squashed pull request comes after its commits: its task can
+// wait for theirs.
+func TestSyncReadsTheTitleOfASquashLast(t *testing.T) {
+	git := branchWithTwoTasks(t)
+	git("commit", "-q", "--allow-empty", "-m", "feat: all [roady:t3] (#7)", "-m", "* one [roady:t1]\n\n* two [roady:t2]")
+	repo, svc := threeTaskService(t)
+	repo.Plan.Tasks[2].DependsOn = []string{"t1", "t2"}
+	if _, err := svc.SyncMarkers(1); err != nil {
+		t.Fatal(err)
+	}
+	if got := repo.State.GetTaskStatus("t3"); got != planning.StatusDone {
+		t.Errorf("t3 is %s", got)
+	}
+}

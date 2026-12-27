@@ -87,13 +87,13 @@ func gitHubSquashSubjects(body string) []string {
 	var subjects []string
 	for i, paragraph := range strings.Split(strings.TrimSpace(strings.ReplaceAll(body, "\r\n", "\n")), "\n\n") {
 		text, ok := strings.CutPrefix(strings.TrimSpace(paragraph), "* ")
-		if !ok || strings.Contains(text, "\n") {
+		if !ok || strings.Contains(text, "\n* ") {
 			if i == 0 {
 				return nil
 			}
 			continue
 		}
-		subjects = append(subjects, strings.TrimSpace(text))
+		subjects = append(subjects, strings.Join(strings.Fields(text), " "))
 	}
 	if len(subjects) < 2 {
 		return nil // GitHub lists the commits only when there are several
