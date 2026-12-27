@@ -21,6 +21,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cannot lose them ([ADR 0004](docs/adr/0004-tasks-and-labels.md)).
 - **`roady task list --status open`** lists everything not done yet.
 
+### Fixed
+
+- **A capture no longer accepts drift.** After an edit of `spec.yaml` by hand,
+  adding any task or goal replaced the spec lock, so the edit stopped being
+  reported without anyone accepting it. The lock now stays until `roady drift
+  accept`.
+- **`roady split` never writes into a task that exists.** A part whose id
+  another task holds gets its own id, and splitting a task the same way twice
+  is refused with the reason.
+
 ## [0.31.0] - 2026-12-26
 
 Several agents and people can now write to one project on the same machine

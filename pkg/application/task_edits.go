@@ -201,15 +201,18 @@ func SplitTaskDoc(plan *planning.Plan, id string, parts []string, sequential boo
 	var doc CaptureDoc
 	ids := make([]string, 0, len(titles))
 	used := map[string]bool{id: true}
-	// An id another task already holds under a different title is taken, too:
-	// the part would replace that task.
-	taken := func(pid, title string) bool {
-		other, exists := findTask(plan, pid)
-		return used[pid] || (exists && !strings.EqualFold(strings.TrimSpace(other.Title), title))
-	}
 	for i, title := range titles {
 		pid := base + "-" + shortSlug(title)
-		for n := 2; taken(pid, title); n++ {
+		for n := 2; ; n++ {
+			// A part is a new task. It never takes the id of one that exists,
+			// which it would overwrite.
+			other, exists := findTask(plan, pid)
+			if exists && strings.EqualFold(strings.TrimSpace(other.Title), title) {
+				return CaptureDoc{}, nil, fmt.Errorf("%s already exists with the title %q: %s looks split already; give the part another title, or make the task wait for it with `roady edit %s --add-dep %s`", pid, title, id, id, pid)
+			}
+			if !exists && !used[pid] {
+				break
+			}
 			pid = fmt.Sprintf("%s-%s-%d", base, shortSlug(title), n)
 		}
 		used[pid] = true
