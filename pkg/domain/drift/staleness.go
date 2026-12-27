@@ -33,6 +33,15 @@ type RepoActivity struct {
 type Commit struct {
 	Hash    string `json:"hash"`
 	Subject string `json:"subject"`
+	// Squashed are the subjects of the commits a squash merge folded into
+	// this one.
+	Squashed []string `json:"-"`
+}
+
+// Subjects returns every subject the commit stands for: its own, and those
+// of the commits squashed into it.
+func (c Commit) Subjects() []string {
+	return append([]string{c.Subject}, c.Squashed...)
 }
 
 // Staleness thresholds. A plan is called stale when the repository has moved

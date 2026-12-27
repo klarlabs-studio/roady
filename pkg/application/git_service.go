@@ -5,10 +5,11 @@ import (
 	"fmt"
 	"os/exec"
 	"regexp"
-	"strings"
+	"slices"
 	"time"
 
 	"github.com/felixgeelhaar/roady/pkg/domain"
+	"github.com/felixgeelhaar/roady/pkg/domain/drift"
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 )
 
@@ -35,7 +36,7 @@ func (s *GitService) SyncMarkers(n int) ([]string, error) {
 	defer cancel()
 
 	// #nosec G204 -- n is bounds-checked integer, safe for command line
-	cmd := exec.CommandContext(ctx, "git", "log", "-n", fmt.Sprintf("%d", n), "--pretty=format:%H|%s")
+	cmd := exec.CommandContext(ctx, "git", "log", "-n", fmt.Sprintf("%d", n), drift.CommitLogFormat)
 	out, err := cmd.Output()
 	if err != nil {
 		if ctx.Err() == context.DeadlineExceeded {
@@ -44,27 +45,32 @@ func (s *GitService) SyncMarkers(n int) ([]string, error) {
 		return nil, fmt.Errorf("failed to read git log: %w", err)
 	}
 
-	lines := strings.Split(string(out), "\n")
 	results := []string{}
-
-	for _, line := range lines {
-		// The subject is everything after the first separator; a subject may
-		// itself contain one.
-		hash, message, ok := strings.Cut(line, "|")
-		if !ok {
-			continue
-		}
+	for _, commit := range drift.ParseCommitLog(string(out)) {
 		// A commit may name several tasks; each is completed.
-		for _, m := range roadyMarker.FindAllStringSubmatch(message, -1) {
-			results = append(results, s.syncTask(m[1], hash))
+		for _, id := range markedTasks(commit) {
+			results = append(results, s.syncTask(id, commit.Hash))
 		}
 	}
-
 	return results, nil
 }
 
 // roadyMarker matches a [roady:<task-id>] marker in a commit subject.
 var roadyMarker = regexp.MustCompile(`\[roady:([^\]\s]+)\]`)
+
+// markedTasks returns the tasks a commit's markers name, each once: those in
+// its subject and in the subjects a squash merge folded into it.
+func markedTasks(commit drift.Commit) []string {
+	var ids []string
+	for _, subject := range commit.Subjects() {
+		for _, m := range roadyMarker.FindAllStringSubmatch(subject, -1) {
+			if !slices.Contains(ids, m[1]) {
+				ids = append(ids, m[1])
+			}
+		}
+	}
+	return ids
+}
 
 // syncTask applies one marker: it links the commit to a finished task, or
 // starts (when never started) and completes an open one, and says which.

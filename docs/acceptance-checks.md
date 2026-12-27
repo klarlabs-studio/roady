@@ -112,7 +112,7 @@ when it has
 
 1. an acceptance check that passes now, and
 2. a linked commit — recorded by `roady git sync` from a `[roady:<task-id>]`
-   marker, or passed with `roady task complete <id> --evidence <sha>`.
+   marker in the subject (also after a squash merge), or passed with `roady task complete <id> --evidence <sha>`.
 
 ```yaml
 # .roady/policy.yaml

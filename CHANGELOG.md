@@ -21,6 +21,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cannot lose them ([ADR 0004](docs/adr/0004-tasks-and-labels.md)).
 - **`roady task list --status open`** lists everything not done yet.
 
+### Fixed
+
+- **`roady git sync` finds the markers of a squash merge.** GitHub and
+  `git merge --squash` move the subjects of the branch's commits into the body
+  of one commit, where sync, drift and `roady git suggest` did not look: none
+  of the branch's tasks was completed. A marker in the text of an ordinary
+  commit still claims nothing.
+
 ## [0.31.0] - 2026-12-26
 
 Several agents and people can now write to one project on the same machine
