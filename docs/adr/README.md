@@ -9,3 +9,4 @@ Larger designs with options and rollout live in [`../rfcs/`](../rfcs/).
 | [0002](0002-spec-hash-v2.md) | Versioned spec hash (v2) covering every intent field, with an explicit, audited migration | accepted |
 | [0003](0003-claim-ownership.md) | A claim is a lease held by an identity and fenced by a token; only the live holder moves the task | accepted |
 | [0004](0004-tasks-and-labels.md) | Tasks and labels in groups; plain tasks need no approval; new task fields live in `.roady/tasks.json`, which an older roady cannot damage | accepted |
+| [0005](0005-projects-and-initiatives.md) | Optional projects with milestones and updates in the repository; initiatives across repositories in the user's own store | accepted |
