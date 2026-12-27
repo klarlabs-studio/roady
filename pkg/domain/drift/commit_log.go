@@ -5,19 +5,23 @@ import (
 	"strings"
 )
 
-// CommitLogFormat is the git log --format that ParseCommitLog reads: hash,
-// subject and body, with separators no message contains.
-const CommitLogFormat = "--format=%H%x1f%s%x1f%b%x1e"
+// CommitLogArgs are the git log arguments whose output ParseCommitLog reads.
+// NUL ends a commit: it is the one character a message cannot contain, so a
+// commit's text cannot pass for another commit.
+func CommitLogArgs() []string {
+	return []string{"log", "-z", "--format=%H%n%s%n%b"}
+}
 
-// ParseCommitLog reads the output of git log with CommitLogFormat.
+// ParseCommitLog reads the output of git log with CommitLogArgs.
 func ParseCommitLog(out string) []Commit {
 	commits := []Commit{}
-	for record := range strings.SplitSeq(out, "\x1e") {
-		fields := strings.SplitN(strings.TrimLeft(record, "\n"), "\x1f", 3)
-		if len(fields) != 3 || fields[0] == "" {
+	for record := range strings.SplitSeq(out, "\x00") {
+		hash, message, ok := strings.Cut(record, "\n")
+		if !ok || hash == "" {
 			continue
 		}
-		commits = append(commits, Commit{Hash: fields[0], Subject: fields[1], Squashed: squashedSubjects(fields[1], fields[2])})
+		subject, body, _ := strings.Cut(message, "\n")
+		commits = append(commits, Commit{Hash: hash, Subject: subject, Squashed: squashedSubjects(subject, body)})
 	}
 	return commits
 }
@@ -32,26 +36,58 @@ var pullRequestTitle = regexp.MustCompile(`\(#\d+\)$`)
 // into one, nil for any other commit. Only the two known layouts count: text
 // in a commit's body is prose, and a marker mentioned there claims nothing.
 func squashedSubjects(subject, body string) []string {
-	var subjects []string
 	switch {
 	case subject == gitSquashSubject:
-		// As git log prints them: "commit <hash>", headers, then the
-		// message indented by four spaces, its subject first.
-		wanted := false
-		for line := range strings.Lines(body) {
-			if strings.HasPrefix(line, "commit ") {
-				wanted = true
-			} else if text, ok := strings.CutPrefix(line, "    "); ok && wanted {
-				subjects = append(subjects, strings.TrimSpace(text))
-				wanted = false
-			}
-		}
+		return gitSquashSubjects(body)
 	case pullRequestTitle.MatchString(subject):
-		for line := range strings.Lines(body) {
-			if text, ok := strings.CutPrefix(line, "* "); ok {
-				subjects = append(subjects, strings.TrimSpace(text))
-			}
+		return gitHubSquashSubjects(body)
+	}
+	return nil
+}
+
+// gitSquashSubjects reads commits as git log prints them: "commit <hash>",
+// headers, then the message indented by four spaces. Its first paragraph is
+// the subject.
+func gitSquashSubjects(body string) []string {
+	var subjects, subject []string
+	wanted := false
+	end := func() {
+		if len(subject) > 0 {
+			subjects = append(subjects, strings.Join(subject, " "))
+			subject, wanted = nil, false
 		}
+	}
+	for line := range strings.SplitSeq(body, "\n") {
+		text, indented := strings.CutPrefix(line, "    ")
+		text = strings.TrimSpace(text)
+		switch {
+		case strings.HasPrefix(line, "commit "):
+			end()
+			wanted = true
+		case indented && text != "" && wanted:
+			subject = append(subject, text)
+		default:
+			end()
+		}
+	}
+	end()
+	return subjects
+}
+
+// gitHubSquashSubjects reads "* <subject>" entries, each a paragraph of its
+// own, the first at the start. A list inside a commit's text has its items on
+// neighbouring lines and is left alone.
+func gitHubSquashSubjects(body string) []string {
+	var subjects []string
+	for i, paragraph := range strings.Split(strings.TrimSpace(strings.ReplaceAll(body, "\r\n", "\n")), "\n\n") {
+		text, ok := strings.CutPrefix(strings.TrimSpace(paragraph), "* ")
+		if !ok || strings.Contains(text, "\n") {
+			if i == 0 {
+				return nil
+			}
+			continue
+		}
+		subjects = append(subjects, strings.TrimSpace(text))
 	}
 	return subjects
 }

@@ -36,7 +36,7 @@ func (s *GitService) SyncMarkers(n int) ([]string, error) {
 	defer cancel()
 
 	// #nosec G204 -- n is bounds-checked integer, safe for command line
-	cmd := exec.CommandContext(ctx, "git", "log", "-n", fmt.Sprintf("%d", n), drift.CommitLogFormat)
+	cmd := exec.CommandContext(ctx, "git", append(drift.CommitLogArgs(), "-n", fmt.Sprintf("%d", n))...)
 	out, err := cmd.Output()
 	if err != nil {
 		if ctx.Err() == context.DeadlineExceeded {

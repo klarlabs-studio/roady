@@ -48,8 +48,8 @@ func (g *GitActivityInspector) ActivitySince(since time.Time) drift.RepoActivity
 
 	// The commits themselves, so a caller can leave out the ones a task
 	// claims. Without them the count stands as it is.
-	if out, logErr := g.run("log", drift.CommitLogFormat,
-		"--since="+since.Format(time.RFC3339), "HEAD", "--", ".", ":(exclude).roady"); logErr == nil {
+	if out, logErr := g.run(append(drift.CommitLogArgs(),
+		"--since="+since.Format(time.RFC3339), "HEAD", "--", ".", ":(exclude).roady")...); logErr == nil {
 		activity.Commits = drift.ParseCommitLog(out)
 	}
 

@@ -202,7 +202,7 @@ func (s *GitService) Link(ref, taskID, actor string) (hash string, linked bool, 
 // commitsSince lists commits touching anything outside .roady/ since t,
 // newest first — the commits staleness counts.
 func commitsSince(t time.Time) ([]drift.Commit, error) {
-	args := []string{"log", drift.CommitLogFormat}
+	args := drift.CommitLogArgs()
 	if !t.IsZero() {
 		args = append(args, "--since="+t.Format(time.RFC3339))
 	}
