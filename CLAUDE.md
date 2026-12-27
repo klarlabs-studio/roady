@@ -9,7 +9,10 @@ The product is three things: **capture** intent at any size, **keep** the
 agent on it across sessions and compaction, and **prove** work done with
 acceptance checks and a hash-chained audit log. Anything that does not serve
 those was removed (billing, teams/org, tracker sync, messaging, debt,
-forecasting, dashboards); do not reintroduce it.
+forecasting, dashboards); do not reintroduce it. One exception, decided by the
+owner: initiatives collect projects across repositories and report how they are
+going ([ADR 0005](docs/adr/0005-projects-and-initiatives.md)). It holds for
+initiatives only. roady gives out figures; it draws nothing.
 
 ## Build & Test Commands
 
