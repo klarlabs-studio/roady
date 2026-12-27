@@ -336,19 +336,92 @@ func TestPartsTakeOverTheDecision(t *testing.T) {
 	p := newTriageProject(t)
 	waiting := p.add(application.AddTask{Title: "Waiting"})
 	accepted := p.add(application.AddTask{Title: "Accepted", Priority: "high", Labels: []string{"bug"}, Accept: true})
-	for _, id := range []string{waiting, accepted, "old"} {
-		doc, parts, err := application.SplitTaskDoc(p.plan(), id, []string{"one", "two"}, false)
-		p.do(doc, err)
-		for _, part := range parts {
-			if got := p.status(part); got != planning.BoardTriage {
-				t.Errorf("part of %s is in %s: it is a new task like any other", id, got)
+	backlog := p.add(application.AddTask{Title: "Later", Priority: "high", Labels: []string{"bug"}, Accept: true, Backlog: true})
+	started := p.add(application.AddTask{Title: "Once started", Priority: "high", Labels: []string{"bug"}, Accept: true, Backlog: true})
+	for _, event := range []string{"start", "stop"} {
+		if err := p.task.TransitionTask(started, event, "ana", ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for id, want := range map[string]planning.BoardStatus{waiting: planning.BoardTriage, accepted: planning.BoardTodo, "old": planning.BoardTodo,
+		backlog: planning.BoardBacklog, started: planning.BoardTodo} {
+		for _, part := range p.split(id) {
+			if got := p.status(part); got != want {
+				t.Errorf("part of %s is in %s, want %s", id, got, want)
 			}
 		}
 	}
 	if needs := p.plan().TriageNeeds(p.get(waiting + "-one")); len(needs) != 2 {
 		t.Errorf("a part of a task without a priority needs %v", needs)
 	}
-	p.do(application.AcceptTaskDoc(p.plan(), accepted+"-one", application.AcceptTask{})) // has priority and label
+	if by := p.get(accepted + "-one").Triage.AcceptedBy; by != "ana" {
+		t.Errorf("accepted by %q", by)
+	}
+	if err := p.start("task-r"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (p triageProject) split(id string) []string {
+	p.t.Helper()
+	res, parts, err := application.NewCaptureService(p.repo, application.NewAuditService(p.repo)).
+		Split(id, []string{"one", "two"}, false, application.CaptureOptions{Actor: "ana"})
+	if err != nil || len(res.Rejected) > 0 {
+		p.t.Fatalf("split %s: %v %+v", id, err, res)
+	}
+	return parts
+}
+
+// changeWhenLocked changes the plan just before a split gets its lock.
+type changeWhenLocked struct {
+	*storage.FilesystemRepository
+	change func()
+}
+
+func (r *changeWhenLocked) WithIntentLock(fn func() error) error {
+	if f := r.change; f != nil {
+		r.change = nil
+		f()
+	}
+	return r.FilesystemRepository.WithIntentLock(fn)
+}
+
+// A split works with the task as it is when it is written.
+func TestSplitSeesWhatHappenedMeanwhile(t *testing.T) {
+	split := func(p triageProject, id string, change func()) ([]string, error) {
+		repo := &changeWhenLocked{FilesystemRepository: p.repo, change: change}
+		res, parts, err := application.NewCaptureService(repo, nil).Split(id, []string{"one", "two"}, false, application.CaptureOptions{Actor: "ana"})
+		if err == nil && len(res.Rejected) > 0 {
+			t.Fatalf("%+v", res.Rejected)
+		}
+		return parts, err
+	}
+
+	p := newTriageProject(t)
+	if parts, err := split(p, "old", func() { p.do(application.DeclineTaskDoc(p.plan(), "old", "no")) }); err == nil {
+		t.Errorf("split a task that was declined into %v", parts)
+	}
+
+	id := p.add(application.AddTask{Title: "Crash"})
+	parts, err := split(p, id, func() {
+		p.do(application.AcceptTaskDoc(p.plan(), id, application.AcceptTask{Priority: "high", Labels: []string{"bug"}}))
+		p.do(application.EditTaskDoc(p.plan(), id, application.EditTask{AddDeps: []string{"task-r"}}))
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, part := range parts {
+		got := p.get(part)
+		if p.status(part) != planning.BoardTodo || got.Priority != planning.PriorityHigh || !slices.Equal(got.Labels, []string{"Bug"}) || !slices.Equal(got.DependsOn, []string{"task-r"}) {
+			t.Errorf("%+v", got)
+		}
+	}
+
+	other := p.add(application.AddTask{Title: "Big"})
+	parts, err = split(p, other, func() { p.add(application.AddTask{Title: "Somebody's", ID: other + "-one"}) })
+	if err != nil || slices.Contains(parts, other+"-one") || p.get(other+"-one").Title != "Somebody's" {
+		t.Errorf("%v %v: a part took the id of a task added meanwhile", parts, err)
+	}
 }
 
 func TestPlanGenerateKeepsDecisions(t *testing.T) {
@@ -1188,5 +1261,34 @@ func TestTheTaskOfANewRequirementCanGoToTheBacklogAtOnce(t *testing.T) {
 	}, nil)
 	if got := p.status("task-n"); got != planning.BoardBacklog {
 		t.Errorf("it is in %s", got)
+	}
+}
+
+// Only Split looks at the task under the lock. A document made before it knows
+// an older decision, so its parts are new tasks like any other.
+func TestPartsFromADocumentStartInTriage(t *testing.T) {
+	p := newTriageProject(t)
+	doc, parts, err := application.SplitTaskDoc(p.plan(), "old", []string{"one", "two"}, false)
+	p.do(doc, err)
+	for _, part := range parts {
+		if got := p.status(part); got != planning.BoardTriage {
+			t.Errorf("%s is in %s", part, got)
+		}
+	}
+}
+
+func TestSplitCountsTheRealParts(t *testing.T) {
+	p := newTriageProject(t)
+	_, parts, err := application.NewCaptureService(p.repo, application.NewAuditService(p.repo)).
+		Split("old", []string{"one", " ", "two"}, false, application.CaptureOptions{Actor: "ana"})
+	if err != nil || len(parts) != 2 {
+		t.Fatalf("%v %v", parts, err)
+	}
+	history, err := p.task.TaskHistory("old")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if text := application.RenderHistory("old", history); !strings.Contains(text, "Split old into 2 parts") {
+		t.Errorf("%s", text)
 	}
 }

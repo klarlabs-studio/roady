@@ -191,10 +191,11 @@ blocked when a task it depends on is open, or when someone gave a reason with
   happens to it here: canceled and reopened, it is in Todo, not in Triage.
   Otherwise decline, reopen and accept would be a way around the approval. A
   plain task that becomes the task of a new requirement needs it from then on.
-- Three parts follow as changes of their own: **duplicate**, the parts of a split
-  task taking over its decision, and what a decision means for tasks of other
-  projects. Until then a duplicate is declined with a reason, the parts start in
-  Triage, and a canceled task of another project still blocks.
+- Two parts follow as changes of their own: **duplicate**, and what a decision
+  means for tasks of other projects. Until then a duplicate is declined with a
+  reason, and a canceled task of another project still blocks.
+- A split is worked out under the lock, from the task as it is then. Otherwise
+  the parts of a task that was just declined would be accepted.
 - `verify` and `roady task accept` stay as they are and do not change Done.
 
 One call can add and accept: `roady add "Crash" -p high --label bug --accept`.

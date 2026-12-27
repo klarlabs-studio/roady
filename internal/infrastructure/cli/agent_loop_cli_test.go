@@ -85,11 +85,7 @@ func TestAgentLoopThroughTheCLI(t *testing.T) {
 	if out, err = runRoady(t, "", "edit", "task-handle-an-empty-file", "--estimate", "2h", "--json"); err != nil || !strings.Contains(out, `"task:task-handle-an-empty-file"`) {
 		t.Fatalf("edit: %v\n%s", err, out)
 	}
-	if out, err = runRoady(t, "", "split", "task-handle-an-empty-file", "Detect it", "Say so", "--dry-run"); err != nil || strings.Contains(out, "roady triage accept") {
-		t.Fatalf("split --dry-run made no parts to accept: %v\n%s", err, out)
-	}
-	_ = splitCmd.Flags().Set("dry-run", "false")
-	if out, err = runRoady(t, "", "split", "task-handle-an-empty-file", "Detect it", "Say so", "--sequential"); err != nil || !strings.Contains(out, "Split task-handle-an-empty-file into 2 parts") || !strings.Contains(out, "roady triage accept") {
+	if out, err = runRoady(t, "", "split", "task-handle-an-empty-file", "Detect it", "Say so", "--sequential"); err != nil || !strings.Contains(out, "Split task-handle-an-empty-file into 2 parts") {
 		t.Fatalf("split: %v\n%s", err, out)
 	}
 	if out, err = runRoady(t, "", "move", "task-handle-an-empty-file", "--feature", "pdf", "--dry-run"); err != nil {

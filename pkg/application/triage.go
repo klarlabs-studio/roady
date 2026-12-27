@@ -18,6 +18,7 @@ import (
 // triageStep is what happens to a task's decision in a capture. It is set by
 // the builders below, not by a document.
 type triageStep struct {
+	partOf string // the task it is a part of, whose decision it takes over
 	// accept refuses a task that someone else decided about meanwhile.
 	accept bool
 	cancel bool
@@ -113,9 +114,18 @@ func (tr triager) planned(ct CaptureTask, featureID string) bool {
 	return imported && slices.ContainsFunc(tr.doc.Features, func(f CaptureFeature) bool { return f.ID == featureID })
 }
 
-// enter puts a new task into triage, unless the plan's approval decides.
-func (tr triager) enter(task *planning.Task, ct CaptureTask) {
-	if !tr.planned(ct, task.FeatureID) {
+// enter decides where a new task starts: a part of a split task where that one
+// is, any other in triage, unless the plan's approval decides about it.
+func (tr triager) enter(plan *planning.Plan, task *planning.Task, ct CaptureTask) {
+	switch {
+	case ct.triage != nil && ct.triage.partOf != "":
+		whole, _ := findTask(plan, ct.triage.partOf)
+		task.Triage = whole.Triage.Clone()
+		if whole.Triage != nil && whole.Triage.Status == planning.TriageBacklog && planning.NewBoard(plan, tr.state).Status(whole) != planning.BoardBacklog {
+			// Started from the backlog once, so it is in Todo.
+			_ = task.MoveTo(planning.BoardTodo, tr.now, planning.BoardBacklog)
+		}
+	case !tr.planned(ct, task.FeatureID):
 		task.EnterTriage(tr.now, false)
 	}
 }
@@ -165,6 +175,8 @@ func (tr triager) decide(plan *planning.Plan, task *planning.Task, ct CaptureTas
 		return task.Cancel(tr.opts.Actor, tr.now, step.reason, tr.state.GetTaskStatus(task.ID))
 	case step.reopen:
 		return task.ReopenCanceled(tr.now)
+	case step.partOf != "":
+		return nil
 	}
 	return task.Snooze(step.snooze, time.Now())
 }
