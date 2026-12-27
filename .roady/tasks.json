@@ -12,10 +12,12 @@
   ],
   "tasks": {
     "task-capture-file-argument": {"labels":["Bug"]},
+    "task-capture-keeps-drift": {"labels":["Bug"]},
     "task-import-github-issues": {"labels":["Feature"]},
     "task-labels": {"labels":["Feature"]},
     "task-merge-trials": {"labels":["Maintenance"]},
     "task-plain-tasks-need-no-approval": {"labels":["Improvement"]},
+    "task-regular-files-only": {"labels":["Security"]},
     "task-spec-removal-proposal": {"labels":["Maintenance"]}
   }
 }

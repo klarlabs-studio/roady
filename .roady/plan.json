@@ -1005,7 +1005,8 @@
       "priority": "medium",
       "estimate": "",
       "depends_on": [
-        "task-labels"
+        "task-labels",
+        "task-merge-trials"
       ],
       "feature_id": "",
       "goal": "goal-tasks-live-in-roady",
@@ -1016,9 +1017,11 @@
       "id": "task-merge-trials",
       "title": "Prove task edits on parallel branches, squash merges and worktrees",
       "description": "Tests on real git for two branches that both add tasks, the roady marker after a squash merge, and two worktrees at once. Includes a merge for plan.json and tasks.json, which conflict when both branches add a task.",
-      "priority": "medium",
+      "priority": "high",
       "estimate": "",
-      "depends_on": [],
+      "depends_on": [
+        "task-plain-tasks-need-no-approval"
+      ],
       "feature_id": "",
       "goal": "goal-tasks-live-in-roady",
       "origin": "human",
@@ -1031,7 +1034,8 @@
       "priority": "high",
       "estimate": "",
       "depends_on": [
-        "task-labels"
+        "task-labels",
+        "task-capture-keeps-drift"
       ],
       "feature_id": "",
       "goal": "goal-tasks-live-in-roady",
@@ -1049,10 +1053,37 @@
       "goal": "goal-tasks-live-in-roady",
       "origin": "human",
       "source": {}
+    },
+    {
+      "id": "task-capture-keeps-drift",
+      "title": "A capture does not accept spec drift, and a split never writes into an existing task",
+      "description": "",
+      "priority": "high",
+      "estimate": "",
+      "depends_on": [],
+      "feature_id": "",
+      "goal": "goal-tasks-live-in-roady",
+      "origin": "human",
+      "source": {},
+      "check": {
+        "run": "go test ./pkg/application -run 'OutstandingDrift|MovesTheLock|SplitNever'"
+      }
+    },
+    {
+      "id": "task-regular-files-only",
+      "title": "Read and write .roady files only when they are regular files",
+      "description": "The same rule for every file in .roady, in one place.",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [],
+      "feature_id": "",
+      "goal": "goal-tasks-live-in-roady",
+      "origin": "human",
+      "source": {}
     }
   ],
   "approval_status": "approved",
   "created_at": "2026-01-31T18:00:00+01:00",
-  "updated_at": "2026-12-27T17:39:47.464815+01:00",
-  "version": 4
+  "updated_at": "2026-12-27T18:01:39.279291+01:00",
+  "version": 5
 }

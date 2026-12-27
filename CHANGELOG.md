@@ -23,6 +23,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A capture no longer accepts drift.** After an edit of `spec.yaml` by hand,
+  adding any task or goal replaced the spec lock, so the edit stopped being
+  reported without anyone accepting it. The lock now stays until `roady drift
+  accept`.
+- **`roady split` never writes into a task that exists.** A part whose id
+  another task holds gets its own id, and splitting a task the same way twice
+  is refused with the reason.
 - **`roady git sync` finds the markers of a squash merge.** GitHub and
   `git merge --squash` move the subjects of the branch's commits into the body
   of one commit, where sync, drift and `roady git suggest` did not look: none
