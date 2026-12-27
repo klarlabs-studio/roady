@@ -18,6 +18,7 @@ var configCmd = &cobra.Command{
 
 var configWizardCmd = &cobra.Command{
 	Use:   "wizard",
+	Args:  cobra.NoArgs,
 	Short: "Interactive configuration wizard for policy.yaml",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cwd, cErr := getProjectRoot()

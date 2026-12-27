@@ -20,9 +20,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are stored in `.roady/tasks.json`, so an older roady that rewrites the plan
   cannot lose them ([ADR 0004](docs/adr/0004-tasks-and-labels.md)).
 - **`roady task list --status open`** lists everything not done yet.
+- **`roady capture FILE`** reads the file, like `--file FILE`; `-` is stdin.
+
+### Changed
+
+- **Commands refuse arguments they do not take.** 30 commands dropped them
+  without a word; `roady mcp <path>` for one served another project than the
+  one named.
 
 ### Fixed
 
+- **`roady capture` no longer waits for ever.** It ignored a file named
+  without `--file` and read stdin instead. On a terminal it now says what to
+  type, and otherwise it gives up when nothing arrives on stdin within a
+  minute. `roady capture -` waits as long as it takes.
+- **A misspelt filter value is refused**, not ignored: `roady status --status`
+  and `--priority`, the same filters of the MCP tool `roady_status`, and
+  `roady drift detect --output`. `roady status --status pendign` listed every
+  task.
 - **A capture no longer accepts drift.** After an edit of `spec.yaml` by hand,
   adding any task or goal replaced the spec lock, so the edit stopped being
   reported without anyone accepting it. The lock now stays until `roady drift
@@ -30,6 +45,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`roady split` never writes into a task that exists.** A part whose id
   another task holds gets its own id, and splitting a task the same way twice
   is refused with the reason.
+- **`roady git sync` finds the markers of a squash merge.** GitHub and
+  `git merge --squash` move the subjects of the branch's commits into the body
+  of one commit, where sync, drift and `roady git suggest` did not look: none
+  of the branch's tasks was completed. A marker in the text of an ordinary
+  commit still claims nothing.
 
 ## [0.31.0] - 2026-12-26
 

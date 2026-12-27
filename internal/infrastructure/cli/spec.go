@@ -15,6 +15,7 @@ var specCmd = &cobra.Command{
 
 var specExplainCmd = &cobra.Command{
 	Use:   "explain",
+	Args:  cobra.NoArgs,
 	Short: "Emit a prompt that explains the current spec",
 	Long: `Assemble a prompt that explains the current specification.
 
@@ -64,6 +65,7 @@ var specImportCmd = &cobra.Command{
 
 var specValidateCmd = &cobra.Command{
 	Use:     "validate",
+	Args:    cobra.NoArgs,
 	Aliases: []string{"lint"},
 	Short:   "Validate the current specification (alias: lint)",
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -110,6 +112,7 @@ var reconcileSpec bool
 
 var specAnalyzeCmd = &cobra.Command{
 	Use:   "analyze [dir]",
+	Args:  cobra.MaximumNArgs(1),
 	Short: "Analyze a directory for markdown files and infer a product specification",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		dir := "."
@@ -176,6 +179,7 @@ var specAddCmd = &cobra.Command{
 
 var specReviewCmd = &cobra.Command{
 	Use:   "review",
+	Args:  cobra.NoArgs,
 	Short: "Emit a prompt asking your model to review the spec",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		services, err := loadServicesForCurrentDir()
@@ -196,6 +200,7 @@ var specLockChangeChecks bool
 
 var specLockCmd = &cobra.Command{
 	Use:   "lock",
+	Args:  cobra.NoArgs,
 	Short: "Re-capture the drift baseline from the current spec",
 	Long: `Re-capture spec.lock.json from spec.yaml, and reconcile state.json's
 project id with it.

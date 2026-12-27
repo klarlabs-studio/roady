@@ -22,8 +22,8 @@ import (
 // claim the rest.
 
 // CommitClaims indexes the ways a task claims a commit: a [roady:<task>]
-// marker in its subject naming a task in the plan, or its hash among a task's
-// evidence.
+// marker in its subject, or in one squashed into it, naming a task in the
+// plan, or its hash among a task's evidence.
 type CommitClaims struct {
 	tasks    map[string]bool
 	evidence map[string]string // hash or hash prefix → task
@@ -53,9 +53,9 @@ func NewCommitClaims(plan *planning.Plan, state *planning.ExecutionState) *Commi
 
 // Claim returns the task that claims commit, if one does.
 func (c *CommitClaims) Claim(commit drift.Commit) (string, bool) {
-	for _, m := range roadyMarker.FindAllStringSubmatch(commit.Subject, -1) {
-		if c.tasks[m[1]] {
-			return m[1], true
+	for _, id := range markedTasks(commit) {
+		if c.tasks[id] {
+			return id, true
 		}
 	}
 	hash := strings.ToLower(commit.Hash)
@@ -202,7 +202,7 @@ func (s *GitService) Link(ref, taskID, actor string) (hash string, linked bool, 
 // commitsSince lists commits touching anything outside .roady/ since t,
 // newest first — the commits staleness counts.
 func commitsSince(t time.Time) ([]drift.Commit, error) {
-	args := []string{"log", "--format=%H%x1f%s"}
+	args := drift.CommitLogArgs()
 	if !t.IsZero() {
 		args = append(args, "--since="+t.Format(time.RFC3339))
 	}
@@ -211,13 +211,7 @@ func commitsSince(t time.Time) ([]drift.Commit, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read git log: %w", err)
 	}
-	var commits []drift.Commit
-	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-		if hash, subject, ok := strings.Cut(line, "\x1f"); ok && hash != "" {
-			commits = append(commits, drift.Commit{Hash: hash, Subject: subject})
-		}
-	}
-	return commits, nil
+	return drift.ParseCommitLog(out), nil
 }
 
 // resolveCommit turns a ref into the full hash of a commit that exists.

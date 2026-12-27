@@ -12,6 +12,7 @@ import (
 
 var setupCmd = &cobra.Command{
 	Use:   "setup [target]",
+	Args:  cobra.MaximumNArgs(1),
 	Short: "Set Roady up for an AI coding agent (claude-code, codex, gemini, cursor, opencode, copilot, kiro)",
 	Long: `Configure Roady for an AI coding agent in this project.
 

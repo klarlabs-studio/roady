@@ -11,6 +11,7 @@ var completionCmd = &cobra.Command{
 
 var completionBashCmd = &cobra.Command{
 	Use:   "bash",
+	Args:  cobra.NoArgs,
 	Short: "Generate bash completion script",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return RootCmd.GenBashCompletionV2(cmd.OutOrStdout(), true)
@@ -19,6 +20,7 @@ var completionBashCmd = &cobra.Command{
 
 var completionZshCmd = &cobra.Command{
 	Use:   "zsh",
+	Args:  cobra.NoArgs,
 	Short: "Generate zsh completion script",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return RootCmd.GenZshCompletion(cmd.OutOrStdout())
@@ -27,6 +29,7 @@ var completionZshCmd = &cobra.Command{
 
 var completionFishCmd = &cobra.Command{
 	Use:   "fish",
+	Args:  cobra.NoArgs,
 	Short: "Generate fish completion script",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return RootCmd.GenFishCompletion(cmd.OutOrStdout(), true)
@@ -35,6 +38,7 @@ var completionFishCmd = &cobra.Command{
 
 var completionPowershellCmd = &cobra.Command{
 	Use:   "powershell",
+	Args:  cobra.NoArgs,
 	Short: "Generate powershell completion script",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return RootCmd.GenPowerShellCompletionWithDesc(cmd.OutOrStdout())

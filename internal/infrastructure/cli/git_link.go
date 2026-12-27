@@ -15,6 +15,7 @@ var (
 
 var gitSuggestCmd = &cobra.Command{
 	Use:   "suggest",
+	Args:  cobra.NoArgs,
 	Short: "Name the task each commit without a roady marker most likely served",
 	Long: `List commits since the plan was last updated that no task claims — no
 [roady:<task>] marker for a task in the plan, not linked as a task's evidence —

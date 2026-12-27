@@ -15,6 +15,7 @@ var policyCmd = &cobra.Command{
 
 var policyCheckCmd = &cobra.Command{
 	Use:   "check",
+	Args:  cobra.NoArgs,
 	Short: "Check if the current plan complies with policies",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cwd, err := getProjectRoot()
