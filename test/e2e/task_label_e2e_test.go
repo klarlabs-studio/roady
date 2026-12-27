@@ -52,7 +52,7 @@ func TestTaskLabelsCLI(t *testing.T) {
 	has(run("status", "--label", "p1"), "Filtered Tasks (1 matching)", "{Bug, P1}")
 	has(run("status", "--no-label", "bug"), "Filtered Tasks (1 matching)")
 	has(run("label", "list"), "Type", "Bug", "2 open", "Waiting for the reporter")
-	has(run("task", "history", "crash"), "labels")
+	has(run("task", "history", "crash"), "labels Bug, P1")
 
 	run("edit", "slow", "--drop-label", "needs info", "--add-label", "P2", "--create-labels")
 	has(run("task", "list", "--label", "p2"), "Slow list {Bug, P2}")

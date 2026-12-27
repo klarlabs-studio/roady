@@ -106,6 +106,9 @@ func describeTask(t map[string]any) string {
 	if deps := listOf(t["depends_on"]); len(deps) > 0 {
 		parts = append(parts, "after "+strings.Join(deps, ", "))
 	}
+	if labels := listOf(t["labels"]); len(labels) > 0 {
+		parts = append(parts, "labels "+strings.Join(labels, ", "))
+	}
 	if e := metaString(t, "estimate"); e != "" {
 		parts = append(parts, "estimate "+e)
 	}
