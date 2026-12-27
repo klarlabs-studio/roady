@@ -56,6 +56,10 @@ func applyEditVia(cmd *cobra.Command, ws *wiring.Workspace, doc application.Capt
 	if err != nil {
 		return MapError(err)
 	}
+	return printEdit(cmd, result, summary)
+}
+
+func printEdit(cmd *cobra.Command, result *application.CaptureResult, summary string) error {
 	out := cmd.OutOrStdout()
 	if editJSON {
 		enc := json.NewEncoder(out)
@@ -228,21 +232,21 @@ it was for everything that depends on it, and keeps its acceptance check as
 proof that the parts add up. --sequential chains the parts in order.`,
 	Args: cobra.MinimumNArgs(3),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		ws, plan, err := loadEditPlan()
+		ws, _, err := loadEditPlan()
 		if err != nil {
 			return err
 		}
-		doc, ids, err := application.SplitTaskDoc(plan, args[0], args[1:], splitSequential)
+		actor := resolveCurrentOwner(gitConfigUserName)
+		if actor == "" {
+			actor = "unknown-human"
+		}
+		summary := fmt.Sprintf("Split %s into %d parts", args[0], len(args)-1)
+		result, _, err := application.NewCaptureService(ws.Repo, ws.Audit).Split(args[0], args[1:], splitSequential,
+			application.CaptureOptions{Actor: actor, DryRun: editDryRun, Origin: planning.OriginHuman, Note: summary})
 		if err != nil {
-			return err
+			return MapError(err)
 		}
-		if err := applyEdit(cmd, ws, doc, false, fmt.Sprintf("Split %s into %d parts", args[0], len(ids))); err != nil {
-			return err
-		}
-		if !editJSON && !editDryRun {
-			_, _ = fmt.Fprintln(cmd.OutOrStdout(), "The parts wait in triage: accept each with `roady triage accept <task-id>` before starting it.")
-		}
-		return nil
+		return printEdit(cmd, result, summary)
 	},
 }
 

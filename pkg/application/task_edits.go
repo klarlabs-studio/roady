@@ -231,7 +231,7 @@ func SplitTaskDoc(plan *planning.Plan, id string, parts []string, sequential boo
 		}
 		feature := t.FeatureID
 		title := title
-		ct := CaptureTask{ID: pid, Title: &title, FeatureID: &feature, DependsOn: &deps}
+		ct := CaptureTask{ID: pid, Title: &title, FeatureID: &feature, DependsOn: &deps, triage: &triageStep{partOf: id}}
 		if t.Priority != "" && !needsPriority(t) {
 			pr := string(t.Priority)
 			ct.Priority = &pr

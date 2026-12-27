@@ -175,9 +175,33 @@ const (
 // from concurrent processes are applied one after the other, each to the
 // intent the previous one left.
 func (s *CaptureService) Capture(doc CaptureDoc, opts CaptureOptions) (*CaptureResult, error) {
+	return s.captureFrom(func() (CaptureDoc, error) { return doc, nil }, opts)
+}
+
+// Split breaks a task into parts and returns their ids. The parts are worked
+// out from the plan as it is under the lock, so they take over the decision,
+// priority, labels and dependencies the task has at that moment.
+func (s *CaptureService) Split(id string, parts []string, sequential bool, opts CaptureOptions) (*CaptureResult, []string, error) {
+	var ids []string
+	result, err := s.captureFrom(func() (doc CaptureDoc, err error) {
+		plan, err := s.repo.LoadPlan()
+		if err != nil {
+			return doc, fmt.Errorf("load plan: %w", err)
+		}
+		doc, ids, err = SplitTaskDoc(plan, id, parts, sequential)
+		return doc, err
+	}, opts)
+	return result, ids, err
+}
+
+// captureFrom captures the document build makes under the lock.
+func (s *CaptureService) captureFrom(build func() (CaptureDoc, error), opts CaptureOptions) (*CaptureResult, error) {
 	var result *CaptureResult
 	err := retryOnConflict(s.repo, func() error {
-		var err error
+		doc, err := build()
+		if err != nil {
+			return err
+		}
 		result, err = s.capture(doc, opts)
 		return err
 	})
@@ -732,7 +756,7 @@ func (s *CaptureService) applyTasks(tasks []CaptureTask, sp *spec.ProductSpec, p
 		}
 		task.Labels = labels
 		if isNew {
-			decisions.enter(task, ct)
+			decisions.enter(plan, task, ct)
 		}
 		if err := decisions.decide(plan, task, ct); err != nil {
 			result.Rejected = append(result.Rejected, CaptureRejection{Item: item, Reason: err.Error()})

@@ -157,8 +157,8 @@ tasks:
 These do not go through triage, because the plan's approval decides about them:
 the task of a requirement, tasks captured together with their new feature or
 requirement, and the steps of an imported plan file (unless `--feature`
-attaches them to a feature that exists). The parts of a split task are new tasks
-and start in triage. Tasks from before triage are in Todo.
+attaches them to a feature that exists). The parts of a split task take over
+its status, priority and labels. Tasks from before triage are in Todo.
 
 The decision is stored in `.roady/tasks.json`. For an older roady, which does
 not know triage, the task is also marked as blocked in `state.json`
