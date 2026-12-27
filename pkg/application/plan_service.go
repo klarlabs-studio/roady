@@ -102,73 +102,35 @@ func (s *PlanService) GeneratePlan(ctx context.Context) (*planning.Plan, error) 
 		}
 	}
 
-	// The links here are built from feat.ID above, so there is nothing for
-	// the resolver to repair or report.
-	plan, _, err := s.ReconcilePlan(heuristicTasks)
-	return plan, err
-}
-
-// UpdatePlan replaces the plan's tasks with a caller-supplied set, which is
-// how an external agent writes a plan back.
-//
-// The warnings it returns name links Roady could not make sense of. They are
-// not errors — the plan is written either way — but a caller that ignores
-// them has written a plan that drift will report as orphaned.
-func (s *PlanService) UpdatePlan(tasks []planning.Task) (*planning.Plan, []string, error) {
-	plan, warnings, err := s.ReconcilePlan(tasks)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	if err := s.audit.Log("plan.update_smart", "ai", map[string]any{
-		"plan_id":    plan.ID,
-		"spec_id":    plan.SpecID,
-		"task_count": len(tasks),
-	}); err != nil {
-		return nil, nil, fmt.Errorf("write audit log: %w", err)
-	}
-
-	return plan, warnings, nil
-}
-
-// ReconcilePlan merges new tasks with the existing plan state, returning any
-// feature links it could not resolve.
-func (s *PlanService) ReconcilePlan(proposedTasks []planning.Task) (*planning.Plan, []string, error) {
 	var plan *planning.Plan
-	var warnings []string
-	err := retryOnConflict(s.repo, func() error {
+	err = retryOnConflict(s.repo, func() error {
 		var err error
-		plan, warnings, err = s.reconcilePlan(proposedTasks)
+		plan, err = s.reconcile(heuristicTasks)
 		return err
 	})
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return plan, warnings, nil
+	return plan, nil
 }
 
-func (s *PlanService) reconcilePlan(proposedTasks []planning.Task) (*planning.Plan, []string, error) {
+// reconcile merges the tasks made from the spec into the plan and saves it.
+func (s *PlanService) reconcile(generated []planning.Task) (*planning.Plan, error) {
 	spec, err := s.repo.LoadSpec()
 	if err != nil {
-		return nil, nil, fmt.Errorf("load spec: %w", err)
+		return nil, fmt.Errorf("load spec: %w", err)
 	}
-
-	// Repair the task-to-feature links before anything is stored. Writing a
-	// task whose feature_id holds a title produces a plan that drift reports
-	// as orphaned the moment it is created, and the write is the last point
-	// at which Roady still knows enough to fix it.
-	warnings := resolveFeatureLinks(spec.Features, proposedTasks)
 
 	existingPlan, err := s.repo.LoadPlan()
 	if err != nil {
-		return nil, nil, fmt.Errorf("load plan: %w", err)
+		return nil, fmt.Errorf("load plan: %w", err)
 	}
 
-	newPlan, err := s.reconciler.Reconcile(existingPlan, proposedTasks, planning.ReconcileOptions{
+	newPlan, err := s.reconciler.Reconcile(existingPlan, generated, planning.ReconcileOptions{
 		SpecID: spec.ID,
 	})
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	if s.approvalSurvives(existingPlan, newPlan, spec) {
 		newPlan.ApprovalStatus = planning.ApprovalApproved
@@ -176,21 +138,21 @@ func (s *PlanService) reconcilePlan(proposedTasks []planning.Task) (*planning.Pl
 	guard := NewCheckGuard(s.repo, s.audit)
 	guarded := guard.Inspect(spec, newPlan)
 	if err := guard.Authorize(guarded, s.allowCheckChange); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 
 	if err := s.repo.SavePlan(newPlan); err != nil {
-		return nil, nil, fmt.Errorf("failed to save plan: %w", err)
+		return nil, fmt.Errorf("failed to save plan: %w", err)
 	}
 
 	if err := s.repo.SaveSpecLock(spec); err != nil {
-		return nil, nil, fmt.Errorf("save spec lock: %w", err)
+		return nil, fmt.Errorf("save spec lock: %w", err)
 	}
 	if err := guard.Record(guarded, "cli"); err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 
-	return newPlan, warnings, nil
+	return newPlan, nil
 }
 
 // AllowCheckChanges lets the next plan writes remove or change the check of

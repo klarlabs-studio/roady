@@ -72,17 +72,20 @@ func TestAllowedCheckChangeReopensDoneWork(t *testing.T) {
 	}
 }
 
-// The plan path: removing a task's check through plan_update.
-func TestPlanUpdateRefusesRemovingStartedCheck(t *testing.T) {
+// The plan path: a check removed from the requirement by hand goes from the
+// task when the plan is generated.
+func TestPlanGenerateRefusesRemovingStartedCheck(t *testing.T) {
 	repo := guardRepo(planning.StatusInProgress)
+	repo.Spec = &spec.ProductSpec{ID: "s", Title: "S", Features: []spec.Feature{{ID: "f", Title: "F",
+		Requirements: []spec.Requirement{{ID: "r", Title: "R"}}}}}
 	svc := application.NewPlanService(repo, application.NewAuditService(repo))
-	_, _, err := svc.UpdatePlan([]planning.Task{{ID: "task-r", Title: "R (F)", FeatureID: "f"}})
+	_, err := svc.GeneratePlan(t.Context())
 	var guarded *application.CheckChangeError
 	if !errors.As(err, &guarded) {
 		t.Fatalf("expected a refusal, got %v", err)
 	}
 	svc.AllowCheckChanges(true)
-	if _, _, err := svc.UpdatePlan([]planning.Task{{ID: "task-r", Title: "R (F)", FeatureID: "f"}}); err != nil {
+	if _, err := svc.GeneratePlan(t.Context()); err != nil {
 		t.Fatalf("allowed: %v", err)
 	}
 }

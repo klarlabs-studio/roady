@@ -72,11 +72,9 @@ func TestPlanService_FailurePaths(t *testing.T) {
 
 	// 2. Reconcile Plan with Cycle
 	repo.LoadError = nil
-	repo.Spec = &spec.ProductSpec{ID: "s1"}
-	tasks := []planning.Task{
-		{ID: "t1", Title: "T1", DependsOn: []string{"t1"}},
-	}
-	_, _, err = service.UpdatePlan(tasks)
+	repo.Spec = &spec.ProductSpec{ID: "s1", Features: []spec.Feature{{ID: "f1", Title: "F1",
+		Requirements: []spec.Requirement{{ID: "r1", Title: "R1", DependsOn: []string{"r1"}}}}}}
+	_, err = service.GeneratePlan(context.Background())
 	if err == nil {
 		t.Error("Expected error for DAG cycle")
 	}
@@ -116,49 +114,6 @@ func TestPlanService_GeneratePlanLocksSpec(t *testing.T) {
 	}
 	if lock == nil {
 		t.Fatal("expected spec lock to exist after plan generation")
-	}
-	if lock.Hash() != specDoc.Hash() {
-		t.Fatalf("spec lock hash mismatch: got %s want %s", lock.Hash(), specDoc.Hash())
-	}
-}
-
-func TestPlanService_UpdatePlanLocksSpec(t *testing.T) {
-	tempDir, _ := os.MkdirTemp("", "roady-plan-update-lock-*")
-	defer func() { _ = os.RemoveAll(tempDir) }()
-
-	repo := storage.NewFilesystemRepository(tempDir)
-	if err := repo.Initialize(); err != nil {
-		t.Fatalf("init repo: %v", err)
-	}
-
-	audit := application.NewAuditService(repo)
-	service := application.NewPlanService(repo, audit)
-
-	specDoc := &spec.ProductSpec{
-		ID:      "s1",
-		Title:   "Spec One",
-		Version: "1.0.0",
-		Features: []spec.Feature{
-			{ID: "f1", Title: "Feature 1"},
-		},
-	}
-	if err := repo.SaveSpec(specDoc); err != nil {
-		t.Fatalf("save spec: %v", err)
-	}
-
-	_, _, err := service.UpdatePlan([]planning.Task{
-		{ID: "task-f1", Title: "Implement Feature 1", FeatureID: "f1"},
-	})
-	if err != nil {
-		t.Fatalf("UpdatePlan failed: %v", err)
-	}
-
-	lock, err := repo.LoadSpecLock()
-	if err != nil {
-		t.Fatalf("load spec lock: %v", err)
-	}
-	if lock == nil {
-		t.Fatal("expected spec lock to exist after plan update")
 	}
 	if lock.Hash() != specDoc.Hash() {
 		t.Fatalf("spec lock hash mismatch: got %s want %s", lock.Hash(), specDoc.Hash())
@@ -393,7 +348,7 @@ func TestPlanService_PropagatesSourceFromSpec(t *testing.T) {
 	}
 }
 
-func TestPlanService_UpdatePlanKeepsOrphans(t *testing.T) {
+func TestPlanService_GeneratePlanKeepsOrphans(t *testing.T) {
 	repo := &MockRepo{
 		Spec: &spec.ProductSpec{
 			ID: "spec-1",
@@ -410,11 +365,9 @@ func TestPlanService_UpdatePlanKeepsOrphans(t *testing.T) {
 	}
 	service := application.NewPlanService(repo, application.NewAuditService(repo))
 
-	updated, _, err := service.UpdatePlan([]planning.Task{
-		{ID: "task-new", Title: "New Task", FeatureID: "feature-1"},
-	})
+	updated, err := service.GeneratePlan(context.Background())
 	if err != nil {
-		t.Fatalf("UpdatePlan failed: %v", err)
+		t.Fatalf("GeneratePlan failed: %v", err)
 	}
 
 	if len(updated.Tasks) != 2 {
@@ -469,11 +422,6 @@ func TestPlanService_GovernanceEvents(t *testing.T) {
 	if err := service.RejectPlan(); err != nil {
 		t.Fatalf("reject plan failed: %v", err)
 	}
-	if _, _, err := service.UpdatePlan([]planning.Task{
-		{ID: "task-update", Title: "Updated", FeatureID: "feature-gov"},
-	}); err != nil {
-		t.Fatalf("update plan failed: %v", err)
-	}
 	if err := service.PrunePlan(); err != nil {
 		t.Fatalf("prune plan failed: %v", err)
 	}
@@ -488,7 +436,7 @@ func TestPlanService_GovernanceEvents(t *testing.T) {
 		actionSet[ev.Action] = true
 	}
 
-	for _, want := range []string{"plan.generate", "plan.update_smart", "plan.approved", "plan.reject", "plan.prune"} {
+	for _, want := range []string{"plan.generate", "plan.approved", "plan.reject", "plan.prune"} {
 		if !actionSet[want] {
 			t.Fatalf("expected event %s recorded, got actions %v", want, events)
 		}
@@ -515,46 +463,6 @@ func TestPlanService_PrunePlanSpecLoadFails(t *testing.T) {
 
 	if err := service.PrunePlan(); err == nil || !strings.Contains(err.Error(), "boom") {
 		t.Fatalf("expected prune error when spec load fails, got %v", err)
-	}
-}
-
-func TestPlanService_UpdatePlanFiltersInvalidTasks(t *testing.T) {
-	tempDir, _ := os.MkdirTemp("", "roady-plan-filter-*")
-	defer func() { _ = os.RemoveAll(tempDir) }()
-
-	repo := storage.NewFilesystemRepository(tempDir)
-	if err := repo.Initialize(); err != nil {
-		t.Fatalf("init repo: %v", err)
-	}
-	audit := application.NewAuditService(repo)
-	service := application.NewPlanService(repo, audit)
-
-	if err := repo.SaveSpec(&spec.ProductSpec{
-		ID:    "filter-spec",
-		Title: "Filter",
-		Features: []spec.Feature{
-			{ID: "feature-filter", Title: "Filter Feature"},
-		},
-	}); err != nil {
-		t.Fatalf("save spec: %v", err)
-	}
-
-	tasks := []planning.Task{
-		{ID: "", FeatureID: "feature-filter", Title: "Missing ID"},
-		{ID: "task-valid", FeatureID: "feature-filter", Title: "Valid"},
-		{ID: "task-nofeature", Title: "No Feature"},
-	}
-	plan, _, err := service.UpdatePlan(tasks)
-	if err != nil {
-		t.Fatalf("UpdatePlan failed: %v", err)
-	}
-	if len(plan.Tasks) != 2 {
-		t.Fatalf("expected 2 tasks after filtering, got %d", len(plan.Tasks))
-	}
-	for _, task := range plan.Tasks {
-		if task.ID == "" || task.Title == "" {
-			t.Fatalf("unexpected invalid task in plan: %+v", task)
-		}
 	}
 }
 
@@ -847,10 +755,8 @@ func TestPlanService_ReconcilePlanKeepsOrphans(t *testing.T) {
 	if err := repo.SavePlan(plan); err != nil {
 		t.Fatalf("save plan: %v", err)
 	}
-	if _, _, err := service.UpdatePlan([]planning.Task{
-		{ID: "task-new", FeatureID: "f1", Title: "New Task"},
-	}); err != nil {
-		t.Fatalf("UpdatePlan failed: %v", err)
+	if _, err := service.GeneratePlan(context.Background()); err != nil {
+		t.Fatalf("GeneratePlan failed: %v", err)
 	}
 
 	updated, err := repo.LoadPlan()

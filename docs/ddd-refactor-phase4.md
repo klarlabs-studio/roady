@@ -17,7 +17,7 @@ _Note: `token_limit` and `budget_hours` were later removed from policy._
 - Document the split and governance guidance in `docs/ai-configuration.md` so contributors can reference the precise location for provider defaults, environment overrides, and drift logging.
 
 ## 2. Governance Event Logging
-- Capture every plan lifecycle transition in `.roady/events.jsonl` with structured metadata. The application services already log `plan.generate`, `plan.update_smart`, `plan.approve`, etc.; confirm the audit entries include `actor`, `plan_id`, and relevant context (e.g., `token_limit`, `model`).
+- Capture every plan lifecycle transition in `.roady/events.jsonl` with structured metadata. The application services already log `plan.generate`, `plan.approve`, etc.; confirm the audit entries include `actor`, `plan_id`, and relevant context (e.g., `token_limit`, `model`).
 - Emit a new `drift.accepted` event whenever we regenerate/approve a plan after spec edits so audits can trace accepted drift. This can be wired through the shared services or a small `governance` helper that writes to the audit log.
 - Add tests that validate governance events are recorded when plan approval and drift explanation flows run under both CLI and MCP (use the wiring helper to build services so tests mirror production wiring).
 
