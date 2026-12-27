@@ -48,3 +48,18 @@ func TestTheViewOfASummaryNamesWhatBlocks(t *testing.T) {
 		t.Errorf("%+v", v)
 	}
 }
+
+// Taken as "no filter", a list of nothing would show everything.
+func TestAFilterThatNamesNothingIsRefused(t *testing.T) {
+	for _, list := range []string{",", " ", " , ,"} {
+		if got, err := SelectTasks([]TaskSummary{{ID: "a", Status: planning.BoardDone}}, list, ""); err == nil {
+			t.Errorf("tasks %q: %v", list, got)
+		}
+		if _, err := planning.ParseStatusFilter(list); err == nil {
+			t.Errorf("status %q", list)
+		}
+		if _, err := planning.ParseTaskPriorities(list); err == nil {
+			t.Errorf("priority %q", list)
+		}
+	}
+}

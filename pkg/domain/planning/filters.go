@@ -25,6 +25,9 @@ func parseFilter[T ~string](list, what string, known []T) ([]T, error) {
 		}
 		out = append(out, value)
 	}
+	if list != "" && len(out) == 0 {
+		return nil, fmt.Errorf("the %s filter %q names nothing: use %s", what, list, joinWords(known))
+	}
 	return out, nil
 }
 

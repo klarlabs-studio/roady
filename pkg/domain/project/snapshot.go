@@ -199,7 +199,11 @@ func SelectTasks(tasks []TaskSummary, list, owner string) ([]TaskSummary, error)
 			statuses = append(statuses, word)
 		}
 	}
-	filter, err := planning.ParseStatusFilter(strings.Join(statuses, ","))
+	named := strings.Join(statuses, ",")
+	if !all && !unassigned && named == "" {
+		named = list // empty, or a list of nothing, which is refused
+	}
+	filter, err := planning.ParseStatusFilter(named)
 	if err != nil {
 		return nil, fmt.Errorf("%w, all or unassigned", err)
 	}
