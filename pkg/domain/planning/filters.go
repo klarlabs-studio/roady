@@ -5,15 +5,9 @@ import (
 	"strings"
 )
 
-// ParseTaskStatuses reads a comma-separated status filter. A word that is no
-// status is an error: dropped, it left the filter wider than what was asked
-// for, down to showing everything.
-func ParseTaskStatuses(list string) ([]TaskStatus, error) {
-	return parseFilter(list, "status", AllTaskStatuses())
-}
-
-// ParseTaskPriorities reads a comma-separated priority filter, as
-// ParseTaskStatuses does for statuses.
+// ParseTaskPriorities reads a comma-separated priority filter. A word that is
+// no priority is an error: dropped, it left the filter wider than what was
+// asked for, down to showing everything.
 func ParseTaskPriorities(list string) ([]TaskPriority, error) {
 	return parseFilter(list, "priority", AllTaskPriorities())
 }
@@ -30,6 +24,9 @@ func parseFilter[T ~string](list, what string, known []T) ([]T, error) {
 			return nil, fmt.Errorf("unknown %s %q: use %s", what, word, joinWords(known))
 		}
 		out = append(out, value)
+	}
+	if list != "" && len(out) == 0 {
+		return nil, fmt.Errorf("the %s filter %q names nothing: use %s", what, list, joinWords(known))
 	}
 	return out, nil
 }

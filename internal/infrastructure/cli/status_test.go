@@ -326,24 +326,10 @@ func TestFilterTasks_EmptyFilters(t *testing.T) {
 	state.TaskStates["t2"] = planning.TaskResult{Status: planning.StatusDone}
 
 	resetStatusFlags()
-	result := filterTasks(tasks, state, planning.LabelFilter{})
+	result := filterTasks(tasks, planning.NewBoard(nil, state), planning.StatusFilter{}, planning.LabelFilter{})
 
 	if len(result) != 2 {
 		t.Errorf("expected 2 tasks with no filters, got %d", len(result))
-	}
-}
-
-func TestContainsStatus(t *testing.T) {
-	statuses := []planning.TaskStatus{planning.StatusPending, planning.StatusBlocked}
-
-	if !containsStatus(statuses, planning.StatusPending) {
-		t.Error("expected to contain pending")
-	}
-	if !containsStatus(statuses, planning.StatusBlocked) {
-		t.Error("expected to contain blocked")
-	}
-	if containsStatus(statuses, planning.StatusDone) {
-		t.Error("should not contain done")
 	}
 }
 

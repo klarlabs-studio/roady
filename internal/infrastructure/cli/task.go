@@ -182,14 +182,14 @@ else's with --override "<reason>", which is audited.`,
 var taskReadyCmd = &cobra.Command{
 	Use:   "ready",
 	Args:  cobra.NoArgs,
-	Short: "List tasks ready to start (unlocked and pending)",
+	Short: "List tasks ready to start (in Todo, not blocked)",
 	RunE:  runTaskReady,
 }
 
 var taskBlockedCmd = &cobra.Command{
 	Use:   "blocked",
 	Args:  cobra.NoArgs,
-	Short: "List currently blocked tasks",
+	Short: "List blocked tasks: waiting for another task, or for a reason someone gave",
 	RunE:  runTaskBlocked,
 }
 

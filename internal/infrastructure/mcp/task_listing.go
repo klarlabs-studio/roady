@@ -40,8 +40,9 @@ type taskView struct {
 	DueStatus  string           `json:"due_status,omitempty"`
 	Owner      string           `json:"owner,omitempty"`
 	DependsOn  []string         `json:"depends_on,omitempty"`
-	IsBlocked  bool             `json:"is_blocked,omitempty"`
+	Blocked    bool             `json:"blocked,omitempty"`
 	IsUnlocked bool             `json:"is_unlocked,omitempty"`
+	Verified   bool             `json:"verified,omitempty"`
 	// Accepted marks a done task taken as done without verification.
 	Accepted bool     `json:"accepted,omitempty"`
 	Labels   []string `json:"labels,omitempty"`
@@ -151,7 +152,8 @@ func projectTask(t project.TaskSummary, detail bool) taskView {
 		DueDate:    t.DueDate,
 		DueStatus:  t.DueStatus,
 		DependsOn:  t.DependsOn,
-		IsBlocked:  t.IsBlocked,
+		Blocked:    t.IsBlocked,
+		Verified:   t.Verified,
 		IsUnlocked: t.IsUnlocked,
 		Accepted:   t.Accepted,
 		Labels:     t.Labels,

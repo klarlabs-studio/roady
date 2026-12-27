@@ -76,7 +76,7 @@ func (r *PlanReconciler) Reconcile(existing *Plan, proposedTasks []Task, opts Re
 		// Proposed tasks are made from the spec, and the plan's approval decides
 		// about them. Without a feature nothing would.
 		if proposed.FeatureID == "" {
-			return nil, fmt.Errorf("task %s belongs to no feature; add it with a capture", proposed.ID)
+			return nil, fmt.Errorf("task %s belongs to no feature", proposed.ID)
 		}
 		proposed.Triage = currentTaskState[proposed.ID].Triage.Clone()
 		proposed.PlanDecides()

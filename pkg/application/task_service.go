@@ -96,8 +96,7 @@ func (s *TaskService) TransitionTask(taskID string, event string, actor string, 
 		return s.BlockWithReason(taskID, "", evidence, actor)
 
 	case "unblock":
-		err := s.coordinator.UnblockTask(ctx, taskID)
-		if err != nil {
+		if err := s.coordinator.UnblockTask(ctx, taskID); err != nil {
 			return s.mapCoordinatorError(err, event)
 		}
 		return s.audit.Log("task.transition", actor, map[string]interface{}{
@@ -167,6 +166,11 @@ func (s *TaskService) mapCoordinatorError(err error, event string) error {
 	var depErr *project.DependencyError
 	if errors.As(err, &depErr) {
 		return fmt.Errorf("cannot start task %s: dependency %s is not complete (status: %s)", depErr.TaskID, depErr.DependencyID, depErr.Status)
+	}
+
+	var undecided *project.UndecidedError
+	if errors.As(err, &undecided) {
+		return fmt.Errorf("cannot %s: %w", event, err)
 	}
 
 	var transErr *project.TransitionError

@@ -46,8 +46,9 @@ func TestCoordinator_GetProjectSnapshot(t *testing.T) {
 	if len(snapshot.InProgress) != 1 {
 		t.Errorf("Expected 1 in progress, got %d", len(snapshot.InProgress))
 	}
-	if len(snapshot.BlockedTasks) != 1 {
-		t.Errorf("Expected 1 blocked, got %d", len(snapshot.BlockedTasks))
+	// task-3 was blocked by hand, task-4 waits for others.
+	if len(snapshot.BlockedTasks) != 2 {
+		t.Errorf("Expected 2 blocked, got %d", len(snapshot.BlockedTasks))
 	}
 
 	// task-4 is pending but task-2 (in progress) and task-3 (blocked) not complete
@@ -144,8 +145,8 @@ func TestCoordinator_GetTaskSummaries(t *testing.T) {
 	}
 
 	// Check second task
-	if !summaries[1].Status.IsPending() {
-		t.Error("Expected task-2 to be pending")
+	if summaries[1].Status != planning.BoardTodo || !summaries[1].IsBlocked {
+		t.Error("Expected task-2 to be in Todo and blocked by task-1")
 	}
 	// task-2 is NOT unlocked because task-1 is in_progress, not complete
 	if summaries[1].IsUnlocked {

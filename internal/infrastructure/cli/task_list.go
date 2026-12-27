@@ -23,7 +23,7 @@ var (
 // `roady task list` printed the task help and the agent guessed again.
 var taskListCmd = &cobra.Command{
 	Use:   "list",
-	Short: "List tasks: all, or by --status (open, ready, pending, in_progress, blocked, done, verified, unassigned)",
+	Short: "List tasks: all, or by --status (open, ready, triage, backlog, todo, in_progress, blocked, done, canceled, unassigned)",
 	Args:  cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		services, err := loadServicesForCurrentDir()
@@ -39,33 +39,16 @@ var taskListCmd = &cobra.Command{
 			return err
 		}
 		ctx := cmd.Context()
-		status := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(taskListStatus)), "-", "_")
-		var tasks []project.TaskSummary
-		switch status {
-		case "", "all":
+		status := strings.ReplaceAll(strings.ToLower(taskListStatus), "-", "_")
+		if status == "" {
 			status = "all"
-			tasks, err = services.Plan.GetTaskSummaries(ctx)
-		case "open":
-			tasks, err = services.Plan.GetTaskSummaries(ctx)
-			tasks = project.SelectOpen(tasks)
-		case "ready":
-			tasks, err = services.Plan.GetReadyTasks(ctx)
-		case "unassigned":
-			tasks, err = services.Plan.GetTasksByOwner(ctx, "")
-		case string(planning.StatusPending), string(planning.StatusInProgress), string(planning.StatusBlocked),
-			string(planning.StatusDone), string(planning.StatusVerified), "accepted":
-			var all []project.TaskSummary
-			all, err = services.Plan.GetTaskSummaries(ctx)
-			for _, t := range all {
-				if listStatus(t) == status {
-					tasks = append(tasks, t)
-				}
-			}
-		default:
-			return fmt.Errorf("unknown --status %q: use all, open, ready, pending, in_progress, blocked, done, accepted, verified or unassigned", taskListStatus)
 		}
+		tasks, err := services.Plan.GetTaskSummaries(ctx)
 		if err != nil {
 			return MapError(fmt.Errorf("list tasks: %w", err))
+		}
+		if tasks, err = project.SelectTasks(tasks, status, ""); err != nil {
+			return err
 		}
 		tasks, err = project.SelectByDue(tasks, taskListDue, taskListSortDue, time.Local)
 		if err != nil {
@@ -90,7 +73,7 @@ var taskListCmd = &cobra.Command{
 			if label := t.DueDate.Label(t.DueStatus); label != "" {
 				title += " — " + label
 			}
-			_, _ = fmt.Fprintf(out, "  %-12s %-32s %s\n", "["+listStatus(t)+"]", t.ID, title)
+			_, _ = fmt.Fprintf(out, "  %-15s %-32s %s\n", "["+t.View().Word()+"]", t.ID, title)
 		}
 		if total == 0 {
 			_, _ = fmt.Fprintln(out, "  (none)")
@@ -103,7 +86,7 @@ var taskListCmd = &cobra.Command{
 }
 
 func init() {
-	taskListCmd.Flags().StringVar(&taskListStatus, "status", "all", "all, open (not done yet), ready, pending, in_progress, blocked, done (awaiting verification), accepted, verified or unassigned")
+	taskListCmd.Flags().StringVar(&taskListStatus, "status", "all", "all, open (neither done nor canceled), ready, triage, backlog, todo, in_progress, blocked, done, verified, accepted, unverified, canceled or unassigned; several with commas")
 	taskListCmd.Flags().IntVar(&taskListLimit, "limit", 50, "Show at most this many (0 for all)")
 	taskListCmd.Flags().BoolVar(&taskQueryJSON, "json", false, "Output in JSON format")
 	taskListCmd.Flags().StringVar(&taskListDue, "due", "", "Filter unfinished tasks by deadline: upcoming or overdue")
@@ -111,14 +94,4 @@ func init() {
 	taskListCmd.Flags().StringSliceVar(&taskListLabels, "label", nil, "Only tasks with all of these labels")
 	taskListCmd.Flags().StringSliceVar(&taskListNoLabel, "no-label", nil, "Only tasks with none of these labels")
 	taskCmd.AddCommand(taskListCmd)
-}
-
-// listStatus is the status task list shows and filters on. An accepted task
-// is done, but not awaiting verification the way done is: status counts them
-// apart, and so does the list.
-func listStatus(t project.TaskSummary) string {
-	if t.Accepted {
-		return "accepted"
-	}
-	return string(t.Status)
 }

@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/felixgeelhaar/roady/pkg/application"
-	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"github.com/felixgeelhaar/roady/pkg/domain/project"
 	"github.com/felixgeelhaar/roady/pkg/storage"
 )
@@ -599,11 +598,14 @@ func (s *Server) handleGetSnapshot(ctx context.Context, args GetSnapshotArgs) (a
 
 	return snapshotResp{
 		Progress:      snapshot.Progress,
+		Triage:        capSlice(orEmpty(snapshot.Triage)),
+		Backlog:       capSlice(orEmpty(snapshot.Backlog)),
 		UnlockedTasks: capSlice(orEmpty(snapshot.UnlockedTasks)),
 		BlockedTasks:  capSlice(orEmpty(snapshot.BlockedTasks)),
 		InProgress:    capSlice(orEmpty(snapshot.InProgress)),
 		Completed:     capSlice(orEmpty(snapshot.Completed)),
 		Verified:      capSlice(orEmpty(snapshot.Verified)),
+		Canceled:      capSlice(orEmpty(snapshot.Canceled)),
 		TotalTasks:    totalTasks,
 		SnapshotTime:  snapshot.SnapshotTime.Format("2006-01-02T15:04:05Z07:00"),
 	}, nil
@@ -632,50 +634,12 @@ func (s *Server) handleTasks(ctx context.Context, args TasksArgs) (any, error) {
 		status = "ready"
 	}
 
-	var (
-		tasks []project.TaskSummary
-		err2  error
-	)
-
-	switch status {
-	case "ready":
-		tasks, err2 = svc.Plan.GetReadyTasks(ctx)
-	case "open":
-		tasks, err2 = svc.Plan.GetTaskSummaries(ctx)
-		tasks = project.SelectOpen(tasks)
-	case "in_progress":
-		tasks, err2 = svc.Plan.GetInProgressTasks(ctx)
-	case "blocked":
-		tasks, err2 = svc.Plan.GetBlockedTasks(ctx)
-	case "unassigned":
-		tasks, err2 = svc.Plan.GetTasksByOwner(ctx, "")
-	case "all":
-		// Every task in one list rather than three, so a single page and a
-		// single set of counts describe the whole answer. Each task carries
-		// its own status, so nothing is lost by flattening.
-		tasks, err2 = svc.Plan.GetTaskSummaries(ctx)
-	case "done", "accepted", "verified":
-		// done means awaiting verification, as roady status counts it: an
-		// accepted task is done but listed under accepted.
-		var all []project.TaskSummary
-		all, err2 = svc.Plan.GetTaskSummaries(ctx)
-		for _, t := range all {
-			if finishedAs(t) == status {
-				tasks = append(tasks, t)
-			}
-		}
-	default:
-		return mcpErr("Invalid status. Use ready, open, in_progress, blocked, done, accepted, verified, unassigned, or all."), nil
-	}
-
-	if err2 != nil {
+	tasks, err := svc.Plan.GetTaskSummaries(ctx)
+	if err != nil {
 		return mcpErr(fmt.Sprintf("Failed to get %s tasks. Ensure a plan and state exist.", status)), nil
 	}
-
-	// "unassigned" already filtered on owner; applying it again would drop
-	// everything the moment a caller passed both.
-	if status != "unassigned" {
-		tasks = filterByAssignee(tasks, args.Assignee)
+	if tasks, err = project.SelectTasks(tasks, status, args.Assignee); err != nil {
+		return mcpErr(err.Error()), nil
 	}
 
 	tasks, err = project.SelectByDue(tasks, args.Due, args.SortDue, time.Local)
@@ -684,38 +648,6 @@ func (s *Server) handleTasks(ctx context.Context, args TasksArgs) (any, error) {
 	}
 	tasks = project.SelectByLabels(tasks, labels)
 	return paginateTasks(status, tasks, args.Offset, args.Limit, args.Detail), nil
-}
-
-// finishedAs names a finished task's listing: verified, accepted, or done
-// (awaiting verification); "" for a task that is not finished.
-func finishedAs(t project.TaskSummary) string {
-	switch {
-	case t.Status == planning.StatusVerified:
-		return "verified"
-	case t.Accepted:
-		return "accepted"
-	case t.Status == planning.StatusDone:
-		return "done"
-	}
-	return ""
-}
-
-// filterByAssignee narrows tasks to those owned by assignee. An empty assignee
-// means "no filter requested" and returns tasks unchanged — callers wanting
-// unassigned tasks use status=unassigned instead.
-func filterByAssignee(tasks []project.TaskSummary, assignee string) []project.TaskSummary {
-	want := strings.ToLower(strings.TrimSpace(assignee))
-	if want == "" {
-		return tasks
-	}
-
-	filtered := make([]project.TaskSummary, 0, len(tasks))
-	for _, t := range tasks {
-		if strings.ToLower(strings.TrimSpace(t.Owner)) == want {
-			filtered = append(filtered, t)
-		}
-	}
-	return filtered
 }
 
 func (s *Server) handleSmartDecompose(ctx context.Context, args SmartDecomposeArgs) (any, error) {

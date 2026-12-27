@@ -174,7 +174,7 @@ func TestTaskService_Transition_InvalidTransition(t *testing.T) {
 func TestTaskService_Transition_PlanNotApproved(t *testing.T) {
 	repo := &MockRepo{
 		Plan: &planning.Plan{
-			Tasks:          []planning.Task{{ID: "t1"}},
+			Tasks:          []planning.Task{{ID: "t1", FeatureID: "f"}},
 			ApprovalStatus: planning.ApprovalPending,
 		},
 		State: &planning.ExecutionState{

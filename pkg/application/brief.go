@@ -104,15 +104,15 @@ func (s *TaskService) BriefWithDueOrder(ctx context.Context, owner string, sortD
 	var mine, ready []project.TaskSummary
 	for _, sum := range summaries {
 		switch {
-		case sum.Status == planning.StatusInProgress && sameOwner(sum.Owner, owner):
+		case sum.Status == planning.BoardInProgress && sameOwner(sum.Owner, owner):
 			mine = append(mine, sum)
-		case sum.IsUnlocked && sum.Status.IsPending():
+		case sum.IsUnlocked:
 			ready = append(ready, sum)
 		}
-		if sum.Status == planning.StatusBlocked {
+		if sum.IsBlocked {
 			brief.Blocked++
 		}
-		if sum.Status != planning.StatusDone && sum.Status != planning.StatusVerified {
+		if !sum.Status.Closed() {
 			brief.Remaining++
 		}
 	}
@@ -163,7 +163,7 @@ func (s *TaskService) BriefWithDueOrder(ctx context.Context, owner string, sortD
 		status := map[string]string{}
 		titles := map[string]string{}
 		for _, sum := range summaries {
-			status[sum.ID] = string(sum.Status)
+			status[sum.ID] = sum.View().Word()
 			titles[sum.ID] = sum.Title
 		}
 		for _, dep := range task.DependsOn {

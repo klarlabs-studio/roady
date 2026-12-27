@@ -161,6 +161,12 @@ func (c *Coordinator) ClaimTask(ctx context.Context, taskID, owner string, opt C
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
+	// The state first: a decision made after it was read is either in the plan
+	// read next, or has changed the state and makes the save below fail.
+	state, err := c.stateRepo.Load(ctx)
+	if err != nil {
+		return nil, err
+	}
 	plan, err := c.planRepo.Load(ctx)
 	if err != nil {
 		return nil, err
@@ -168,6 +174,7 @@ func (c *Coordinator) ClaimTask(ctx context.Context, taskID, owner string, opt C
 	if plan == nil {
 		return nil, ErrNoPlan
 	}
+
 	if !plan.ApprovalStatus.IsApproved() {
 		return nil, ErrPlanNotApproved
 	}
@@ -177,13 +184,13 @@ func (c *Coordinator) ClaimTask(ctx context.Context, taskID, owner string, opt C
 	if task == nil {
 		return nil, ErrTaskNotFound
 	}
-
-	state, err := c.stateRepo.Load(ctx)
-	if err != nil {
-		return nil, err
-	}
 	if state == nil {
 		return nil, ErrNoState
+	}
+
+	board := c.Board(plan, state)
+	if s := board.Status(*task); s == planning.BoardTriage || s == planning.BoardCanceled {
+		return nil, &UndecidedError{TaskID: taskID, Status: s}
 	}
 
 	// Check current status allows starting. A claim that has run out no
@@ -196,6 +203,11 @@ func (c *Coordinator) ClaimTask(ctx context.Context, taskID, owner string, opt C
 				return nil, &ClaimedError{TaskID: taskID, Holder: result.Lease.Holder, ExpiresAt: result.Lease.ExpiresAt}
 			}
 		} else {
+			// Work goes on whatever this branch says about the task, but
+			// nobody new starts what it has not accepted.
+			if s, undecided := task.Undecided(); undecided {
+				return nil, &UndecidedError{TaskID: taskID, Status: s}
+			}
 			replaced = result.Lease
 			currentStatus = planning.StatusPending
 		}
@@ -210,14 +222,11 @@ func (c *Coordinator) ClaimTask(ctx context.Context, taskID, owner string, opt C
 	}
 
 	// Validate dependencies
-	for _, depID := range task.DependsOn {
-		depStatus := state.GetTaskStatus(depID)
-		if !depStatus.IsComplete() {
-			return nil, &DependencyError{
-				TaskID:       taskID,
-				DependencyID: depID,
-				Status:       string(depStatus),
-			}
+	if open := board.OpenDependencies(*task); len(open) > 0 {
+		return nil, &DependencyError{
+			TaskID:       taskID,
+			DependencyID: open[0],
+			Status:       string(board.StatusOf(open[0])),
 		}
 	}
 
@@ -545,28 +554,25 @@ func (c *Coordinator) GetState(ctx context.Context) (*planning.ExecutionState, e
 // findUnlockedTasks returns task IDs that can now be started.
 func (c *Coordinator) findUnlockedTasks(plan *planning.Plan, state *planning.ExecutionState) []string {
 	var unlocked []string
-
+	board := c.Board(plan, state)
 	for _, task := range plan.Tasks {
-		// Skip tasks that are not pending
-		if state.GetTaskStatus(task.ID) != planning.StatusPending {
-			continue
-		}
-
-		// Check if all dependencies are complete
-		allDepsComplete := true
-		for _, depID := range task.DependsOn {
-			if !state.GetTaskStatus(depID).IsComplete() {
-				allDepsComplete = false
-				break
-			}
-		}
-
-		if allDepsComplete {
+		if board.View(task).Ready {
 			unlocked = append(unlocked, task.ID)
 		}
 	}
-
 	return unlocked
+}
+
+// Board reads plan and state with the other projects the plan refers to.
+func (c *Coordinator) Board(plan *planning.Plan, state *planning.ExecutionState) *planning.Board {
+	b := planning.NewBoard(plan, state)
+	if c.externalResolver != nil {
+		b.External = func(project, taskID string) bool {
+			status, found := c.externalResolver.ExternalTaskStatus(project, taskID)
+			return found && status.IsComplete()
+		}
+	}
+	return b
 }
 
 // findTask looks up a task in the plan by ID.

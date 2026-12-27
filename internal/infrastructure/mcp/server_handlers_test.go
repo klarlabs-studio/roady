@@ -75,7 +75,7 @@ func TestServerHandleStatusCounts(t *testing.T) {
 		t.Fatalf("expected string result, got %T", result)
 	}
 
-	for _, want := range []string{"- Done: 1", "- In Progress: 1", "- Pending: 1", "- Blocked: 1"} {
+	for _, want := range []string{"- Done: 1", "- In Progress: 1", "- Todo: 2", "- Blocked: 1"} {
 		if !strings.Contains(status, want) {
 			t.Fatalf("expected %q in status summary, got:\n%s", want, status)
 		}

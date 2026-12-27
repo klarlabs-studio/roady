@@ -236,21 +236,24 @@ var filterWords = []struct {
 // is an error: dropped, it would widen the filter without a word.
 func ParseStatusFilter(list string) (StatusFilter, error) {
 	var f StatusFilter
+	var known []string
+	for _, w := range filterWords {
+		if w.word != "pending" {
+			known = append(known, w.word)
+		}
+	}
 	for word := range strings.SplitSeq(list, ",") {
 		word = strings.ReplaceAll(strings.ToLower(strings.TrimSpace(word)), "-", "_")
 		if word == "" {
 			continue
 		}
 		if filterWord(word) == nil {
-			var known []string
-			for _, w := range filterWords {
-				if w.word != "pending" {
-					known = append(known, w.word)
-				}
-			}
 			return StatusFilter{}, fmt.Errorf("unknown status %q: use %s", word, strings.Join(known, ", "))
 		}
 		f.words = append(f.words, word)
+	}
+	if list != "" && len(f.words) == 0 {
+		return StatusFilter{}, fmt.Errorf("the status filter %q names nothing: use %s", list, strings.Join(known, ", "))
 	}
 	return f, nil
 }

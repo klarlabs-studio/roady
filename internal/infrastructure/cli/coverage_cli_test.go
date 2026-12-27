@@ -342,14 +342,17 @@ func TestCov_FilterTasks_MultipleStatusCSV(t *testing.T) {
 		statusLimit = origLimit
 	}()
 
-	statusFilter = "pending,done"
+	statuses, err := planning.ParseStatusFilter("pending,done")
+	if err != nil {
+		t.Fatal(err)
+	}
 	priorityFilter = ""
 	readyOnly = false
 	blockedOnly = false
 	activeOnly = false
 	statusLimit = 0
 
-	filtered := filterTasks(tasks, state, planning.LabelFilter{})
+	filtered := filterTasks(tasks, planning.NewBoard(nil, state), statuses, planning.LabelFilter{})
 	if len(filtered) != 2 {
 		t.Fatalf("expected 2 tasks matching pending,done, got %d", len(filtered))
 	}
@@ -385,7 +388,7 @@ func TestCov_FilterTasks_MultiplePriorityCSV(t *testing.T) {
 	activeOnly = false
 	statusLimit = 0
 
-	filtered := filterTasks(tasks, state, planning.LabelFilter{})
+	filtered := filterTasks(tasks, planning.NewBoard(nil, state), planning.StatusFilter{}, planning.LabelFilter{})
 	if len(filtered) != 2 {
 		t.Fatalf("expected 2 tasks matching high,low, got %d", len(filtered))
 	}

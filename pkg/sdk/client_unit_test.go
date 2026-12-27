@@ -231,7 +231,7 @@ func TestClient_GetSchema(t *testing.T) {
 func TestClient_Compatible(t *testing.T) {
 	mt := newMockTransport()
 	// Same major as SupportedSchemaMajor, newer minor: compatible.
-	mt.setResourceResponse(`{"schema_version":"5.2.0","server_version":"0.15.0","changelog":"https://example.com"}`)
+	mt.setResourceResponse(`{"schema_version":"6.2.0","server_version":"0.15.0","changelog":"https://example.com"}`)
 	c := newTestClient(t, mt)
 
 	if err := c.Compatible(context.Background()); err != nil {
@@ -242,7 +242,7 @@ func TestClient_Compatible(t *testing.T) {
 func TestClient_Compatible_Incompatible(t *testing.T) {
 	mt := newMockTransport()
 	// A server still on the previous major must be rejected.
-	mt.setResourceResponse(`{"schema_version":"4.0.0","server_version":"0.14.0","changelog":"https://example.com"}`)
+	mt.setResourceResponse(`{"schema_version":"5.4.0","server_version":"0.14.0","changelog":"https://example.com"}`)
 	c := newTestClient(t, mt)
 
 	err := c.Compatible(context.Background())
@@ -298,8 +298,8 @@ func TestNewClient_CustomRetry(t *testing.T) {
 // be imported here, so the literal is the coupling — when the server's major
 // changes, this test is the reminder to move the SDK with it.
 func TestSupportedSchemaMajor(t *testing.T) {
-	if SupportedSchemaMajor != "5" {
-		t.Errorf("expected '5', got %q", SupportedSchemaMajor)
+	if SupportedSchemaMajor != "6" {
+		t.Errorf("expected '6', got %q", SupportedSchemaMajor)
 	}
 }
 

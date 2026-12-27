@@ -8,6 +8,7 @@ import (
 	"github.com/felixgeelhaar/roady/pkg/domain"
 	"github.com/felixgeelhaar/roady/pkg/domain/dispatch"
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
+	"github.com/felixgeelhaar/roady/pkg/domain/project"
 	"github.com/felixgeelhaar/roady/pkg/domain/provenance"
 	"github.com/felixgeelhaar/roady/pkg/domain/spec"
 )
@@ -137,14 +138,18 @@ func (s *DispatchService) assertReady(ctx context.Context, taskID string) error 
 				continue
 			}
 			switch {
-			case t.Status.IsComplete():
-				return fmt.Errorf("task %q is already %s", taskID, t.Status)
-			case t.Status == planning.StatusInProgress:
+			case t.Status == planning.BoardDone:
+				return fmt.Errorf("task %q is already %s", taskID, t.View().Word())
+			case t.Status == planning.BoardTriage || t.Status == planning.BoardCanceled:
+				return &project.UndecidedError{TaskID: taskID, Status: t.Status}
+			case t.Status == planning.BoardBacklog:
+				return fmt.Errorf("task %q is in the backlog", taskID)
+			case t.Status == planning.BoardInProgress:
 				return fmt.Errorf("task %q is already in progress (owner: %s)", taskID, orUnowned(t.Owner))
-			case t.IsBlocked:
-				return fmt.Errorf("task %q is blocked", taskID)
+			case len(t.BlockedBy) > 0:
+				return fmt.Errorf("task %q is not ready: it waits for %s", taskID, strings.Join(t.BlockedBy, ", "))
 			default:
-				return fmt.Errorf("task %q is not ready: it depends on %s", taskID, strings.Join(t.DependsOn, ", "))
+				return fmt.Errorf("task %q is blocked", taskID)
 			}
 		}
 	}

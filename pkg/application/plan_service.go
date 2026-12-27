@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/felixgeelhaar/roady/pkg/domain"
@@ -53,6 +54,9 @@ func (s *PlanService) GeneratePlan(ctx context.Context) (*planning.Plan, error) 
 	// Default Heuristic: 1 Requirement = 1 Task
 	heuristicTasks := make([]planning.Task, 0)
 	for _, feat := range spec.Features {
+		if strings.TrimSpace(feat.ID) == "" {
+			return nil, fmt.Errorf("the feature %q in spec.yaml has no id; give it one and generate again (`roady spec validate` checks the whole spec)", feat.Title)
+		}
 		featSource := planning.TaskSource{Doc: feat.Source.Doc, Line: feat.Source.Line}
 
 		if len(feat.Requirements) == 0 {
@@ -301,6 +305,11 @@ func (s *PlanService) rejectPlan() error {
 		return fmt.Errorf("write audit log: %w", err)
 	}
 	return s.repo.SavePlan(plan)
+}
+
+// Board reads where the plan's tasks are, with the other projects it refers to.
+func (s *PlanService) Board(plan *planning.Plan, state *planning.ExecutionState) *planning.Board {
+	return s.coordinator.Board(plan, state)
 }
 
 // GetProjectSnapshot returns a consistent view of plan and execution state.

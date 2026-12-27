@@ -457,7 +457,7 @@ func (fi *FlexInt) UnmarshalJSON(data []byte) error {
 type StatusArgs struct {
 	Due           string   `json:"due,omitempty" jsonschema:"description=Filter unfinished tasks: upcoming or overdue"`
 	Stats         FlexBool `json:"stats,omitempty" jsonschema:"description=Return the adoption numbers (roady stats) instead"`
-	Status        string   `json:"status,omitempty" jsonschema:"description=Comma-separated: pending,blocked,in_progress,done,verified"`
+	Status        string   `json:"status,omitempty" jsonschema:"description=Comma-separated: triage,backlog,todo,in_progress,done,canceled; also open,ready,blocked,verified,accepted,unverified"`
 	Priority      string   `json:"priority,omitempty" jsonschema:"description=Comma-separated: high,medium,low"`
 	Ready         FlexBool `json:"ready,omitempty" jsonschema:"description=Only tasks ready to start"`
 	Labels        []string `json:"labels,omitempty" jsonschema:"description=Only tasks with all of these labels"`
@@ -576,7 +576,7 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 		return withSpecWarning("No execution state found.", specHealth(svc)), nil
 	}
 
-	statusFilters, err := planning.ParseTaskStatuses(args.Status)
+	statusFilters, err := planning.ParseStatusFilter(args.Status)
 	if err != nil {
 		return mcpErr(err.Error()), nil
 	}
@@ -593,41 +593,19 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 	// Filter tasks
 	now := time.Now()
 	var filtered []planning.Task
+	board := svc.Plan.Board(plan, state)
 	for _, t := range plan.Tasks {
-		status := planning.StatusPending
-		if res, ok := state.TaskStates[t.ID]; ok {
-			status = res.Status
-		}
-
-		if args.Due != "" && t.DueDate.Status(now, status) != args.Due {
+		view := board.View(t)
+		switch {
+		case args.Due != "" && board.DueStatus(t, now) != args.Due,
+			!labels.Match(t.Labels),
+			bool(args.Ready) && !view.Ready,
+			bool(args.Blocked) && !view.Blocked,
+			bool(args.Active) && view.Status != planning.BoardInProgress,
+			!statusFilters.Match(view),
+			len(priorityFilters) > 0 && !containsPriority(priorityFilters, t.Priority):
 			continue
 		}
-		if !labels.Match(t.Labels) {
-			continue
-		}
-		// Apply shortcut flags
-		if bool(args.Ready) {
-			if status != planning.StatusPending || !isTaskUnlockedByDeps(t, state) {
-				continue
-			}
-		}
-		if bool(args.Blocked) && status != planning.StatusBlocked {
-			continue
-		}
-		if bool(args.Active) && status != planning.StatusInProgress {
-			continue
-		}
-
-		// Apply status filter
-		if len(statusFilters) > 0 && !containsStatus(statusFilters, status) {
-			continue
-		}
-
-		// Apply priority filter
-		if len(priorityFilters) > 0 && !containsPriority(priorityFilters, t.Priority) {
-			continue
-		}
-
 		filtered = append(filtered, t)
 	}
 
@@ -641,14 +619,7 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 	}
 
 	// Count all tasks by status (for summary)
-	counts := make(map[string]int)
-	for _, t := range plan.Tasks {
-		status := "pending"
-		if res, ok := state.TaskStates[t.ID]; ok {
-			status = string(res.Status)
-		}
-		counts[status]++
-	}
+	counts := board.Count()
 
 	// JSON output
 	if bool(args.JSON) {
@@ -661,26 +632,29 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 			DueDate   planning.DueDate `json:"due_date,omitempty"`
 			DueStatus string           `json:"due_status,omitempty"`
 			Unlocked  bool             `json:"unlocked,omitempty"`
+			Blocked   bool             `json:"blocked,omitempty"`
+			BlockedBy []string         `json:"blocked_by,omitempty"`
+			Verified  bool             `json:"verified,omitempty"`
+			Accepted  bool             `json:"accepted,omitempty"`
 			Labels    []string         `json:"labels,omitempty"`
 		}
 
 		tasks := make([]taskOutput, 0, len(filtered))
 		for _, t := range filtered {
-			status := planning.StatusPending
-			owner := ""
-			if res, ok := state.TaskStates[t.ID]; ok {
-				status = res.Status
-				owner = res.Owner
-			}
+			view := board.View(t)
 			tasks = append(tasks, taskOutput{
 				ID:        t.ID,
 				Title:     t.Title,
-				Status:    string(status),
+				Status:    string(view.Status),
 				Priority:  string(t.Priority),
-				Owner:     owner,
+				Owner:     state.TaskStates[t.ID].Owner,
 				DueDate:   t.DueDate,
-				DueStatus: t.DueDate.Status(now, status),
-				Unlocked:  status == planning.StatusPending && isTaskUnlockedByDeps(t, state),
+				DueStatus: board.DueStatus(t, now),
+				Unlocked:  view.Ready,
+				Blocked:   view.Blocked,
+				BlockedBy: view.BlockedBy,
+				Verified:  view.Verified,
+				Accepted:  view.Accepted,
 				Labels:    t.Labels,
 			})
 		}
@@ -688,7 +662,7 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 		output := map[string]any{
 			"total_tasks":    len(plan.Tasks),
 			"filtered_count": len(filtered),
-			"counts":         counts,
+			"counts":         counts.Map(),
 			"tasks":          tasks,
 		}
 		if lc := planning.LabelsInUse(planning.CountLabels(plan, state)); len(lc) > 0 {
@@ -714,31 +688,28 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 	}
 
 	// Text output
-	statusStr := fmt.Sprintf("Tasks: %d total\n- Done: %d\n- In Progress: %d\n- Pending: %d\n- Blocked: %d",
-		len(plan.Tasks), counts["done"]+counts["verified"], counts["in_progress"], counts["pending"], counts["blocked"])
+	statusStr := fmt.Sprintf("Tasks: %d total\n- Triage: %d\n- Backlog: %d\n- Todo: %d\n- In Progress: %d\n- Done: %d (%d verified)\n- Canceled: %d\n- Blocked: %d",
+		len(plan.Tasks), counts.By[planning.BoardTriage], counts.By[planning.BoardBacklog], counts.By[planning.BoardTodo],
+		counts.By[planning.BoardInProgress], counts.By[planning.BoardDone], counts.Verified, counts.By[planning.BoardCanceled], counts.Blocked)
 	if nd := application.RenderNeedsDecisions(application.NeedsDecisions(state)); nd != "" {
 		statusStr += "\n\n" + strings.TrimRight(nd, "\n")
 	}
 
-	if labels.Active() || args.Due != "" || len(statusFilters) > 0 || len(priorityFilters) > 0 || bool(args.Ready) || bool(args.Blocked) || bool(args.Active) {
+	if labels.Active() || args.Due != "" || statusFilters.Active() || len(priorityFilters) > 0 || bool(args.Ready) || bool(args.Blocked) || bool(args.Active) {
 		statusStr += fmt.Sprintf("\n\nFiltered Tasks: %d", len(filtered))
 		for _, t := range filtered {
-			status := planning.StatusPending
-			if res, ok := state.TaskStates[t.ID]; ok {
-				status = res.Status
-			}
-			statusStr += fmt.Sprintf("\n- [%s] %s (%s)", status, t.Title, t.Priority)
+			statusStr += fmt.Sprintf("\n- [%s] %s (%s)", board.View(t).Word(), t.Title, t.Priority)
 			if l := planning.FormatLabels(t.Labels); l != "" {
 				statusStr += " " + l
 			}
-			if label := t.DueDate.Label(t.DueDate.Status(now, status)); label != "" {
+			if label := t.DueDate.Label(board.DueStatus(t, now)); label != "" {
 				statusStr += " — " + label
 			}
 		}
 	} else {
 		var deadlines []string
 		for _, t := range filtered {
-			if due := t.DueDate.Status(now, state.GetTaskStatus(t.ID)); due != "" {
+			if due := board.DueStatus(t, now); due != "" {
 				deadlines = append(deadlines, fmt.Sprintf("- %s (%s) — %s", t.Title, t.ID, t.DueDate.Label(due)))
 			}
 		}
@@ -748,33 +719,6 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 	}
 
 	return withSpecWarning(statusStr, specHealth(svc)), nil
-}
-
-// isTaskUnlockedByDeps checks if all dependencies are complete
-func isTaskUnlockedByDeps(task planning.Task, state *planning.ExecutionState) bool {
-	for _, depID := range task.DependsOn {
-		if state == nil {
-			return false
-		}
-		if res, ok := state.TaskStates[depID]; ok {
-			if !res.Status.IsComplete() {
-				return false
-			}
-		} else {
-			return false
-		}
-	}
-	return true
-}
-
-// containsStatus checks if a status is in the list
-func containsStatus(statuses []planning.TaskStatus, s planning.TaskStatus) bool {
-	for _, status := range statuses {
-		if status == s {
-			return true
-		}
-	}
-	return false
 }
 
 // containsPriority checks if a priority is in the list
