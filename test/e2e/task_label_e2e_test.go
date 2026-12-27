@@ -43,6 +43,7 @@ func TestTaskLabelsCLI(t *testing.T) {
 	run("add", "Slow list", "--id", "slow", "--label", "bug", "--label", "Needs Info")
 	refused("\"Bug\"", "add", "Typo", "--label", "bgu")
 	refused("Security", "task", "list", "--label", "securty")
+	refused("--snapshot", "status", "--snapshot", "--label", "bug")
 	has(run("task", "list"), "Crash on start {Bug, P1}", "Slow list {Bug, needs info}")
 	has(run("task", "list", "--label", "BUG"), "Tasks (all): 2")
 	has(run("task", "list", "--label", "bug", "--label", "p1"), "Tasks (all): 1", "crash")

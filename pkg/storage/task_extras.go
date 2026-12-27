@@ -56,16 +56,25 @@ func readTaskExtras(path string) (*taskExtras, error) {
 // attachTaskExtras puts the stored extras on the plan. Labels written into
 // plan.json by hand count for tasks the file does not list; the next save
 // moves them.
-func attachTaskExtras(p *planning.Plan, x *taskExtras) {
-	if x == nil {
-		return
-	}
-	p.LabelSet = &planning.LabelSet{Groups: x.Groups, Labels: x.Labels}
-	for i := range p.Tasks {
-		if extra, ok := x.Tasks[p.Tasks[i].ID]; ok {
-			p.Tasks[i].Labels = extra.Labels
+func attachTaskExtras(p *planning.Plan, x *taskExtras) error {
+	if x != nil {
+		p.LabelSet = &planning.LabelSet{Groups: x.Groups, Labels: x.Labels}
+		if err := p.LabelSet.Check(); err != nil {
+			return fmt.Errorf("%s: %w", TasksFile, err)
 		}
 	}
+	for i := range p.Tasks {
+		t := &p.Tasks[i]
+		if x != nil {
+			if extra, ok := x.Tasks[t.ID]; ok {
+				t.Labels = extra.Labels
+			}
+		}
+		if err := planning.CheckLabelText(t.Labels...); err != nil {
+			return fmt.Errorf("task %s: %w", t.ID, err)
+		}
+	}
+	return nil
 }
 
 // detachTaskExtras splits a plan into what plan.json stores and the rest. p
@@ -149,20 +158,28 @@ func oneLine(v any) (string, error) {
 }
 
 // writeTaskExtras writes the file when there is something to keep and it
-// differs from what is there.
-func writeTaskExtras(path string, x *taskExtras) error {
+// differs from what is there. The returned undo puts the previous content
+// back, for when the plan it belongs to could not be written.
+func writeTaskExtras(path string, x *taskExtras) (undo func() error, err error) {
+	unchanged := func() error { return nil }
 	if x == nil {
-		return nil
+		return unchanged, nil
 	}
 	data, err := x.encode()
 	if err != nil {
-		return fmt.Errorf("marshal %s: %w", TasksFile, err)
+		return nil, fmt.Errorf("marshal %s: %w", TasksFile, err)
 	}
-	if existing, err := os.ReadFile(path); err == nil && bytes.Equal(existing, data) { // #nosec G304 -- as above
-		return nil
+	previous, readErr := os.ReadFile(path) // #nosec G304 -- as above
+	if readErr == nil && bytes.Equal(previous, data) {
+		return unchanged, nil
 	}
 	if err := writeFileAtomic(path, data, 0o600); err != nil {
-		return fmt.Errorf("write %s: %w", TasksFile, err)
+		return nil, fmt.Errorf("write %s: %w", TasksFile, err)
 	}
-	return nil
+	return func() error {
+		if os.IsNotExist(readErr) {
+			return os.Remove(path)
+		}
+		return writeFileAtomic(path, previous, 0o600)
+	}, nil
 }

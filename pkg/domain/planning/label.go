@@ -48,6 +48,41 @@ func DefaultLabelSet() *LabelSet {
 	}
 }
 
+// Clone copies the set, so a plan derived from another can change its own.
+func (s *LabelSet) Clone() *LabelSet {
+	if s == nil {
+		return nil
+	}
+	return &LabelSet{Groups: slices.Clone(s.Groups), Labels: slices.Clone(s.Labels)}
+}
+
+// Check reports a name or description that cannot be printed safely, as a
+// file edited by hand may hold.
+func (s *LabelSet) Check() error {
+	for _, g := range s.Groups {
+		if err := CheckLabelText(g.Name, g.Description); err != nil {
+			return err
+		}
+	}
+	for _, l := range s.Labels {
+		if err := CheckLabelText(l.Name, l.Group, l.Description); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// CheckLabelText refuses control characters, line breaks included: labels are
+// printed to terminals and into an agent's brief.
+func CheckLabelText(texts ...string) error {
+	for _, t := range texts {
+		if strings.ContainsFunc(t, unicode.IsControl) {
+			return fmt.Errorf("label text %q contains a control character", t)
+		}
+	}
+	return nil
+}
+
 func (s *LabelSet) group(name string) int {
 	return slices.IndexFunc(s.Groups, func(g LabelGroup) bool { return strings.EqualFold(g.Name, name) })
 }
@@ -100,14 +135,11 @@ func (s *LabelSet) resolveGroup(name string) (string, error) {
 	return "", fmt.Errorf("no label group %q%s", name, didYouMean(name, names))
 }
 
-// cleanLabelName collapses spaces. Control characters are refused, since
-// labels are printed to terminals.
+// cleanLabelName collapses spaces and line breaks, and refuses other control
+// characters. Descriptions are cleaned the same way.
 func cleanLabelName(raw string) (string, error) {
 	name := strings.Join(strings.Fields(raw), " ")
-	if strings.ContainsFunc(name, unicode.IsControl) {
-		return "", fmt.Errorf("label %q contains a control character", raw)
-	}
-	return name, nil
+	return name, CheckLabelText(name)
 }
 
 // FormatLabels renders labels for a line of text, "" when there are none.
@@ -132,26 +164,45 @@ func (p *Plan) editLabelSet() *LabelSet {
 	return p.LabelSet
 }
 
-// findLabel returns the spelling in use for a label: a defined one, or one a
-// task carries although nothing defines it (a merge can leave that behind).
-func (p *Plan) findLabel(name string) (string, bool) {
+// findLabel returns the spelling to use for a label: the defined one, or that
+// of a label in carried, which tasks can have although nothing defines it (a
+// merge can leave that behind).
+func (p *Plan) findLabel(name string, carried []string) (string, bool) {
 	set := p.labelSet()
 	if i := set.label(name); i >= 0 {
 		return set.Labels[i].Name, true
 	}
-	for _, t := range p.Tasks {
-		for _, l := range t.Labels {
-			if strings.EqualFold(l, name) {
-				return l, true
-			}
-		}
+	if i := indexFold(carried, name); i >= 0 {
+		return carried[i], true
 	}
 	return "", false
 }
 
+// carriedLabels are all labels on the plan's tasks.
+func (p *Plan) carriedLabels() []string {
+	var out []string
+	for _, t := range p.Tasks {
+		out = append(out, t.Labels...)
+	}
+	return out
+}
+
+// DefinedLabels keeps the labels the project defines, in their defined
+// spelling. New tasks take over these from another task, not leftovers.
+func (p *Plan) DefinedLabels(labels []string) []string {
+	var out []string
+	for _, l := range labels {
+		if known, ok := p.findLabel(l, nil); ok {
+			out = append(out, known)
+		}
+	}
+	return out
+}
+
 // resolveLabels turns names as a caller wrote them into the project's
-// labels, each once. An unknown one is an error unless create defines it.
-func (p *Plan) resolveLabels(names []string, create bool) ([]string, error) {
+// labels, each once. One that is neither defined nor carried is an error
+// unless create defines it.
+func (p *Plan) resolveLabels(names, carried []string, create bool) ([]string, error) {
 	var out []string
 	for _, raw := range names {
 		name, err := cleanLabelName(raw)
@@ -161,7 +212,7 @@ func (p *Plan) resolveLabels(names []string, create bool) ([]string, error) {
 		if name == "" {
 			continue
 		}
-		known, ok := p.findLabel(name)
+		known, ok := p.findLabel(name, carried)
 		if !ok {
 			set := p.labelSet()
 			if i := set.group(name); i >= 0 {
@@ -198,16 +249,24 @@ type LabelChange struct {
 // ApplyLabels returns a task's labels after a change. A label replaces the
 // one the task had of the same group; naming two of one group is an error.
 func (p *Plan) ApplyLabels(current []string, c LabelChange) ([]string, error) {
+	carried := make([]string, len(current))
+	for i, l := range current {
+		carried[i] = l
+		if known, ok := p.findLabel(l, nil); ok {
+			carried[i] = known
+		}
+	}
+	current = carried
 	add := c.Add
 	if c.Set != nil {
 		current = nil
 		add = append(append([]string{}, (*c.Set)...), c.Add...)
 	}
-	given, err := p.resolveLabels(add, c.Create)
+	given, err := p.resolveLabels(add, carried, c.Create)
 	if err != nil {
 		return nil, err
 	}
-	drop, err := p.resolveLabels(c.Drop, false)
+	drop, err := p.resolveLabels(c.Drop, carried, false)
 	if err != nil {
 		return nil, err
 	}
@@ -261,6 +320,9 @@ func (p *Plan) DefineGroup(g LabelGroup) error {
 	if err := p.labelSet().free(name); err != nil {
 		return err
 	}
+	if g.Description, err = cleanLabelName(g.Description); err != nil {
+		return err
+	}
 	g.Name = name
 	set := p.editLabelSet()
 	set.Groups = append(set.Groups, g)
@@ -280,6 +342,9 @@ func (p *Plan) DefineLabel(l Label) error {
 		return err
 	}
 	if l.Group, err = p.labelSet().resolveGroup(l.Group); err != nil {
+		return err
+	}
+	if l.Description, err = cleanLabelName(l.Description); err != nil {
 		return err
 	}
 	l.Name = name
@@ -302,6 +367,13 @@ func (p *Plan) EditLabel(name string, e LabelEdit) error {
 	if err != nil {
 		return err
 	}
+	if e.Description != nil {
+		desc, err := cleanLabelName(*e.Description)
+		if err != nil {
+			return err
+		}
+		e.Description = &desc
+	}
 	set := p.editLabelSet()
 	li, gi := set.label(name), set.group(name)
 	if li < 0 && gi < 0 {
@@ -318,6 +390,9 @@ func (p *Plan) EditLabel(name string, e LabelEdit) error {
 		if !strings.EqualFold(next, name) {
 			if err := set.free(next); err != nil {
 				return err
+			}
+			if indexFold(p.carriedLabels(), next) >= 0 {
+				return fmt.Errorf("tasks already carry %q, which the project does not define; define it with `roady label add` or take it off them first", next)
 			}
 		}
 		if gi >= 0 {
@@ -453,10 +528,10 @@ func (p *Plan) LabelFilter(all, none []string) (LabelFilter, error) {
 	}
 	var f LabelFilter
 	var err error
-	if f.all, err = p.resolveLabels(all, false); err != nil {
+	if f.all, err = p.resolveLabels(all, p.carriedLabels(), false); err != nil {
 		return LabelFilter{}, err
 	}
-	if f.none, err = p.resolveLabels(none, false); err != nil {
+	if f.none, err = p.resolveLabels(none, p.carriedLabels(), false); err != nil {
 		return LabelFilter{}, err
 	}
 	return f, nil

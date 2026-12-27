@@ -142,6 +142,9 @@ func runStatusCmd(cmd *cobra.Command, args []string) error {
 
 	// Snapshot mode — uses coordinator for consistent view
 	if snapshotMode {
+		if labels.Active() {
+			return fmt.Errorf("--snapshot shows the whole project; leave out --label and --no-label")
+		}
 		return outputSnapshot(services, statusJSON)
 	}
 

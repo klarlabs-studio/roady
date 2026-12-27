@@ -2,6 +2,7 @@ package storage
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"time"
@@ -66,15 +67,14 @@ func (r *FilesystemRepository) writePlan(p *planning.Plan) error {
 			p.Version--
 			return fmt.Errorf("failed to marshal plan: %w", err)
 		}
-		// Extras first: if the plan write then fails, they belong to tasks the
-		// plan already has or to none, and a retry writes them again.
-		if err := writeTaskExtras(extrasPath, extras); err != nil {
+		undo, err := writeTaskExtras(extrasPath, extras)
+		if err != nil {
 			p.Version--
 			return err
 		}
 		if err := writeFileAtomic(path, data, 0o600); err != nil {
 			p.Version--
-			return err
+			return errors.Join(err, undo())
 		}
 		return nil
 	})
@@ -124,7 +124,9 @@ func (r *FilesystemRepository) LoadPlan() (*planning.Plan, error) {
 	if err != nil {
 		return nil, err
 	}
-	attachTaskExtras(&p, extras)
+	if err := attachTaskExtras(&p, extras); err != nil {
+		return nil, err
+	}
 
 	return &p, nil
 }

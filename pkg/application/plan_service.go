@@ -159,7 +159,10 @@ func (s *PlanService) reconcilePlan(proposedTasks []planning.Task) (*planning.Pl
 	// at which Roady still knows enough to fix it.
 	warnings := resolveFeatureLinks(spec.Features, proposedTasks)
 
-	existingPlan, _ := s.repo.LoadPlan()
+	existingPlan, err := s.repo.LoadPlan()
+	if err != nil {
+		return nil, nil, fmt.Errorf("load plan: %w", err)
+	}
 
 	newPlan, err := s.reconciler.Reconcile(existingPlan, proposedTasks, planning.ReconcileOptions{
 		SpecID: spec.ID,

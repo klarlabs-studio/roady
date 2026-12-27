@@ -549,6 +549,9 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 		return st.Render(), nil
 	}
 	if args.Snapshot {
+		if len(args.Labels)+len(args.WithoutLabels) > 0 {
+			return mcpErr("snapshot shows the whole project; leave out labels and without_labels"), nil
+		}
 		return s.handleGetSnapshot(ctx, GetSnapshotArgs{ProjectPath: args.ProjectPath, Project: args.Project})
 	}
 	svc, err := s.servicesForPath(args.ProjectPath, args.Project)

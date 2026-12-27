@@ -98,6 +98,11 @@ func (s *LabelService) change(action, actor string, meta map[string]any, fn func
 		if changed = prev == nil || !sameJSON(clonePlan(prev, current.ID), next); !changed {
 			return nil
 		}
+		// The plan's work did not change, so its time stamp, which drift reads
+		// as "still describes the work", must not either.
+		if rw, ok := s.repo.(planRewriter); ok {
+			return rw.RewritePlan(next)
+		}
 		return s.repo.SavePlan(next)
 	})
 	if err != nil || !changed || s.audit == nil {

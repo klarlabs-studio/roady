@@ -57,7 +57,7 @@ func (r *PlanReconciler) Reconcile(existing *Plan, proposedTasks []Task, opts Re
 	labelled := newPlan
 	if existing != nil {
 		labelled = existing
-		newPlan.LabelSet = existing.LabelSet
+		newPlan.LabelSet = existing.LabelSet.Clone()
 		// The new plan replaces the one it was derived from, not a later one.
 		newPlan.Version = existing.Version
 	}

@@ -82,7 +82,10 @@ func loadEditPlan() (*wiring.Workspace, *planning.Plan, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	plan, _ := ws.Repo.LoadPlan()
+	plan, err := ws.Repo.LoadPlan()
+	if err != nil {
+		return nil, nil, MapError(fmt.Errorf("load plan: %w", err))
+	}
 	return ws, plan, nil
 }
 

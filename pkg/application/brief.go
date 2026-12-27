@@ -83,7 +83,11 @@ func (s *TaskService) BriefWithDueOrder(ctx context.Context, owner string, sortD
 		ctx = context.Background()
 	}
 	plan, err := s.repo.LoadPlan()
-	if err != nil || plan == nil {
+	if err != nil {
+		// Not "nothing to do": the plan is there and cannot be read.
+		return nil, fmt.Errorf("load plan: %w", err)
+	}
+	if plan == nil {
 		return &TaskBrief{Mode: "none", Owner: owner}, nil
 	}
 	// The brief is the claim heartbeat: it releases claims that ran out and

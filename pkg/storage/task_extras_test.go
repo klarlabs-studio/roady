@@ -194,6 +194,50 @@ func TestLabelsOfATaskAnOlderRoadyRemovedAreDropped(t *testing.T) {
 	}
 }
 
+func TestLabelsStayWhenThePlanCannotBeWritten(t *testing.T) {
+	repo, dir := labelRepo(t)
+	savedPlan(t, repo, "Bug")
+	before, _ := os.ReadFile(filepath.Join(dir, "tasks.json"))
+	p, err := repo.LoadPlan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Tasks[0].Labels = nil
+	// A directory cannot be replaced by a file, so the plan's write fails.
+	plan := filepath.Join(dir, "plan.json")
+	if err := os.Remove(plan); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(plan, "in the way"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SavePlan(p); err == nil {
+		t.Fatal("the save succeeded")
+	}
+	if after, _ := os.ReadFile(filepath.Join(dir, "tasks.json")); string(after) != string(before) {
+		t.Fatalf("labels changed without the plan:\n%s", after)
+	}
+}
+
+func TestControlCharactersInStoredLabelsAreRefused(t *testing.T) {
+	for name, content := range map[string]string{
+		"task":        `{"format":1,"tasks":{"a":{"labels":["x\u001b[2J"]}}}`,
+		"definition":  `{"format":1,"labels":[{"name":"x\ny"}]}`,
+		"description": `{"format":1,"groups":[{"name":"x","description":"\u0007"}]}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, dir := labelRepo(t)
+			savedPlan(t, repo)
+			if err := os.WriteFile(filepath.Join(dir, "tasks.json"), []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := repo.LoadPlan(); err == nil || !strings.Contains(err.Error(), "control character") {
+				t.Fatalf("err = %v", err)
+			}
+		})
+	}
+}
+
 func TestALaterFormatIsRefused(t *testing.T) {
 	repo, dir := labelRepo(t)
 	savedPlan(t, repo, "Bug")

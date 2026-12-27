@@ -1,6 +1,9 @@
 package application_test
 
 import (
+	"context"
+	"os"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -9,6 +12,8 @@ import (
 	"github.com/felixgeelhaar/roady/pkg/domain"
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"github.com/felixgeelhaar/roady/pkg/domain/policy"
+	"github.com/felixgeelhaar/roady/pkg/domain/spec"
+	"github.com/felixgeelhaar/roady/pkg/storage"
 )
 
 func labelledRepo(t *testing.T) *MockRepo {
@@ -143,4 +148,78 @@ func TestSingleTaskEditsKeepLabels(t *testing.T) {
 	doc, err = application.MoveTaskDoc(repo.Plan, "task-a", "", "other")
 	apply(doc, err)
 	wantLabels(t, repo, "task-a", "Bug", "P1")
+}
+
+func TestSplitLeavesAnotherTaskWithThePartsIDAlone(t *testing.T) {
+	repo := labelledRepo(t)
+	capture(t, repo, application.CaptureDoc{Tasks: []application.CaptureTask{
+		{ID: "task-a-first", Title: str("Something else"), FeatureID: str("base"), Labels: &[]string{"security"}},
+	}})
+	doc, parts, err := application.SplitTaskDoc(repo.Plan, "task-a", []string{"First", "Second"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if parts[0] == "task-a-first" {
+		t.Fatalf("the part takes the id of another task: %v", parts)
+	}
+	capture(t, repo, doc)
+	wantLabels(t, repo, "task-a-first", "Security")
+	wantLabels(t, repo, parts[0], "Bug", "P1")
+
+	// Splitting the same way again finds the parts and keeps their labels.
+	capture(t, repo, application.CaptureDoc{Tasks: []application.CaptureTask{{ID: "task-a-second", Labels: &[]string{}}}})
+	doc, _, err = application.SplitTaskDoc(repo.Plan, "task-a", []string{"First", "Second"}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	capture(t, repo, doc)
+	wantLabels(t, repo, "task-a-second")
+}
+
+func TestAPlanThatCannotBeReadIsNotAnEmptyBrief(t *testing.T) {
+	root := t.TempDir()
+	repo := storage.NewFilesystemRepository(root)
+	if err := repo.Initialize(); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SavePlan(&planning.Plan{ID: "p", Tasks: []planning.Task{{ID: "a", Title: "A"}}}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".roady", "tasks.json"), []byte("<<<<<<<"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	audit := application.NewAuditService(repo)
+	svc := application.NewTaskService(repo, audit, application.NewPolicyService(repo))
+	if brief, err := svc.Brief(context.Background(), "me"); err == nil || !strings.Contains(err.Error(), "tasks.json") {
+		t.Fatalf("brief %+v, err %v", brief, err)
+	}
+}
+
+func TestDefiningALabelDoesNotMakeAPlanLookFresh(t *testing.T) {
+	root := t.TempDir()
+	repo := storage.NewFilesystemRepository(root)
+	if err := repo.Initialize(); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SaveSpec(&spec.ProductSpec{ID: "s", Title: "S"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SavePlan(&planning.Plan{ID: "p", Tasks: []planning.Task{{ID: "a", Title: "A"}}}); err != nil {
+		t.Fatal(err)
+	}
+	before, err := repo.LoadPlan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := application.NewLabelService(repo, application.NewAuditService(repo))
+	if changed, err := svc.Add("me", planning.Label{Name: "Later"}); err != nil || !changed {
+		t.Fatalf("changed %v, err %v", changed, err)
+	}
+	after, err := repo.LoadPlan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !after.UpdatedAt.Equal(before.UpdatedAt) {
+		t.Fatalf("updated_at moved from %s to %s", before.UpdatedAt, after.UpdatedAt)
+	}
 }

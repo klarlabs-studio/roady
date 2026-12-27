@@ -41,6 +41,9 @@ func TestApplyLabels(t *testing.T) {
 		{"unknown to drop", []string{"Bug"}, planning.LabelChange{Drop: []string{"bgu"}}, nil, `"Bug"`},
 		{"a group is not a label", nil, planning.LabelChange{Add: []string{"type"}}, nil, "Bug, Feature"},
 		{"in use but undefined still works", []string{"left over"}, planning.LabelChange{Add: []string{"p1"}}, []string{"left over", "P1"}, ""},
+		{"another task's leftover is not a definition", nil, planning.LabelChange{Add: []string{"left over"}}, nil, "no label"},
+		{"drop matches a hand-written spelling", []string{"bug", "p1"}, planning.LabelChange{Drop: []string{"bug"}}, []string{"P1"}, ""},
+		{"add matches a hand-written spelling", []string{"p1"}, planning.LabelChange{Add: []string{"P1"}}, []string{"P1"}, ""},
 		{"control characters", nil, planning.LabelChange{Add: []string{"a\x1b[31m"}, Create: true}, nil, "control character"},
 	}
 	for _, tt := range tests {
@@ -152,6 +155,8 @@ func TestDefineEditRemoveLabels(t *testing.T) {
 	refused(p.DefineLabel(planning.Label{Name: "x", Group: "Themes"}), "Theme")
 	refused(p.DefineLabel(planning.Label{Name: " "}), "name")
 
+	refused(p.EditLabel("bug", planning.LabelEdit{Name: str("Left Over")}), "already carry")
+	refused(p.EditLabel("bug", planning.LabelEdit{Description: str("a\x1b[2J")}), "control character")
 	must(p.EditLabel("bug", planning.LabelEdit{Name: str("Defect")}))
 	if got := p.Tasks[0].Labels; !reflect.DeepEqual(got, []string{"Defect", "P1"}) {
 		t.Fatalf("a rename did not reach the tasks: %q", got)
@@ -190,5 +195,12 @@ func TestReconcileKeepsLabels(t *testing.T) {
 	}
 	if !reflect.DeepEqual(next.LabelSet, existing.LabelSet) {
 		t.Errorf("definitions: %+v", next.LabelSet)
+	}
+	if err := next.DefineLabel(planning.Label{Name: "Only in the new plan"}); err != nil {
+		t.Fatal(err)
+	}
+	next.LabelSet.Labels[0].Name = "Changed"
+	if existing.LabelSet.Labels[0].Name != "Bug" {
+		t.Error("the plans share their definitions")
 	}
 }

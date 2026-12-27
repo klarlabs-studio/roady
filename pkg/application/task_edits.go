@@ -201,9 +201,15 @@ func SplitTaskDoc(plan *planning.Plan, id string, parts []string, sequential boo
 	var doc CaptureDoc
 	ids := make([]string, 0, len(titles))
 	used := map[string]bool{id: true}
+	// An id another task already holds under a different title is taken, too:
+	// the part would replace that task.
+	taken := func(pid, title string) bool {
+		other, exists := findTask(plan, pid)
+		return used[pid] || (exists && !strings.EqualFold(strings.TrimSpace(other.Title), title))
+	}
 	for i, title := range titles {
 		pid := base + "-" + shortSlug(title)
-		for n := 2; used[pid]; n++ {
+		for n := 2; taken(pid, title); n++ {
 			pid = fmt.Sprintf("%s-%s-%d", base, shortSlug(title), n)
 		}
 		used[pid] = true
@@ -218,9 +224,10 @@ func SplitTaskDoc(plan *planning.Plan, id string, parts []string, sequential boo
 			pr := string(t.Priority)
 			ct.Priority = &pr
 		}
-		if len(t.Labels) > 0 {
-			labels := append([]string{}, t.Labels...)
-			ct.Labels = &labels
+		if _, exists := findTask(plan, pid); !exists {
+			if labels := plan.DefinedLabels(t.Labels); len(labels) > 0 {
+				ct.Labels = &labels
+			}
 		}
 		doc.Tasks = append(doc.Tasks, ct)
 		ids = append(ids, pid)

@@ -197,7 +197,10 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 	if current == nil {
 		return nil, fmt.Errorf("no spec found; run `roady init` first")
 	}
-	prevPlan, _ := s.repo.LoadPlan()
+	prevPlan, err := s.repo.LoadPlan()
+	if err != nil {
+		return nil, fmt.Errorf("load plan: %w", err)
+	}
 
 	nextSpec := cloneSpec(current)
 	nextPlan := clonePlan(prevPlan, current.ID)
