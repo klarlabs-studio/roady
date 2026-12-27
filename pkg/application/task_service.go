@@ -96,8 +96,8 @@ func (s *TaskService) TransitionTask(taskID string, event string, actor string, 
 		return s.BlockWithReason(taskID, "", evidence, actor)
 
 	case "unblock":
-		if err := s.coordinator.UnblockTask(ctx, taskID); err != nil {
-			return s.mapCoordinatorError(err, event)
+		if err := s.UnblockTask(ctx, taskID); err != nil {
+			return err
 		}
 		return s.audit.Log("task.transition", actor, map[string]interface{}{
 			"task_id": taskID,
@@ -132,6 +132,12 @@ func (s *TaskService) TransitionTask(taskID string, event string, actor string, 
 			meta["check_command"] = check.Command
 		}
 		return s.audit.Log("task.transition", actor, meta)
+
+	case "reopen":
+		if handled, err := s.reopenCanceled(taskID, actor); handled {
+			return err
+		}
+		return s.transitionWithFSM(taskID, event, actor, evidence)
 
 	default:
 		// Fallback to FSM for unsupported events
@@ -324,7 +330,9 @@ func (s *TaskService) UnblockTask(ctx context.Context, taskID string) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	err := s.coordinator.UnblockTask(ctx, taskID)
+	// Under the intent lock, so nobody decides about a task between the look at
+	// the plan and the save.
+	err := withIntentLock(s.repo, func() error { return s.coordinator.UnblockTask(ctx, taskID) })
 	if err != nil {
 		return s.mapCoordinatorError(err, "unblock")
 	}

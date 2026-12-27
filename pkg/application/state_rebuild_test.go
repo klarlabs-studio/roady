@@ -110,11 +110,13 @@ func TestApplyEventToState(t *testing.T) {
 type rebuildRepo struct {
 	domainWorkspaceRepo
 	events []domain.Event
+	plan   *planning.Plan
 	state  *planning.ExecutionState
 	saved  *planning.ExecutionState
 }
 
 func (r *rebuildRepo) LoadEvents() ([]domain.Event, error)          { return r.events, nil }
+func (r *rebuildRepo) LoadPlan() (*planning.Plan, error)            { return r.plan, nil }
 func (r *rebuildRepo) LoadState() (*planning.ExecutionState, error) { return r.state, nil }
 func (r *rebuildRepo) SaveState(s *planning.ExecutionState) error   { r.saved = s; return nil }
 

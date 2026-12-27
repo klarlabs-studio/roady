@@ -20,7 +20,7 @@ import (
 // The surface is one tool per CLI noun, plus the single-verb commands.
 var surface = []string{
 	"roady_audit", "roady_capture", "roady_drift", "roady_git", "roady_goal", "roady_init", "roady_label", "roady_next",
-	"roady_plan", "roady_policy", "roady_query", "roady_spec", "roady_state", "roady_status", "roady_task",
+	"roady_plan", "roady_policy", "roady_query", "roady_spec", "roady_state", "roady_status", "roady_task", "roady_triage",
 }
 
 func TestServer_ToolPerCLINoun(t *testing.T) {
@@ -61,6 +61,9 @@ func TestEveryNounActionDispatches(t *testing.T) {
 		"roady_policy": func(a string) (any, error) { return server.handlePolicy(ctx, VerbArgs{Action: a}) },
 		"roady_git":    func(a string) (any, error) { return server.handleGit(ctx, GitArgs{Action: a}) },
 		"roady_label":  func(a string) (any, error) { return server.handleLabel(ctx, LabelArgs{Action: a}) },
+		"roady_triage": func(a string) (any, error) {
+			return server.handleTriage(ctx, TriageArgs{Action: a, TaskID: "t1"})
+		},
 		"roady_goal": func(a string) (any, error) {
 			return server.handleGoal(ctx, GoalArgs{Action: a, GoalID: "goal-x", DryRun: true})
 		},

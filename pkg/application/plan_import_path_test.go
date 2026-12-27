@@ -59,7 +59,7 @@ func TestPlanImport_ReimportKeepsTheFeatureDescription(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(imp.Doc.Features) != 0 {
+	if f := imp.Doc.Features; len(f) != 1 || f[0].Title != nil || f[0].Description != nil {
 		t.Errorf("re-import rewrote the existing feature: %+v", imp.Doc.Features)
 	}
 	if got := *imp.Doc.Tasks[0].FeatureID; got != "release-prep" {

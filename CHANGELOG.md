@@ -7,8 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+**Scripts and MCP clients that read the status of a task have to change.** The
+JSON of `roady status` and `roady task list`, and MCP (schema 6.0.0), use new
+words:
+
+| Before | Now |
+|---|---|
+| `"status": "pending"` | `"todo"`, or `"triage"` or `"backlog"` |
+| `"status": "blocked"` | the task's status, with `"blocked": true` |
+| `"status": "verified"` | `"done"`, with `"verified": true` |
+| `counts.pending` | `counts.todo`, `counts.triage` and `counts.backlog` |
+| `counts.done` without the verified tasks | `counts.done` with them |
+| `counts.blocked`: blocked by hand | also tasks that wait for another task |
+
+In the JSON of `roady task list` the fields are called `Status`, `IsBlocked` and
+`Verified`. `"in_progress"` stays. `pending`, `blocked` and `verified` still work
+as values of `--status`, but `--status done` now lists verified and accepted
+tasks too; `--status unverified` lists what awaits verification.
+
+**A script that adds a task and starts it** has to accept it in between: `roady
+add "Crash" --priority high --label bug --accept`.
+
 ### Added
 
+- **Triage and fixed statuses.** A task is in Triage, Backlog, Todo, In
+  Progress, Done or Canceled; blocked, verified and accepted are flags. Every
+  new task starts in Triage, and nobody can start it until someone accepts it
+  with a priority and a label of the group Type. `roady triage` lists what
+  waits and accepts, declines or snoozes; `roady add --accept` does it in one
+  call; the MCP tool is `roady_triage`. Tasks from
+  requirements, from a feature captured with them and from imported plan files
+  are decided by the plan's approval instead. Tasks from before are in Todo
+  ([docs/capture.md](docs/capture.md#triage)).
 - **Labels on tasks, in groups.** `roady label` defines them; a task has at
   most one label of a group. Every project starts with the group Type (Bug,
   Feature, Improvement, Maintenance, Security). Set them with `--label`,
@@ -27,15 +57,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Commands refuse arguments they do not take.** 30 commands dropped them
   without a word; `roady mcp <path>` for one served another project than the
   one named.
-- **Fixed task statuses, the same words everywhere**: Triage, Backlog, Todo, In
-  Progress, Done and Canceled; blocked, verified and accepted are flags. What
-  was pending is Todo.
-- **MCP schema 6.0.0**: the task statuses in JSON changed as above
-  ([changelog](docs/mcp-schema-changelog.md)); `pkg/sdk` follows.
+- **MCP schema 6.0.0** ([changelog](docs/mcp-schema-changelog.md)); `pkg/sdk`
+  follows.
 - **A task counts as blocked while one it depends on is open**, not only when
   someone blocked it by hand.
-- **`--status done` lists every finished task**, verified and accepted ones too.
-  `--status unverified` lists what awaits verification, as `done` did before.
+- **Plain tasks need no plan approval.** It covers tasks from the spec only.
+  Drift no longer reports plain tasks as `UNPLANNED`.
 - **`roady plan generate` refuses a feature without an id** and names it.
 - **The label group Type can no longer be renamed or removed.** Its labels can.
 

@@ -33,6 +33,8 @@ type AddTask struct {
 	// feature or --after to place it, the task is unplanned work.
 	Goal   string
 	Labels []string
+	// Accept takes the task out of triage at once, to the backlog if asked.
+	Accept, Backlog bool
 }
 
 // AddTaskDoc builds the capture for a new task and returns its id.
@@ -60,7 +62,10 @@ func AddTaskDoc(plan *planning.Plan, a AddTask) (CaptureDoc, string, error) {
 		}
 	}
 
-	ct := CaptureTask{ID: id, Title: &title, DueDate: a.DueDate}
+	ct := CaptureTask{ID: id, Title: &title, DueDate: a.DueDate, Accept: a.Accept}
+	if a.Backlog {
+		ct.Status = strPtr(string(planning.BoardBacklog))
+	}
 	if a.Goal != "" {
 		ct.Goal = strPtr(a.Goal)
 	}
@@ -135,6 +140,7 @@ type EditTask struct {
 	Labels      *[]string // replaces the labels
 	AddLabels   []string
 	DropLabels  []string
+	Status      *string // todo or backlog
 }
 
 // EditTaskDoc builds the capture for editing one task.
@@ -144,7 +150,7 @@ func EditTaskDoc(plan *planning.Plan, id string, e EditTask) (CaptureDoc, error)
 	if !ok {
 		return CaptureDoc{}, fmt.Errorf("no task %q", id)
 	}
-	ct := CaptureTask{ID: id, Title: e.Title, Description: e.Description, Priority: e.Priority, Estimate: e.Estimate, DueDate: e.DueDate, Check: e.Check, Labels: e.Labels}
+	ct := CaptureTask{ID: id, Title: e.Title, Description: e.Description, Priority: e.Priority, Estimate: e.Estimate, DueDate: e.DueDate, Check: e.Check, Labels: e.Labels, Status: e.Status}
 	if len(e.AddLabels) > 0 {
 		ct.AddLabels = &e.AddLabels
 	}
@@ -185,6 +191,9 @@ func SplitTaskDoc(plan *planning.Plan, id string, parts []string, sequential boo
 	if !ok {
 		return CaptureDoc{}, nil, fmt.Errorf("no task %q", id)
 	}
+	if t.Triage != nil && t.Triage.Status == planning.TriageCanceled {
+		return CaptureDoc{}, nil, fmt.Errorf("%s is canceled; `roady task reopen %s` reopens it", id, id)
+	}
 	var titles []string
 	for _, p := range parts {
 		if p = strings.TrimSpace(p); p != "" {
@@ -223,7 +232,7 @@ func SplitTaskDoc(plan *planning.Plan, id string, parts []string, sequential boo
 		feature := t.FeatureID
 		title := title
 		ct := CaptureTask{ID: pid, Title: &title, FeatureID: &feature, DependsOn: &deps}
-		if t.Priority != "" {
+		if t.Priority != "" && !needsPriority(t) {
 			pr := string(t.Priority)
 			ct.Priority = &pr
 		}
@@ -258,6 +267,11 @@ func MoveTaskDoc(plan *planning.Plan, id, requirement, feature string) (CaptureD
 		ct.FeatureID = &feature
 	}
 	return CaptureDoc{Tasks: []CaptureTask{ct}}, nil
+}
+
+// needsPriority reports whether nobody chose the task's priority yet.
+func needsPriority(t planning.Task) bool {
+	return t.Triage != nil && len(t.Triage.Needs) > 0
 }
 
 func strPtr(s string) *string { return &s }

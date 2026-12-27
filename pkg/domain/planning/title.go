@@ -11,6 +11,7 @@ var statusWords = map[string]bool{
 	"verified": true, "blocked": true, "in progress": true, "in-progress": true,
 	"in_progress": true, "pending": true, "started": true, "wip": true,
 	"todo": true, "to do": true, "shipped": true, "closed": true, "ok": true,
+	"triage": true, "backlog": true, "canceled": true, "cancelled": true,
 }
 
 // IsStatusTitle reports whether title is only a status word.

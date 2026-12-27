@@ -21,7 +21,7 @@ func TestTaskDueDatesCLI(t *testing.T) {
 		return string(out)
 	}
 
-	run("Captured", "add", "Submit paperwork", "--id", "paperwork", "--due", "2000-01-01")
+	run("Captured", "add", "Submit paperwork", "--id", "paperwork", "--due", "2000-01-01", "-p", "low", "--label", "maintenance", "--accept")
 	run("due 2000-01-01 (overdue)", "task", "list", "--due", "overdue")
 	run("due 2000-01-01 (overdue)", "status", "--due", "overdue")
 	run("due 2000-01-01 (overdue)", "query", "What's overdue?")

@@ -175,14 +175,13 @@ func (c *Coordinator) ClaimTask(ctx context.Context, taskID, owner string, opt C
 		return nil, ErrNoPlan
 	}
 
-	if !plan.ApprovalStatus.IsApproved() {
-		return nil, ErrPlanNotApproved
-	}
-
 	// Find task in plan
 	task := findTask(plan, taskID)
 	if task == nil {
 		return nil, ErrTaskNotFound
+	}
+	if task.NeedsPlanApproval() && !plan.ApprovalStatus.IsApproved() {
+		return nil, ErrPlanNotApproved
 	}
 	if state == nil {
 		return nil, ErrNoState
@@ -446,8 +445,16 @@ func (c *Coordinator) UnblockTask(ctx context.Context, taskID string) error {
 			Event:      "unblock",
 		}
 	}
+	var plan *planning.Plan
+	if c.planRepo != nil {
+		if plan, err = c.planRepo.Load(ctx); err != nil {
+			return fmt.Errorf("load plan: %w", err)
+		}
+	}
 
 	state.SetTaskStatus(taskID, planning.StatusPending)
+	// In the same save: an older roady could start a task nobody accepted.
+	state.MarkUndecided(plan)
 	if err := c.stateRepo.Save(ctx, state); err != nil {
 		return err
 	}

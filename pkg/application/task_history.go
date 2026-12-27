@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/felixgeelhaar/roady/pkg/domain"
+	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 )
 
 // A task's history is read back from the event log: every capture records
@@ -109,6 +110,9 @@ func describeTask(t map[string]any) string {
 	if labels := listOf(t["labels"]); len(labels) > 0 {
 		parts = append(parts, "labels "+strings.Join(labels, ", "))
 	}
+	if t["triage"] != nil {
+		parts = append(parts, describeDecision(nil, t["triage"]))
+	}
 	if e := metaString(t, "estimate"); e != "" {
 		parts = append(parts, "estimate "+e)
 	}
@@ -116,6 +120,35 @@ func describeTask(t map[string]any) string {
 		parts = append(parts, "due "+due)
 	}
 	return strings.Join(parts, ", ")
+}
+
+// describeDecision tells a change of a task's triage entry in words.
+func describeDecision(from, to any) string {
+	was, _ := from.(map[string]any)
+	d, _ := to.(map[string]any)
+	if by := metaString(d, "accepted_by"); by != "" && metaString(was, "accepted_by") == by && metaString(was, "accepted_at") == metaString(d, "accepted_at") {
+		if planning.TriageStatus(metaString(d, "status")) == planning.TriageBacklog {
+			return "moved to the backlog"
+		}
+		return "moved to todo"
+	}
+	switch planning.TriageStatus(metaString(d, "status")) {
+	case planning.TriageWaiting:
+		if until := metaString(d, "snoozed_until"); until != "" {
+			return "snoozed until " + until
+		}
+		return "in triage"
+	case planning.TriageCanceled:
+		return "canceled by " + metaString(d, "canceled_by") + ": " + metaString(d, "reason")
+	case planning.TriageBacklog:
+		if by := metaString(d, "accepted_by"); by != "" {
+			return "accepted by " + by + " into the backlog"
+		}
+		return "moved to the backlog"
+	case planning.TriageAccepted:
+		return "accepted by " + metaString(d, "accepted_by")
+	}
+	return "moved to todo"
 }
 
 func describeFields(fields map[string]any) string {
@@ -127,6 +160,10 @@ func describeFields(fields map[string]any) string {
 	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
 		fc, _ := fields[k].(map[string]any)
+		if k == "triage" {
+			parts = append(parts, describeDecision(fc["from"], fc["to"]))
+			continue
+		}
 		parts = append(parts, fmt.Sprintf("%s %s → %s", strings.ReplaceAll(k, "_", " "), showValue(fc["from"]), showValue(fc["to"])))
 	}
 	return strings.Join(parts, "; ")

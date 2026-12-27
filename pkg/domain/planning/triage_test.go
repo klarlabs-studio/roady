@@ -388,3 +388,11 @@ func TestATypedBlockIsNoMarker(t *testing.T) {
 		}
 	}
 }
+
+func TestABoardStatusIsNoTitle(t *testing.T) {
+	for _, status := range BoardStatuses() {
+		if !IsStatusTitle(string(status)) || !IsStatusTitle(strings.ToUpper(status.Label())) {
+			t.Errorf("%s names no work", status)
+		}
+	}
+}

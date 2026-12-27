@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
@@ -440,6 +441,15 @@ func hasFeature(current *spec.ProductSpec, id string) bool {
 	return false
 }
 
+// importedFrom starts the description of a feature an import made.
+const importedFrom = "Imported from "
+
+func madeByImport(current *spec.ProductSpec, id string) bool {
+	return slices.ContainsFunc(current.Features, func(f spec.Feature) bool {
+		return f.ID == id && strings.HasPrefix(f.Description, importedFrom)
+	})
+}
+
 func buildPlanImport(format, title, path string, steps []planStep, current *spec.ProductSpec, opts PlanImportOptions) (*PlanImport, error) {
 	out := &PlanImport{Format: format, Title: title}
 	planSlug := shortSlug(title)
@@ -458,9 +468,16 @@ func buildPlanImport(format, title, path string, steps []planStep, current *spec
 		// Its "Imported from ..." description is provenance, not intent:
 		// rewriting it on a re-import from another path marked the intent
 		// changed and reset plan approval for a path-only change (#139).
-		if !hasFeature(current, featureID) {
+		if hasFeature(current, featureID) {
+			// One made for a plan is named all the same: it stands for the
+			// plan, so its approval decides about new steps. Steps that land
+			// in a feature with the same name by chance go through triage.
+			if madeByImport(current, featureID) {
+				out.Doc.Features = append(out.Doc.Features, CaptureFeature{ID: featureID})
+			}
+		} else {
 			t := title
-			desc := fmt.Sprintf("Imported from %s (%s).", path, format)
+			desc := fmt.Sprintf(importedFrom+"%s (%s).", path, format)
 			out.Doc.Features = append(out.Doc.Features, CaptureFeature{ID: featureID, Title: &t, Description: &desc})
 		}
 	}

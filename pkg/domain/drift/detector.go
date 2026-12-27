@@ -119,22 +119,9 @@ func (d *DriftDetector) DetectPlanDrift(s *spec.ProductSpec, plan *planning.Plan
 		aliases := spec.NewFeatureAliases(s.Features)
 		var titleLinked []string
 		for _, t := range plan.Tasks {
-			// A task with no feature was added on purpose outside the spec —
-			// a quick fix, a chore. That is worth knowing, not pruning.
+			// A task with no feature stands on its own, as most do. Triage
+			// decided about it, not the spec, so there is nothing to report.
 			if t.FeatureID == "" && !specRequirementIDs[t.ID] {
-				where := "the inbox"
-				if t.Goal != "" {
-					where = "goal " + t.Goal
-				}
-				issues = append(issues, Issue{
-					ID:          fmt.Sprintf("unplanned-task-%s", t.ID),
-					Type:        DriftTypePlan,
-					Category:    CategoryUnplanned,
-					Severity:    SeverityInfo,
-					ComponentID: t.ID,
-					Message:     fmt.Sprintf("Task '%s' (ID: %s) is unplanned work in %s: it serves no feature or requirement.", t.Title, t.ID, where),
-					Hint:        fmt.Sprintf("Fine as it is. To trace it to intent, `roady move %s --req <requirement>` or `--feature <feature>`.", t.ID),
-				})
 				continue
 			}
 			// A feature named by its title rather than its id is a link to

@@ -30,6 +30,8 @@ var (
 	editCheckRun, editCheckManual                   string
 	editChecks                                      bool
 
+	addAccept, addBacklog, editBacklog, editTodo bool
+
 	addLabels, editLabels, editAddLabel, editDropLabel []string
 
 	splitSequential bool
@@ -108,6 +110,10 @@ var addCmd = &cobra.Command{
 
   roady add "Handle an empty input file" --req pdf-gen --after task-pdf-gen
   roady add "Load test the endpoint" --after task-rate-limits --before task-release
+  roady add "Crash on an empty file" --priority high --label bug --accept
+
+A new task starts in triage: nobody works on it until someone accepts it
+(roady triage). --accept does that at once, given a priority and a type.
 
 The task belongs to --req (which implies its feature) or --feature; with
 neither, it joins the feature of the first --after task. With none of them it
@@ -125,6 +131,9 @@ task-<title>, or --id. Adding the same title again changes nothing.`,
 		if err != nil {
 			return err
 		}
+		if addBacklog && !addAccept {
+			return fmt.Errorf("--backlog goes with --accept: a new task is in triage until someone accepts it")
+		}
 		var due *string
 		if cmd.Flags().Changed("due") {
 			due = &addDue
@@ -132,6 +141,7 @@ task-<title>, or --id. Adding the same title again changes nothing.`,
 		doc, id, err := application.AddTaskDoc(plan, application.AddTask{
 			Title: args[0], ID: addID, Description: addDesc, Requirement: addReq, Feature: addFeature,
 			After: addAfter, Before: addBefore, Priority: addPriority, Estimate: addEstimate, DueDate: due, Check: check, Goal: addGoal, Labels: addLabels,
+			Accept: addAccept, Backlog: addBacklog,
 		})
 		if err != nil {
 			return err
@@ -187,6 +197,16 @@ recorded as an override.`,
 			labels := append([]string{}, editLabels...)
 			e.Labels = &labels
 		}
+		switch {
+		case editBacklog && editTodo:
+			return fmt.Errorf("--backlog or --todo, not both")
+		case editBacklog, editTodo:
+			status := string(planning.BoardTodo)
+			if editBacklog {
+				status = string(planning.BoardBacklog)
+			}
+			e.Status = &status
+		}
 		doc, err := application.EditTaskDoc(plan, args[0], e)
 		if err != nil {
 			return err
@@ -216,7 +236,13 @@ proof that the parts add up. --sequential chains the parts in order.`,
 		if err != nil {
 			return err
 		}
-		return applyEdit(cmd, ws, doc, false, fmt.Sprintf("Split %s into %d parts", args[0], len(ids)))
+		if err := applyEdit(cmd, ws, doc, false, fmt.Sprintf("Split %s into %d parts", args[0], len(ids))); err != nil {
+			return err
+		}
+		if !editJSON && !editDryRun {
+			_, _ = fmt.Fprintln(cmd.OutOrStdout(), "The parts wait in triage: accept each with `roady triage accept <task-id>` before starting it.")
+		}
+		return nil
 	},
 }
 
@@ -256,6 +282,8 @@ func init() {
 	f.StringVar(&addDue, "due", "", "Due date (YYYY-MM-DD, through the local day) or RFC3339 timestamp")
 	f.StringVar(&addEstimate, "estimate", "", "Estimate, e.g. 4h or 2d")
 	f.StringSliceVar(&addLabels, "label", nil, "Labels (comma-separated or repeated); see `roady label list`")
+	f.BoolVar(&addAccept, "accept", false, "Take it out of triage at once; needs --priority and a label of the group Type")
+	f.BoolVar(&addBacklog, "backlog", false, "With --accept: to the backlog instead of Todo")
 	f.StringVar(&addCheckRun, "check-run", "", "Acceptance check: a command that exits 0 when done")
 	f.StringVar(&addCheckManual, "check-manual", "", "Acceptance check a person confirms")
 
@@ -271,6 +299,8 @@ func init() {
 	f.StringSliceVar(&editLabels, "label", nil, "Replace the labels (empty to clear)")
 	f.StringSliceVar(&editAddLabel, "add-label", nil, "Add labels; one of a group replaces the task's label of that group")
 	f.StringSliceVar(&editDropLabel, "drop-label", nil, "Remove labels")
+	f.BoolVar(&editBacklog, "backlog", false, "Move an accepted task to the backlog")
+	f.BoolVar(&editTodo, "todo", false, "Move a task from the backlog to Todo")
 	f.StringVar(&editCheckRun, "check-run", "", "Set a run check")
 	f.StringVar(&editCheckManual, "check-manual", "", "Set a manual check")
 	f.BoolVar(&editChecks, "change-checks", false, "Allow changing the check of work already started (recorded as an override)")

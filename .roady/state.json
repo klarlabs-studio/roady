@@ -1,6 +1,6 @@
 {
   "project_id": "agent-handoff",
-  "version": 528,
+  "version": 530,
   "task_states": {
     "task-accept-finished-without-verification": {
       "status": "verified",
@@ -1935,6 +1935,17 @@
         }
       ]
     },
+    "task-plain-tasks-need-no-approval": {
+      "status": "done",
+      "path": "",
+      "owner": "Felix Geelhaar",
+      "evidence": [
+        "triage_test.go, task_triage_e2e_test.go, tried with v0.30.1"
+      ],
+      "started_at": "2026-12-27T20:01:31.360708+01:00",
+      "completed_at": "2026-12-27T20:01:31.383855+01:00",
+      "elapsed_minutes": 0
+    },
     "task-pr-drift-gate": {
       "status": "verified",
       "path": "",
@@ -2743,5 +2754,5 @@
       "elapsed_minutes": 4
     }
   },
-  "updated_at": "2026-12-27T19:38:54.459933+01:00"
+  "updated_at": "2026-12-27T20:01:31.383856+01:00"
 }

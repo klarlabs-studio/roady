@@ -85,7 +85,11 @@ func TestAgentLoopThroughTheCLI(t *testing.T) {
 	if out, err = runRoady(t, "", "edit", "task-handle-an-empty-file", "--estimate", "2h", "--json"); err != nil || !strings.Contains(out, `"task:task-handle-an-empty-file"`) {
 		t.Fatalf("edit: %v\n%s", err, out)
 	}
-	if out, err = runRoady(t, "", "split", "task-handle-an-empty-file", "Detect it", "Say so", "--sequential"); err != nil || !strings.Contains(out, "Split task-handle-an-empty-file into 2 parts") {
+	if out, err = runRoady(t, "", "split", "task-handle-an-empty-file", "Detect it", "Say so", "--dry-run"); err != nil || strings.Contains(out, "roady triage accept") {
+		t.Fatalf("split --dry-run made no parts to accept: %v\n%s", err, out)
+	}
+	_ = splitCmd.Flags().Set("dry-run", "false")
+	if out, err = runRoady(t, "", "split", "task-handle-an-empty-file", "Detect it", "Say so", "--sequential"); err != nil || !strings.Contains(out, "Split task-handle-an-empty-file into 2 parts") || !strings.Contains(out, "roady triage accept") {
 		t.Fatalf("split: %v\n%s", err, out)
 	}
 	if out, err = runRoady(t, "", "move", "task-handle-an-empty-file", "--feature", "pdf", "--dry-run"); err != nil {
@@ -367,7 +371,7 @@ func TestBlockWithASpecConflict(t *testing.T) {
 }
 
 // The done-when of task-unplanned-tasks: `roady add` with no --req succeeds,
-// drift classifies it as unplanned (informational, not failing), and prune
+// drift has nothing to say about it, and prune
 // keeps it.
 func TestUnplannedTask(t *testing.T) {
 	_, cleanup := withPlainTempDir(t)
@@ -392,8 +396,7 @@ func TestUnplannedTask(t *testing.T) {
 	if err != nil {
 		t.Errorf("unplanned work must not fail drift: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "(plan/UNPLANNED)") || !strings.Contains(out, "unplanned work in the inbox") ||
-		!strings.Contains(out, "unplanned work in goal goal-hygiene") || strings.Contains(out, "ORPHAN") {
+	if strings.Contains(out, "UNPLANNED") || strings.Contains(out, "ORPHAN") {
 		t.Errorf("drift:\n%s", out)
 	}
 	if out, _ = runRoady(t, "", "goal", "list"); !strings.Contains(out, "goal-hygiene  Hygiene  (0/1 tasks done)") {

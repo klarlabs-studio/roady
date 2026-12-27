@@ -168,7 +168,7 @@ func (p *Plan) TriageNeeds(t Task) []string {
 func (p *Plan) Accept(t *Task, by string, at time.Time, backlog bool) error {
 	switch t.triageStatus() {
 	case TriageCanceled:
-		return fmt.Errorf("%s is canceled; `roady task reopen %s` puts it back into triage", t.ID, t.ID)
+		return fmt.Errorf("%s is canceled; `roady task reopen %s` reopens it", t.ID, t.ID)
 	case TriageAccepted, TriageBacklog:
 		return nil
 	}
@@ -275,7 +275,7 @@ func (t *Task) MoveTo(to BoardStatus, at time.Time, from BoardStatus) error {
 	case BoardTriage:
 		return fmt.Errorf("%s is in triage; accept it first (`roady triage accept %s`)", t.ID, t.ID)
 	case BoardCanceled:
-		return fmt.Errorf("%s is canceled; `roady task reopen %s` puts it back into triage", t.ID, t.ID)
+		return fmt.Errorf("%s is canceled; `roady task reopen %s` reopens it", t.ID, t.ID)
 	case BoardInProgress, BoardDone:
 		return fmt.Errorf("%s is %s already", t.ID, from.Label())
 	case to:
@@ -313,7 +313,13 @@ func (r TaskResult) marked() bool {
 // MarkUndecided brings the markers for an older roady in line with the plan's
 // decisions, and reports whether anything changed. GetTaskStatus reads a
 // marked task as pending.
-func (s *ExecutionState) MarkUndecided(p *Plan) bool {
+func (s *ExecutionState) MarkUndecided(p *Plan) bool { return s.mark(p, true) }
+
+// BlockUndecided only adds what MarkUndecided would, for a plan about to be
+// saved: the markers of tasks it accepts stay until it is.
+func (s *ExecutionState) BlockUndecided(p *Plan) bool { return s.mark(p, false) }
+
+func (s *ExecutionState) mark(p *Plan, clear bool) bool {
 	if p == nil {
 		return false
 	}
@@ -334,7 +340,7 @@ func (s *ExecutionState) MarkUndecided(p *Plan) bool {
 		case r.Status == StatusInProgress || r.Status.IsComplete():
 			continue
 		case want == "":
-			if r.marked() {
+			if clear && r.marked() {
 				s.SetTaskStatus(t.ID, StatusPending)
 				changed = true
 			}
