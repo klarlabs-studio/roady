@@ -31,7 +31,7 @@ jobs:
           # origin/<base_ref>, which a depth-1 clone does not contain.
           fetch-depth: 0
       - name: Scan
-        uses: nox-hq/nox@2161a915a082b65d3bb65a0d26b37c638f6a71f6 # v1.70.0
+        uses: nox-hq/nox@652c82f8b78e1e30653fdbf60db50575a8b0afa6 # v1.72.1
         with:
           version: '1.70.0'
           format: json,sarif
@@ -42,7 +42,7 @@ jobs:
 
       - name: Upload SARIF to code scanning
         if: always() && hashFiles('nox-results/results.sarif') != ''
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: nox-results/results.sarif
       - name: Gate on net-new critical/high findings
@@ -89,7 +89,7 @@ jobs:
         # -fail-on-degraded is set: a check that could not complete is not a
         # clean result, and this is the gate that blocks.
         if: github.event_name == 'pull_request'
-        uses: nox-hq/nox@2161a915a082b65d3bb65a0d26b37c638f6a71f6 # v1.70.0
+        uses: nox-hq/nox@652c82f8b78e1e30653fdbf60db50575a8b0afa6 # v1.72.1
         with:
           version: '1.70.0'
           changed-since: origin/${{ github.base_ref }}
