@@ -60,6 +60,11 @@ func (r *FilesystemRepository) writePlan(p *planning.Plan) error {
 		if err != nil {
 			return err
 		}
+		if _, err := os.Stat(path); os.IsNotExist(err) && stored != nil && p.LabelSet != nil {
+			// No plan was there to load the stored definitions with, so the
+			// caller did not see them and did not mean to drop them.
+			p.LabelSet.AddMissing(&planning.LabelSet{Groups: stored.Groups, Labels: stored.Labels})
+		}
 		p.Version++
 		bare, extras := detachTaskExtras(p, stored)
 		data, err := json.MarshalIndent(bare, "", "  ")

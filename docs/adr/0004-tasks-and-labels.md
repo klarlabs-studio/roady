@@ -72,7 +72,7 @@ its next write, without a message. It never touches a file it does not know.
 | New project, older roady | Works on `plan.json` and loses nothing in `tasks.json`. It does not show labels, and refuses `labels` in a capture by name. It still wants the approval. |
 | A later format, this roady | Refused, naming the version needed. |
 | `tasks.json` does not parse (unresolved merge) | Refused, naming the file. |
-| A merge leaves an undefined label, or two of one group | Read and shown; `roady label list` reports it. Only new writes are strict. |
+| A merge leaves an undefined label, or two of one group | Read and shown on the task. `roady label list` lists an undefined label as such. Only new writes are strict. |
 
 An older roady that changes tasks does so in `plan.json` only:
 

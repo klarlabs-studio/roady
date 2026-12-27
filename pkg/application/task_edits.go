@@ -224,10 +224,8 @@ func SplitTaskDoc(plan *planning.Plan, id string, parts []string, sequential boo
 			pr := string(t.Priority)
 			ct.Priority = &pr
 		}
-		if _, exists := findTask(plan, pid); !exists {
-			if labels := plan.DefinedLabels(t.Labels); len(labels) > 0 {
-				ct.Labels = &labels
-			}
+		if labels := plan.DefinedLabels(t.Labels); len(labels) > 0 {
+			ct.Labels = &labels
 		}
 		doc.Tasks = append(doc.Tasks, ct)
 		ids = append(ids, pid)

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/felixgeelhaar/roady/pkg/application"
@@ -104,7 +105,11 @@ func printLabels(w io.Writer, list *application.LabelList) {
 		}
 		section(title, func(l planning.LabelCount) bool { return strings.EqualFold(l.Group, g.Name) })
 	}
-	section("Without a group", func(l planning.LabelCount) bool { return l.Group == "" && !l.Undefined })
+	section("Without a group", func(l planning.LabelCount) bool {
+		// A group that is not defined, as a merge can leave it, counts as none.
+		grouped := slices.ContainsFunc(list.Groups, func(g planning.LabelGroup) bool { return strings.EqualFold(g.Name, l.Group) })
+		return !grouped && !l.Undefined
+	})
 	section("On tasks but not defined (`roady label add` defines them)", func(l planning.LabelCount) bool { return l.Undefined })
 }
 

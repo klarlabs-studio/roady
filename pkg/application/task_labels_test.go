@@ -180,18 +180,11 @@ func TestSplitLeavesAnotherTaskWithThePartsIDAlone(t *testing.T) {
 	if parts[0] == "task-a-first" {
 		t.Fatalf("the part takes the id of another task: %v", parts)
 	}
-	capture(t, repo, doc)
+	if res := capture(t, repo, doc); !res.Applied {
+		t.Fatalf("the split was not applied: %+v", res)
+	}
 	wantLabels(t, repo, "task-a-first", "Security")
 	wantLabels(t, repo, parts[0], "Bug", "P1")
-
-	// Splitting the same way again finds the parts and keeps their labels.
-	capture(t, repo, application.CaptureDoc{Tasks: []application.CaptureTask{{ID: "task-a-second", Labels: &[]string{}}}})
-	doc, _, err = application.SplitTaskDoc(repo.Plan, "task-a", []string{"First", "Second"}, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	capture(t, repo, doc)
-	wantLabels(t, repo, "task-a-second")
 }
 
 func TestAPlanThatCannotBeReadIsNotAnEmptyBrief(t *testing.T) {

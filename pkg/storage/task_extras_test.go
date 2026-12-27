@@ -205,6 +205,31 @@ func TestLabelDefinitionsInThePlanFileAreIgnored(t *testing.T) {
 	}
 }
 
+func TestDefinitionsSurviveAPlanThatWasDeleted(t *testing.T) {
+	repo, dir := labelRepo(t)
+	p := &planning.Plan{ID: "p", Tasks: []planning.Task{{ID: "a", Title: "A"}}}
+	if err := p.DefineLabel(planning.Label{Name: "Ours"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SavePlan(p); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, "plan.json")); err != nil {
+		t.Fatal(err)
+	}
+	fresh := &planning.Plan{ID: "q"}
+	if err := fresh.DefineLabel(planning.Label{Name: "New"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.SavePlan(fresh); err != nil {
+		t.Fatal(err)
+	}
+	got, err := repo.LoadPlan()
+	if err != nil || len(got.DefinedLabels([]string{"Ours", "New", "Bug"})) != 3 {
+		t.Fatalf("definitions %+v (%v)", got.LabelSet, err)
+	}
+}
+
 func TestRepeatedStoredLabelsCountOnce(t *testing.T) {
 	repo, dir := labelRepo(t)
 	savedPlan(t, repo)
