@@ -72,6 +72,14 @@ func (r *PlanReconciler) Reconcile(existing *Plan, proposedTasks []Task, opts Re
 		if proposed.DueDate == "" {
 			proposed.DueDate = currentTaskState[proposed.ID].DueDate
 		}
+		// A decision about a task is made in triage, not proposed with a plan.
+		// Proposed tasks are made from the spec, and the plan's approval decides
+		// about them. Without a feature nothing would.
+		if proposed.FeatureID == "" {
+			return nil, fmt.Errorf("task %s belongs to no feature; add it with a capture", proposed.ID)
+		}
+		proposed.Triage = currentTaskState[proposed.ID].Triage.Clone()
+		proposed.PlanDecides()
 		// No labels given keeps the task's own; an empty list clears them.
 		if proposed.Labels == nil {
 			proposed.Labels = currentTaskState[proposed.ID].Labels
@@ -91,6 +99,7 @@ func (r *PlanReconciler) Reconcile(existing *Plan, proposedTasks []Task, opts Re
 		if orphan.ID == "" || orphan.Title == "" {
 			continue // Auto-clean hallucinations from history
 		}
+		orphan.Triage = orphan.Triage.Clone()
 		newPlan.Tasks = append(newPlan.Tasks, orphan)
 	}
 
