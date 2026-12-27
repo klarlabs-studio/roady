@@ -84,6 +84,9 @@ func (s *TaskService) VerifyWithOverride(ctx context.Context, taskID, actor, rea
 	if strings.TrimSpace(reason) == "" {
 		return fmt.Errorf("an override needs a reason; it is recorded in the audit trail")
 	}
+	if err := planning.RefusePrivateText(actor, reason); err != nil {
+		return err
+	}
 	if ctx == nil {
 		ctx = context.Background()
 	}

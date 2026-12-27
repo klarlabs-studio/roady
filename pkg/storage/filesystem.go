@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"github.com/felixgeelhaar/roady/pkg/domain/spec"
 	"go.klarlabs.de/fortify/retry"
 	"gopkg.in/yaml.v3"
@@ -51,7 +52,7 @@ func ValidateProjectName(name string) error {
 	if !projectNamePattern.MatchString(name) {
 		return fmt.Errorf("project name must match %s: %q", projectNamePattern, name)
 	}
-	return nil
+	return planning.RefusePrivate("the project name", []byte(name))
 }
 
 type FilesystemRepository struct {

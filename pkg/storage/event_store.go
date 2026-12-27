@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/felixgeelhaar/roady/pkg/domain/events"
+	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"github.com/google/uuid"
 )
 
@@ -70,6 +71,14 @@ func (s *FileEventStore) Append(event *events.BaseEvent) (err error) {
 	event.HashAlgo = HashAlgoCurrent
 	event.Hash = event.CalculateHash()
 
+	data, err := json.Marshal(event)
+	if err != nil {
+		return fmt.Errorf("marshal event: %w", err)
+	}
+	if err := planning.RefusePrivate(filepath.Base(s.path), data); err != nil {
+		return err
+	}
+
 	// Open file in append mode with restricted permissions
 	f, err := os.OpenFile(s.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
 	if err != nil {
@@ -80,12 +89,6 @@ func (s *FileEventStore) Append(event *events.BaseEvent) (err error) {
 			err = fmt.Errorf("close events file: %w", cerr)
 		}
 	}()
-
-	// Write JSON line
-	data, err := json.Marshal(event)
-	if err != nil {
-		return fmt.Errorf("marshal event: %w", err)
-	}
 
 	if _, err := f.Write(append(data, '\n')); err != nil {
 		return fmt.Errorf("write event: %w", err)

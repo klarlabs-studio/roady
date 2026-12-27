@@ -283,6 +283,13 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 	if len(result.Rejected) > 0 {
 		return result, nil
 	}
+	written, err := json.Marshal([]any{nextSpec, nextPlan, opts.Actor, opts.Note})
+	if err != nil {
+		return nil, fmt.Errorf("read the change: %w", err)
+	}
+	if err := planning.RefusePrivate("the change", written); err != nil {
+		return nil, err
+	}
 
 	// Compare normalised copies: decoding applies defaults (an empty task
 	// priority reads back as medium), so an in-memory plan and its round-trip

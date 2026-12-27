@@ -5,8 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 
 	"github.com/felixgeelhaar/roady/pkg/domain"
+	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 )
 
 func (r *FilesystemRepository) RecordEvent(event domain.Event) (err error) {
@@ -20,6 +22,9 @@ func (r *FilesystemRepository) RecordEvent(event domain.Event) (err error) {
 		return fmt.Errorf("failed to marshal event: %w", err)
 	}
 
+	if err := planning.RefusePrivate(filepath.Base(path), data); err != nil {
+		return err
+	}
 	data = append(data, '\n')
 
 	// #nosec G304 -- Path is resolved and validated via resolvePath
