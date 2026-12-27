@@ -1,6 +1,7 @@
 # ADR 0005: Projects, milestones and initiatives, for those who want them
 
-- Status: proposed, 2026-12-27. Nothing is built.
+- Status: accepted, 2026-12-27. Nothing is built yet. The section
+  [Figures](#figures) was added the same day and is proposed.
 
 ## Context
 
@@ -129,27 +130,101 @@ public. Updates on initiatives stay in the user's store.
 | Updates | `roady project update ID --health at-risk -m "…"` | `roady_project` `update` |
 | Initiatives | `roady initiative add / edit / list / show / update` | `roady_initiative` |
 
+## Figures
+
+roady gives out the figures, and an agent or another tool draws the timeline or
+the progress. roady draws nothing, so the rule against dashboards stands.
+
+They extend what is there: `roady status --figures --json`, and `figures: true`
+on `roady_status`. Both give the same answer, and both only read. `--project`,
+`--label` and `--status` narrow it, `--since` and `--by day|week` set the period.
+
+| For | Figures |
+|---|---|
+| a timeline | projects and milestones with order, status, start and target date, and the dates work really started and ended; tasks with created, started and done, and what they depend on |
+| progress | tasks by status, per project and milestone; added and done per day or week |
+| pace | time from start to done, as median and slowest tenth; age of open tasks |
+| health | the newest update of each project, and its age |
+| initiatives | the same per project; one that is not readable here is listed apart and in no sum |
+
+Rules:
+
+- **Unknown is `null` with a reason, never 0.** This is common: in roady's own
+  plan the audit log has start and end of all 73 finished tasks, but the creation
+  of only 31 of 77, because earlier releases did not record it.
+- Times come from the audit log, never from file dates, and carry a time zone.
+  Days and weeks are cut in the zone the answer names.
+- A task done twice counts at its last completion. Canceled tasks are counted
+  apart and are in no progress figure.
+- Median and slowest tenth say how many tasks they rest on. Below ten the slowest
+  tenth is `null`.
+- The answer says as of when and from which commit, and whether `.roady` has
+  changes that are not committed.
+- No forecasts: no expected end, no "on track" worked out from pace.
+- Private tasks are included only when asked for by name, and the answer says so.
+- `format` rises when a field changes its meaning or goes away.
+
+```json
+{
+  "format": 1,
+  "as_of": "2027-01-15T18:00:00+01:00",
+  "time_zone": "Europe/Berlin",
+  "commit": "3f2a9c1",
+  "uncommitted": false,
+  "private_included": false,
+  "projects": [{
+    "id": "release-1", "name": "Release 1", "status": "in_progress",
+    "start": "2027-01-04", "target": "2027-02-01",
+    "first_started": "2027-01-05T09:12:00+01:00", "completed": null,
+    "tasks": {"triage": 1, "backlog": 0, "todo": 4, "in_progress": 2, "done": 6, "canceled": 1},
+    "milestones": [{"id": "beta", "name": "Beta", "order": 1, "target": null,
+      "tasks": {"triage": 0, "backlog": 0, "todo": 1, "in_progress": 1, "done": 5, "canceled": 0}}],
+    "update": {"health": "at_risk", "at": "2027-01-12T10:00:00+01:00", "by": "ana"}
+  }],
+  "tasks": [{
+    "id": "task-crash", "project": "release-1", "milestone": "beta", "status": "done",
+    "created": null, "started": "2027-01-05T09:12:00+01:00", "done": "2027-01-06T16:40:00+01:00",
+    "depends_on": []
+  }],
+  "period": {"since": "2027-01-04", "by": "week", "buckets": [
+    {"from": "2027-01-04", "added": 9, "done": 4},
+    {"from": "2027-01-11", "added": 2, "done": 2}]},
+  "start_to_done": {"tasks": 6, "median_hours": 31.5, "slowest_tenth_hours": null},
+  "unknown": [
+    {"field": "tasks.task-crash.created", "reason": "added before the audit log recorded it"},
+    {"field": "projects.release-1.completed", "reason": "not completed"},
+    {"field": "projects.release-1.milestones.beta.target", "reason": "no date set"},
+    {"field": "start_to_done.slowest_tenth_hours", "reason": "6 tasks, needs 10"}
+  ]
+}
+```
+
 ## Consequences
 
 - `CLAUDE.md` says what does not serve capture, keep or prove was removed, teams
   and dashboards among it. Projects serve capture. Initiatives report across
-  repositories, which is new, so that rule has to be widened on purpose.
+  repositories, which is new: the rule is widened for them on purpose, and only
+  for them.
 - Renaming `--project` breaks scripts and MCP clients that use sibling projects.
 - Initiatives exist on one computer. The export is the backup and the way to move.
 
 ## Order of work
 
-1. The rename to workspace.
-2. Projects and milestones, before the import from GitHub issues, so that it
-   writes milestones once and correctly.
-3. The import.
-4. Updates on projects.
-5. Initiatives, after the store for private tasks exists.
+1. The store for private tasks, which initiatives need too.
+2. The rename to workspace.
+3. Projects and milestones, before the import from GitHub issues, so that it
+   writes milestones once and correctly. With them the figures.
+4. The import.
+5. Updates on projects.
+6. Initiatives.
 
-## To decide
+Figures that need no project (counts, dates of tasks, pace) may come with the
+import instead.
+
+## Decided by the owner, 2026-12-27
 
 1. The new project gets the word, and today's sibling project becomes
-   "workspace"?
-2. A GitHub milestone becomes a project?
-3. Projects and milestones before the import, although that delays it?
-4. Widen the product rule in `CLAUDE.md` for initiatives?
+   "workspace".
+2. A GitHub milestone becomes a project.
+3. Projects and milestones come before the import, although that delays it.
+4. The product rule in `CLAUDE.md` is widened for initiatives.
