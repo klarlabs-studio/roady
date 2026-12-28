@@ -105,7 +105,8 @@ func (r *FilesystemRepository) IsSubProject() bool {
 
 // ProjectBase returns the directory that contains this project's files.
 // For the root project that is <root>/.roady. For a sub-project it is
-// <root>/.roady/projects/<name>.
+// <root>/.roady/projects/<name>. These folders may be links: that is how a plan
+// is kept outside the repository. Only the files in them may not.
 func (r *FilesystemRepository) ProjectBase() string {
 	base := filepath.Join(r.root, RoadyDir)
 	if r.subProject == "" {

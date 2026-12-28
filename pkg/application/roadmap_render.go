@@ -194,6 +194,25 @@ func WriteRoadmap(path string, sp *spec.ProductSpec, force bool) (RoadmapWrite, 
 	return res, nil
 }
 
+// RoadmapInProject refuses a path that leads out of the project at root, also
+// through a link. The policy belongs to the repository, so it only names a
+// place in it.
+func RoadmapInProject(root, path string) error {
+	rel, err := filepath.Rel(root, path)
+	if err != nil {
+		return fmt.Errorf("the roadmap has to be in the project: %w", err)
+	}
+	dir, err := os.OpenRoot(root)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dir.Close() }()
+	if _, err := dir.Stat(rel); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("the roadmap has to be in the project: %w", err)
+	}
+	return nil
+}
+
 // RoadmapPath is where the project's roadmap is rendered: the policy's
 // roadmap setting, relative to root, or ROADMAP.md at root. ok is false for
 // a sub-project with no setting — it has no default file.

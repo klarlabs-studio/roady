@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/felixgeelhaar/roady/pkg/application"
+	"github.com/felixgeelhaar/roady/pkg/domain"
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"github.com/felixgeelhaar/roady/pkg/storage"
 	mcpserver "go.klarlabs.de/mcp/server"
@@ -478,5 +479,19 @@ func TestUntaggedCommitThroughMCP(t *testing.T) {
 	res, _ = server.handleGit(ctx, GitArgs{Action: "suggest"})
 	if sugs, _ := res.(map[string]any)["unclaimed"].([]application.CommitSuggestion); len(sugs) != 0 {
 		t.Errorf("after link: %+v", sugs)
+	}
+}
+
+func TestTheRoadmapOverMCPStaysInTheProject(t *testing.T) {
+	server := setupCoordinatorTestServer(t)
+	outside := filepath.Join(t.TempDir(), "roadmap.md")
+	if err := storage.NewFilesystemRepository(server.root).SavePolicy(&domain.PolicyConfig{Roadmap: outside}); err != nil {
+		t.Fatal(err)
+	}
+	if res, _ := server.handleGoal(context.Background(), GoalArgs{Action: "render"}); !isToolError(res) {
+		t.Errorf("written: %s", resultText(res))
+	}
+	if _, err := os.Lstat(outside); !os.IsNotExist(err) {
+		t.Errorf("made outside: %v", err)
 	}
 }

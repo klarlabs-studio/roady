@@ -574,6 +574,9 @@ func SavePlanText(root, text string) (string, error) {
 		return "", fmt.Errorf("create %s: %w", PlansDir, err)
 	}
 	name := filepath.Join("plans", slug+".md")
+	if info, err := dir.Lstat(name); err == nil && !info.Mode().IsRegular() {
+		return "", fmt.Errorf("save plan: %s is not an ordinary file", filepath.Join(base, name))
+	}
 	if err := dir.WriteFile(name, []byte(text+"\n"), 0o600); err != nil {
 		return "", fmt.Errorf("save plan: %w", err)
 	}

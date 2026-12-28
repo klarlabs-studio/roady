@@ -311,7 +311,9 @@ Note: `pkg/mcp` currently forwards to `internal/infrastructure/mcp` for compatib
 
 
 
-Roady uses a local-first, git-friendly storage strategy.
+Roady uses a local-first, git-friendly storage strategy. `.roady` may be a link
+to a folder elsewhere, and roady then keeps its files there. In a repository from
+somebody else, look where it leads before you use roady in it.
 
 
 

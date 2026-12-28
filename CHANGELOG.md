@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **A lock is not taken through a link**, and the event log, the policy and
   saved plans are not written through one.
+- **`roady goal render` keeps the roadmap in the project.** `roadmap:` in
+  `.roady/policy.yaml` no longer names a file outside it, also not through a
+  link; `--out` still writes anywhere.
 
 ## [0.31.0] - 2026-12-26
 
