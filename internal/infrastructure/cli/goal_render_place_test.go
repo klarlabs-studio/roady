@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/felixgeelhaar/roady/pkg/application"
 	"github.com/felixgeelhaar/roady/pkg/domain"
 	"github.com/felixgeelhaar/roady/pkg/storage"
 )
@@ -23,6 +24,13 @@ func TestTheRoadmapStaysInTheProject(t *testing.T) {
 	}
 	outside := filepath.Join(t.TempDir(), "roadmap.md")
 	repo := storage.NewFilesystemRepository(dir)
+	if err := application.RoadmapInProject(filepath.Join(gitProject(t), "app"), filepath.Join(gitProject(t), "app", "new.md")); err == nil {
+		t.Error("another project's roadmap")
+	}
+	below := filepath.Join(gitProject(t), "app")
+	if err := application.RoadmapInProject(below, filepath.Join(below, "new.md")); err != nil {
+		t.Errorf("a project below a .git: %v", err)
+	}
 	render := func(roadmap string, args ...string) error {
 		t.Helper()
 		if err := repo.SavePolicy(&domain.PolicyConfig{Roadmap: roadmap}); err != nil {
@@ -53,6 +61,12 @@ func TestTheRoadmapStaysInTheProject(t *testing.T) {
 		t.Fatal(err)
 	}
 	link(filepath.Join("docs", "roadmap.md"), "inside.md")
+	if err := render("inside.md"); err == nil {
+		t.Error("written through a link to a missing file")
+	}
+	if err := render("docs/roadmap.md"); err != nil {
+		t.Fatal(err)
+	}
 	if err := render("inside.md"); err != nil {
 		t.Errorf("a link inside the project: %v", err)
 	}
@@ -82,5 +96,62 @@ func TestTheRoadmapStaysInTheProject(t *testing.T) {
 	}
 	if err := render("", "--out", outside); err != nil {
 		t.Errorf("--out: %v", err)
+	}
+}
+
+// gitProject is a folder called .git with a project folder app in it.
+func gitProject(t *testing.T) string {
+	t.Helper()
+	git := filepath.Join(t.TempDir(), ".git")
+	if err := os.MkdirAll(filepath.Join(git, "app"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	return git
+}
+
+// What is in .git is git's.
+func TestTheRoadmapIsNotInTheGitFolder(t *testing.T) {
+	dir, cleanup := withPlainTempDir(t)
+	defer cleanup()
+	if _, err := runRoady(t, "", "init", "app"); err != nil {
+		t.Fatal(err)
+	}
+	repo := storage.NewFilesystemRepository(dir)
+	refused := func(roadmap string) {
+		t.Helper()
+		if err := repo.SavePolicy(&domain.PolicyConfig{Roadmap: roadmap}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := runRoady(t, "", "goal", "render"); err == nil {
+			t.Errorf("%s: written", roadmap)
+		}
+	}
+	git := filepath.Join(dir, ".git")
+	refused(".git") // before git init, and in a worktree, it is a file
+	refused(".Git")
+	if made, _ := filepath.Glob(filepath.Join(dir, ".[gG]it")); len(made) > 0 {
+		t.Fatalf("made %v", made)
+	}
+	if err := os.MkdirAll(filepath.Join(git, "info"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "module", ".git"), 0o750); err != nil {
+		t.Fatal(err)
+	}
+	for _, roadmap := range []string{".git/new", ".GIT/new", ".git/info/new", "module/.git/new"} {
+		refused(roadmap)
+	}
+	for name, target := range map[string]string{"folder": ".git", "deeper": filepath.Join(".git", "info"), "new.md": filepath.Join(".git", "new")} {
+		if err := os.Symlink(target, filepath.Join(dir, name)); err != nil {
+			t.Skip("no links here:", err)
+		}
+	}
+	for _, roadmap := range []string{"folder/new", "deeper/new", "new.md"} {
+		refused(roadmap)
+	}
+	for _, place := range []string{git, filepath.Join(git, "info"), filepath.Join(dir, "module", ".git")} {
+		if made, _ := filepath.Glob(filepath.Join(place, "new")); len(made) > 0 {
+			t.Errorf("made %v", made)
+		}
 	}
 }

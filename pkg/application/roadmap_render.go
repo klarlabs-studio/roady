@@ -194,9 +194,9 @@ func WriteRoadmap(path string, sp *spec.ProductSpec, force bool) (RoadmapWrite, 
 	return res, nil
 }
 
-// RoadmapInProject refuses a path that leads out of the project at root, also
-// through a link. The policy belongs to the repository, so it only names a
-// place in it.
+// RoadmapInProject refuses a path that leads out of the project at root or into
+// a .git, also through a link. The policy belongs to the repository, so it only
+// names a place in it.
 func RoadmapInProject(root, path string) error {
 	rel, err := filepath.Rel(root, path)
 	if err != nil {
@@ -210,11 +210,37 @@ func RoadmapInProject(root, path string) error {
 	info, err := dir.Stat(rel)
 	switch {
 	case os.IsNotExist(err):
-		return nil
+		if _, err := dir.Lstat(rel); err == nil {
+			return fmt.Errorf("the roadmap %s is a link to a missing file", path)
+		}
 	case err != nil:
 		return fmt.Errorf("the roadmap has to be in the project: %w", err)
 	case !info.Mode().IsRegular():
 		return fmt.Errorf("the roadmap %s is not an ordinary file", path)
+	default:
+		if path, err = filepath.EvalSymlinks(path); err != nil {
+			return err
+		}
+	}
+	return notInGit(root, path)
+}
+
+// notInGit refuses a path in a .git, however a file system spells it. Only the
+// folder of path may still be reached through links.
+func notInGit(root, path string) error {
+	folder, err := filepath.EvalSymlinks(filepath.Dir(path))
+	if err != nil {
+		return err
+	}
+	if root, err = filepath.EvalSymlinks(root); err != nil {
+		return err
+	}
+	git, gitErr := os.Stat(filepath.Join(root, ".git"))
+	for p := filepath.Join(folder, filepath.Base(path)); p != root && p != filepath.Dir(p); p = filepath.Dir(p) {
+		info, err := os.Stat(p)
+		if strings.EqualFold(filepath.Base(p), ".git") || gitErr == nil && err == nil && os.SameFile(git, info) {
+			return fmt.Errorf("the roadmap %s is in %s, which belongs to git", path, p)
+		}
 	}
 	return nil
 }

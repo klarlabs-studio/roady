@@ -101,8 +101,8 @@ add "Crash" --priority high --label bug --accept`.
 - **A lock is not taken through a link**, and the event log and saved plans are
   not written through one.
 - **`roady goal render` keeps the roadmap in the project.** `roadmap:` in
-  `.roady/policy.yaml` no longer names a file outside it, also not through a
-  link; `--out` still writes anywhere.
+  `.roady/policy.yaml` no longer names a file outside it or in `.git`, also
+  not through a link; `--out` still writes anywhere.
 
 ## [0.31.0] - 2026-12-26
 
