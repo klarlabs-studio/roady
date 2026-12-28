@@ -288,6 +288,9 @@ func TestPublicWorkGoesOnWithoutTheStore(t *testing.T) {
 	if err != nil || !strings.Contains(out, "Public work") {
 		t.Errorf("list: %v\n%s", err, out)
 	}
+	if out, err := roady(t, "task", "list", "--json", "--private"); err == nil {
+		t.Errorf("asked for private tasks, and got a list without them:\n%s", out)
+	}
 	if _, err := roady(t, "task", "start", id); err == nil {
 		t.Error("started")
 	}

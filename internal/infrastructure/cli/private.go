@@ -104,19 +104,23 @@ func leaveOutPrivate(tasks []project.TaskSummary, note io.Writer) []project.Task
 }
 
 // privateTasks are the project's private tasks, marked as such. When they
-// cannot be read, public work goes on and one line says so.
-func privateTasks(ctx context.Context, ws *wiring.Workspace, warn io.Writer) []project.TaskSummary {
+// cannot be read, public work goes on and one line says so, unless they were
+// asked for.
+func privateTasks(ctx context.Context, ws *wiring.Workspace, warn io.Writer, askedFor bool) ([]project.TaskSummary, error) {
 	private, err := ws.Private()
 	var tasks []project.TaskSummary
 	if err == nil && private != nil {
 		tasks, err = application.NewProjectCoordinator(private.Repo, nil).GetTaskSummaries(ctx)
 	}
+	if err != nil && askedFor {
+		return nil, fmt.Errorf("read the private tasks: %w", err)
+	}
 	if err != nil {
 		_, _ = fmt.Fprintf(warn, "Private tasks are left out: %v\n", err)
-		return nil
+		return nil, nil
 	}
 	for i := range tasks {
 		tasks[i].Private = true
 	}
-	return tasks
+	return tasks, nil
 }

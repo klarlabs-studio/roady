@@ -48,7 +48,9 @@ var taskListCmd = &cobra.Command{
 		}
 		var private []project.TaskSummary
 		if !taskListPublic {
-			private = privateTasks(ctx, services.Workspace, cmd.ErrOrStderr())
+			if private, err = privateTasks(ctx, services.Workspace, cmd.ErrOrStderr(), taskListPrivate); err != nil {
+				return err
+			}
 		}
 		tasks, err := services.Plan.GetTaskSummaries(ctx)
 		onlyPrivate := len(private) > 0 && (!taskQueryJSON || taskListPrivate) && errors.Is(err, project.ErrNoPlan)
