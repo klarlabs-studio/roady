@@ -67,7 +67,7 @@ func (r *FilesystemRepository) saveState(s *planning.ExecutionState, restore boo
 			s.Version--
 			return fmt.Errorf("failed to marshal state: %w", mErr)
 		}
-		if err := writeFileAtomic(path, data, 0o600); err != nil {
+		if err := r.write(path, data); err != nil {
 			s.Version--
 			return err
 		}
@@ -78,7 +78,7 @@ func (r *FilesystemRepository) saveState(s *planning.ExecutionState, restore boo
 	}
 	// The mirror is for review; the shared file already holds the truth, so
 	// a failure here must not fail the save.
-	_ = writeFileAtomic(local, data, 0o600)
+	_ = r.write(local, data)
 	return nil
 }
 

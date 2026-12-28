@@ -97,12 +97,26 @@ func samePath(f *os.File, path string) bool {
 	return err == nil && os.SameFile(held, onDisk)
 }
 
-// writeFileAtomic replaces path with data so a reader never sees a half
-// written file.
+// writeFileAtomic is replaceFile for a file of the repository, which must not
+// name a private task.
 func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
 	if err := planning.RefusePrivate(filepath.Base(path), data); err != nil {
 		return err
 	}
+	return replaceFile(path, data, perm)
+}
+
+// write replaces a file of this repository.
+func (r *FilesystemRepository) write(path string, data []byte) error {
+	if r.IsPrivate() {
+		return replaceFile(path, data, 0o600)
+	}
+	return writeFileAtomic(path, data, 0o600)
+}
+
+// replaceFile replaces path with data so a reader never sees a half written
+// file.
+func replaceFile(path string, data []byte, perm os.FileMode) error {
 	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".tmp-*")
 	if err != nil {
 		return err

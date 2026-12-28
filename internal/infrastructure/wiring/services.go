@@ -47,7 +47,7 @@ func BuildAppServicesForProject(root, project string) (*AppServices, error) {
 func buildServices(workspace *Workspace) (*AppServices, error) {
 	// Create event store and publisher for event-sourced audit.
 	// Events live next to the project's other files (so sub-projects have isolated event streams).
-	eventStore, err := storage.NewFileEventStore(workspace.Repo.ProjectBase())
+	eventStore, err := workspace.Repo.EventStore()
 	if err != nil {
 		return nil, fmt.Errorf("create event store: %w", err)
 	}

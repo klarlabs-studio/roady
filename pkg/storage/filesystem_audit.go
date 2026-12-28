@@ -22,8 +22,10 @@ func (r *FilesystemRepository) RecordEvent(event domain.Event) (err error) {
 		return fmt.Errorf("failed to marshal event: %w", err)
 	}
 
-	if err := planning.RefusePrivate(filepath.Base(path), data); err != nil {
-		return err
+	if !r.IsPrivate() {
+		if err := planning.RefusePrivate(filepath.Base(path), data); err != nil {
+			return err
+		}
 	}
 	data = append(data, '\n')
 

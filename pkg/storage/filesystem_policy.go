@@ -2,6 +2,7 @@ package storage
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 
@@ -10,6 +11,9 @@ import (
 )
 
 func (r *FilesystemRepository) LoadPolicy() (*domain.PolicyConfig, error) {
+	if r.IsPrivate() {
+		return r.publicRepo.LoadPolicy() // private tasks have no rules of their own
+	}
 	path, err := r.ResolvePath(PolicyFile)
 	if err != nil {
 		return nil, err
@@ -55,6 +59,9 @@ func (r *FilesystemRepository) LoadPolicy() (*domain.PolicyConfig, error) {
 }
 
 func (r *FilesystemRepository) SavePolicy(cfg *domain.PolicyConfig) error {
+	if r.IsPrivate() {
+		return errors.New("private tasks follow the project's policy")
+	}
 	path, err := r.ResolvePath(PolicyFile)
 	if err != nil {
 		return err
@@ -64,7 +71,7 @@ func (r *FilesystemRepository) SavePolicy(cfg *domain.PolicyConfig) error {
 	if err != nil {
 		return fmt.Errorf("failed to marshal policy: %w", err)
 	}
-	return writeFileAtomic(path, data, 0o600)
+	return r.write(path, data)
 }
 
 // removedPolicyKeys were policy settings for features roady no longer has
