@@ -948,3 +948,25 @@ func TestResolveWithoutAPlan(t *testing.T) {
 	}
 	c.settled("events.jsonl")
 }
+
+// Labels and decisions belong to the tasks of a plan.
+func TestResolveNeedsThePlanOfATasksFile(t *testing.T) {
+	c := newCheckout(t)
+	c.git("rm", "-q", ".roady/plan.json")
+	c.commit("no plan")
+	path := filepath.Join(c.dir, ".roady", "tasks.json")
+	write := func(text string) {
+		if err := os.WriteFile(path, []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		c.commit(text)
+	}
+	c.git("switch", "-qc", "topic")
+	write("{\"topic\": 1}\n")
+	c.git("switch", "-q", "main")
+	write("{\"main\": 1}\n")
+	c.stops("merge", "topic")
+	if out, err := c.run(builtRoady, "git", "resolve"); err == nil || !strings.Contains(out, "plan.json is missing on") {
+		t.Errorf("%v\n%s", err, out)
+	}
+}

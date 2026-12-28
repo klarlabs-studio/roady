@@ -162,9 +162,19 @@ func MergePlans(base, ours, theirs *Plan, prefer MergeSide) (*Plan, []MergeConfl
 	return &out, m.conflicts
 }
 
-// CheckIssues refuses two issues with one id, as issues of two repositories with
-// the same number have. Everything that names the id would mean either of them.
-func CheckIssues(ours, theirs *Plan) error {
+// CheckSides refuses what a merge by id cannot tell apart: one id twice in a
+// plan, and two issues with one id, as issues of two repositories with the same
+// number have. Everything that names the id would mean either of them.
+func CheckSides(ours, theirs *Plan) error {
+	for _, p := range []*Plan{ours, theirs} {
+		seen := map[string]bool{}
+		for _, t := range p.Tasks {
+			if seen[t.ID] {
+				return fmt.Errorf("%s is in the plan of one side twice: give one of the two another id by hand, then `git add` the file", t.ID)
+			}
+			seen[t.ID] = true
+		}
+	}
 	links := map[string]string{}
 	for _, t := range ours.Tasks {
 		links[t.ID] = t.ImportedFrom()

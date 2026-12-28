@@ -281,11 +281,15 @@ func TestMergeTwoIssuesWithOneNumber(t *testing.T) {
 		return Task{ID: "task-gh-12", Title: title, Origin: OriginIssue, Source: TaskSource{Doc: "https://github.com/" + repo + "/issues/12"}}
 	}
 	ours, theirs := mergePlan(issue("x/one", "One")), mergePlan(issue("x/two", "Two"))
-	if err := CheckIssues(ours, theirs); err == nil || !strings.Contains(err.Error(), "x/two/issues/12") {
+	if err := CheckSides(ours, theirs); err == nil || !strings.Contains(err.Error(), "x/two/issues/12") {
 		t.Errorf("%v", err)
 	}
-	if err := CheckIssues(ours, mergePlan(issue("x/one", "Another title"))); err != nil {
+	if err := CheckSides(ours, mergePlan(issue("x/one", "Another title"))); err != nil {
 		t.Errorf("the same issue: %v", err)
+	}
+	twice := mergePlan(Task{ID: "a"}, Task{ID: "a"})
+	if CheckSides(twice, mergePlan(Task{ID: "a"})) == nil || CheckSides(mergePlan(Task{ID: "a"}), twice) == nil {
+		t.Error("one of the two would be gone")
 	}
 }
 

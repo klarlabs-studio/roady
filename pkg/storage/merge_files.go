@@ -224,11 +224,12 @@ func (m mergeSource) plan() (*MergeSides[*planning.Plan], error) {
 	if err != nil {
 		return nil, err
 	}
-	if plans.Base == nil && plans.Ours == nil && plans.Theirs == nil {
+	_, open := m.stages[TasksFile]
+	if plans.Base == nil && plans.Ours == nil && plans.Theirs == nil && !open {
 		return nil, nil // no plan yet
 	}
 	if plans.Ours == nil || plans.Theirs == nil {
-		return nil, fmt.Errorf("%s is missing on one side: put it back, or settle the other files by hand", PlanFile)
+		return nil, fmt.Errorf("%s is missing on one side or both: put it back, or settle the other files by hand", PlanFile)
 	}
 	if !plansKnown && !extrasKnown {
 		return nil, nil

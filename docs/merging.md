@@ -48,7 +48,7 @@ file in the checkout only repeats it. After `git merge --squash` git does not sa
 roady compares only the files it stopped on.
 
 It refuses a result that does not hold: tasks that wait for each other, or for a
-task the other side removed.
+task the other side removed. It also refuses a plan that has one id twice.
 
 `spec.yaml` and every other file stay yours to merge.
 

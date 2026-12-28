@@ -122,7 +122,7 @@ func (m *merge) read() (err error) {
 		}
 	}
 	if m.un.Plan != nil {
-		if err := planning.CheckIssues(m.un.Plan.Ours, m.un.Plan.Theirs); err != nil {
+		if err := planning.CheckSides(m.un.Plan.Ours, m.un.Plan.Theirs); err != nil {
 			return err
 		}
 		there := m.plan
