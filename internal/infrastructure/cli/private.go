@@ -65,8 +65,7 @@ func addPrivateTask(cmd *cobra.Command, ws *wiring.Workspace, a application.AddT
 		return err
 	}
 	if private == nil {
-		_, _ = fmt.Fprintln(cmd.OutOrStdout(), "This would be the first private task of this project. Nothing was written.")
-		return nil
+		return errors.New("this would be the first private task of this project, and a dry run does not make the place for it: nothing was checked or written")
 	}
 	actor := resolveCurrentOwner(gitConfigUserName)
 	if actor == "" {

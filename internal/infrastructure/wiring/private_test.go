@@ -1,7 +1,9 @@
 package wiring
 
 import (
+	"os"
 	"os/exec"
+	"path/filepath"
 	"sync"
 	"testing"
 
@@ -49,6 +51,18 @@ func TestOnePrivateTaskPerTitle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	defer func() { // as when the first add was cut off: looking makes nothing
+		path := filepath.Join(ws.Repo.ProjectBase(), "plan.json")
+		if err := os.Remove(path); err != nil {
+			t.Fatal(err)
+		}
+		if ws, err := NewWorkspace(root).Private(); ws != nil || err != nil {
+			t.Errorf("without a plan: %v %v", ws, err)
+		}
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("made by looking: %v", err)
+		}
+	}()
 	if plan, err := ws.Repo.LoadPlan(); err != nil || len(plan.Tasks) != 1 {
 		t.Errorf("%+v %v", plan, err)
 	}

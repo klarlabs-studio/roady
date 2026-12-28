@@ -51,17 +51,21 @@ func workspaceOf(repo *storage.FilesystemRepository) *Workspace {
 // Private returns the workspace of the project's private tasks, or nil when
 // it has none.
 func (w *Workspace) Private() (*Workspace, error) {
-	return privateWorkspace(storage.OpenPrivate(w.Repo))
+	repo, err := storage.OpenPrivate(w.Repo)
+	if repo == nil || err != nil {
+		return nil, err
+	}
+	if plan, err := repo.LoadPlan(); plan == nil || err != nil {
+		return nil, err // without a plan nothing was ever added
+	}
+	return workspaceOf(repo), nil
 }
 
 // CreatePrivate returns the workspace of the project's private tasks, making
 // it when there is none.
 func (w *Workspace) CreatePrivate() (*Workspace, error) {
-	return privateWorkspace(storage.CreatePrivate(w.Repo))
-}
-
-func privateWorkspace(repo *storage.FilesystemRepository, err error) (*Workspace, error) {
-	if repo == nil || err != nil {
+	repo, err := storage.CreatePrivate(w.Repo)
+	if err != nil {
 		return nil, err
 	}
 	return workspaceOf(repo), seedPrivate(repo)

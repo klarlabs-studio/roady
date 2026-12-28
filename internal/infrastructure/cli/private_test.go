@@ -164,8 +164,8 @@ func TestAPrivateTaskHasTheProjectsLabels(t *testing.T) {
 
 func TestADryRunMakesNoPlaceForPrivateTasks(t *testing.T) {
 	dir := privateProject(t)
-	out, err := roady(t, "add", "Hidden work", "--private", "--dry-run")
-	if err != nil || !strings.Contains(out, "first private task") {
+	out, err := roady(t, "add", "Hidden work", "--private", "--dry-run", "--json")
+	if err == nil || !strings.Contains(err.Error(), "first private task") || strings.TrimSpace(out) != "" {
 		t.Errorf("%v\n%s", err, out)
 	}
 	if made, _ := filepath.Glob(filepath.Join(os.Getenv("XDG_DATA_HOME"), "roady", "private", "*")); len(made) > 0 {
