@@ -85,3 +85,20 @@ func TestServerStopsAtALink(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+// A file becomes a link while the user is being asked.
+func TestAConfirmedActionStopsAtALink(t *testing.T) {
+	server := setupCoordinatorTestServer(t)
+	path := filepath.Join(server.root, ".roady", "spec.lock.json")
+	server.confirm = func(context.Context, string) error {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		return os.Symlink(filepath.Join(server.root, "elsewhere"), path)
+	}
+	ran := false
+	res, err := server.gated(context.Background(), scope{}, "goal render", "?", func() (any, error) { ran = true; return "done", nil })
+	if err != nil || ran || !isToolError(res) || !strings.Contains(resultText(res), "Nothing was changed") {
+		t.Errorf("ran %v: %v %s", ran, err, resultText(res))
+	}
+}

@@ -82,7 +82,13 @@ func openOwn(path string, flag int) (*os.File, error) {
 
 // ordinary refuses anything but a file, or nothing yet.
 func ordinary(path string) error {
-	if info, err := os.Lstat(path); err == nil && !info.Mode().IsRegular() {
+	info, err := os.Lstat(path)
+	switch {
+	case os.IsNotExist(err):
+		return nil
+	case err != nil:
+		return err
+	case !info.Mode().IsRegular():
 		return fmt.Errorf("%s is not an ordinary file", path)
 	}
 	return nil
@@ -103,7 +109,8 @@ func (r *FilesystemRepository) CheckFiles() error {
 			return err
 		}
 	}
-	return nil
+	state, _ := r.StateLocation() // the one the worktrees share
+	return ordinary(state)
 }
 
 // readOwn reads a file of roady's.

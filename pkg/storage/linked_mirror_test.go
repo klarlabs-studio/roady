@@ -79,3 +79,47 @@ func link(t *testing.T, r *FilesystemRepository, name string) {
 		t.Skipf("no links here: %v", err)
 	}
 }
+
+func TestCheckFilesLooksAtTheSharedStateToo(t *testing.T) {
+	root := t.TempDir()
+	if out, err := exec.Command("git", "init", "-q", root).CombinedOutput(); err != nil { // #nosec G204 -- a folder of the test
+		t.Skipf("no git: %v %s", err, out)
+	}
+	r := NewFilesystemRepository(root)
+	if err := r.CheckFiles(); err != nil {
+		t.Errorf("no project yet: %v", err)
+	}
+	if err := r.Initialize(); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.SaveState(planning.NewExecutionState("p")); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.CheckFiles(); err != nil {
+		t.Fatal(err)
+	}
+	shared, ok := r.StateLocation()
+	if !ok {
+		t.Fatal("not shared, so this proves nothing")
+	}
+	elsewhere := filepath.Join(t.TempDir(), "copy")
+	if err := os.Rename(shared, elsewhere); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(elsewhere, shared); err != nil {
+		t.Skipf("no links here: %v", err)
+	}
+	if err := r.CheckFiles(); err == nil || !strings.Contains(err.Error(), "not an ordinary file") {
+		t.Errorf("%v", err)
+	}
+}
+
+func TestCheckFilesNeedsAnAnswer(t *testing.T) {
+	root := t.TempDir()
+	if err := os.Symlink(".roady", filepath.Join(root, ".roady")); err != nil {
+		t.Skipf("no links here: %v", err)
+	}
+	if err := NewFilesystemRepository(root).CheckFiles(); err == nil {
+		t.Error("a folder that leads to itself has no files to look at")
+	}
+}
