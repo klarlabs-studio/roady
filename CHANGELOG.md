@@ -98,8 +98,15 @@ add "Crash" --priority high --label bug --accept`.
   of one commit, where sync, drift and `roady git suggest` did not look: none
   of the branch's tasks was completed. A marker in the text of an ordinary
   commit still claims nothing.
-- **A lock is not taken through a link**, and the event log and saved plans are
-  not written through one.
+- **`roady goal render` says when the roadmap's folder is missing**, and two
+  renders at the same moment no longer get in each other's way.
+
+## [0.31.1] - 2026-12-28
+
+### Fixed
+
+- **A lock is not taken through a link**, and the event log, the policy and
+  saved plans are not written through one.
 - **`roady goal render` keeps the roadmap in the project.** `roadmap:` in
   `.roady/policy.yaml` no longer names a file outside it or in `.git`, also
   not through a link; `--out` still writes anywhere.
