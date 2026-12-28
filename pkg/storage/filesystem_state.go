@@ -113,7 +113,7 @@ func (r *FilesystemRepository) LoadState() (*planning.ExecutionState, error) {
 
 	var s planning.ExecutionState
 	if err := json.Unmarshal(data, &s); err != nil {
-		return nil, fmt.Errorf("failed to unmarshal state: %w", err)
+		return nil, fmt.Errorf("failed to unmarshal state (after a merge that stopped, run `roady git resolve`): %w", err)
 	}
 
 	return &s, nil

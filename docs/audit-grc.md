@@ -142,8 +142,10 @@ What relaxing strict order gives up: a total ordering across concurrent
 writers. Roady never claimed one, and requiring it made parallel work
 impossible.
 
-`state.json` is a whole-file document and *will* still conflict. It is
-derived data, so resolve it by replaying the log:
+`state.json` is a whole-file document and *will* still conflict.
+`roady git resolve` merges it together with the plan; a task both sides worked
+on gets the state the log of both sides leads to ([Merging](merging.md)). It is
+derived data, so the whole file can also be rebuilt from the log:
 
 ```bash
 git checkout --ours .roady/state.json

@@ -1,0 +1,51 @@
+# Merging branches
+
+Git merges by line. Two branches that each add a task both append to
+`plan.json` and raise its version, so git stops, although nothing disagrees.
+When it does:
+
+```bash
+git merge topic          # stops on .roady/plan.json
+roady git resolve        # merges roady's files and stages them
+git commit
+```
+
+It works the same for a rebase and a cherry-pick. In a rebase git swaps the
+sides: `theirs` is your own commit. Agents call `roady_git` with
+`action: resolve`.
+
+## What it does
+
+| Both sides | Result |
+|---|---|
+| add tasks | all of them |
+| add the same task, or import the same issue | one task |
+| change different fields of one task | both changes |
+| add or remove dependencies and labels | each addition and removal |
+| change the same field, or two labels of one group | a conflict |
+| one removes a task, the other changes it | a conflict |
+| accept the same task | the earlier decision |
+| accept and decline the same task | a conflict |
+| work on the same task | its state follows the audit log of both sides |
+
+Conflicts are listed with both values. Nothing is written until you settle them
+with `--prefer ours` or `--prefer theirs`, which applies to all of them. To mix,
+take one side and change the rest with `roady edit` afterwards. `--dry-run` only
+shows what would happen.
+
+The merged plan is approved when both sides were, or when one side is approved
+and the other did not change anything. Otherwise it is pending.
+
+It refuses a result that does not hold: tasks that wait for each other, or for a
+task the other side removed.
+
+`spec.yaml` and every other file stay yours to merge.
+
+## Worktrees and clones
+
+The worktrees of a repository share one state, so work finished in one is
+finished in all of them, whatever is merged.
+
+Two clones do not. When a pull merges cleanly, the tasks another clone finished
+are in `events.jsonl` but not in the shared state. `roady state rebuild` brings
+them in.

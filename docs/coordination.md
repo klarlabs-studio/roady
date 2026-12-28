@@ -13,7 +13,7 @@ agents share the same files. This page says where that is.
 |---|---|---|---|---|
 | One winner per claim | **Yes** | **Yes**: state lives in `<git-common-dir>/roady/` ([RFC 0002](rfcs/0002-shared-execution-state.md)) | **No**: separate state | **No** |
 | Only the live holder completes, blocks or stops a claimed task | **Yes** | **Yes** | Only for claims made in that clone | Only for claims made on that machine |
-| No lost plan, spec or state writes | **Yes** | **Yes** for state. Plan and spec are per checkout (per branch) and merge through git. | A git conflict at merge, never silent | A git conflict at merge |
+| No lost plan, spec or state writes | **Yes** | **Yes** for state. Plan and spec are per checkout (per branch) and merge through git. | A git conflict at merge, never silent; [`roady git resolve`](merging.md) | The same |
 | No cross-project writes | Yes | Yes | Yes | Yes |
 | Audit log | Appends from all agents kept | Same | Union-merged by git | Union-merged by git |
 

@@ -6,6 +6,12 @@
 - **Minor** (1.x.0): New optional fields (`omitempty`), new tools, fields deprecated
 - **Major** (x.0.0): Required fields added/removed, tool signatures changed
 
+## v6.1.0 — Merging roady's files
+
+**New**: action `resolve` of `roady_git`, with `prefer` (`ours` or `theirs`)
+and `dry_run`. It returns `resolved`, `applied`, `conflicts`, `from_log`,
+`others` and `plan_approval`.
+
 ## v6.0.0 — Triage and fixed statuses
 
 **Major**: `status` of a task in `roady_status` and `roady_task` `list` is now

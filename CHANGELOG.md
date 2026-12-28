@@ -60,6 +60,12 @@ add "Crash" --priority high --label bug --accept`.
   dependency, and agents get it as a quotation
   ([docs/import-github.md](docs/import-github.md)).
 - **`roady task list --status open`** lists everything not done yet.
+- **`roady git resolve`** merges `plan.json`, `tasks.json`, `state.json` and
+  `events.jsonl` after a git merge, rebase or cherry-pick stopped on them, by
+  task and field instead of by line. What both sides changed differently is
+  listed and nothing is written until `--prefer ours|theirs` settles it. The
+  MCP tool `roady_git` has the same as action `resolve`
+  ([docs/merging.md](docs/merging.md)).
 - **`roady capture FILE`** reads the file, like `--file FILE`; `-` is stdin.
 
 ### Changed

@@ -25,8 +25,10 @@ changes nothing on GitHub.
 An issue with two priorities, or two labels of one group, gets neither: which
 one is meant is for a person to say.
 
-**An issue with a priority and a type counts as accepted,** because only
-maintainers can set labels. Every other one waits in triage.
+**An issue with a priority and a type counts as accepted.** Every other one waits
+in triage. People outside a project cannot set labels, but an issue template
+can: one that sets a priority and a type accepts every issue made from it. Leave
+the priority out of your templates.
 
 ## Running it again
 

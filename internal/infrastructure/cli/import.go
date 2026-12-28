@@ -45,7 +45,8 @@ A task gets the issue's title, text, labels and link. P1, P2 and P3 become the
 priority high, medium and low; bug, enhancement and documentation become the
 types Bug, Feature and Maintenance. Labels the project does not have are left
 out and named, or defined with --create-labels. An issue with a priority and a
-type counts as accepted; every other one waits in triage.
+type counts as accepted, also when an issue template set them; every other one
+waits in triage.
 
 Running it again adds what is new and leaves every task that is there alone.
 --update takes over the title and text where the issue differs.

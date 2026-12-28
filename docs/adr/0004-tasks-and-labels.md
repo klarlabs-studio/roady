@@ -105,8 +105,8 @@ merges by line, so what this gives was measured with git:
 `merge=union`, as used for `events.jsonl`, is no way out: it keeps both
 versions of a line two branches changed, and it breaks the JSON when both add
 at the end. `plan.json` conflicts today as soon as both branches add a task,
-since both append to the list and raise the version. Tests on real git and a
-merge that understands both files are step 3 of the work.
+since both append to the list and raise the version. `roady git resolve` merges
+both files by task and field; see [Merging](../merging.md).
 
 ## Commands and MCP calls
 
@@ -212,7 +212,7 @@ Without a priority or a Type label it is refused and nothing is written.
 | made from a requirement (capture, `plan generate`) | The plan approval already decides about it. Two gates for one decision would be one too many. |
 | a part of a split task | It takes the status, priority and labels of the task it came from. |
 | from an imported plan file that brings its own feature | As above: the plan approval decides. |
-| from a GitHub issue with a P label and a type label | Only maintainers set labels there. Recorded as accepted by the import. |
+| from a GitHub issue with a P label and a type label | People outside a project cannot set labels there, though an issue template can. Accepted in the name of whoever imports. |
 
 Every other new task starts in Triage, also one added to an existing feature.
 

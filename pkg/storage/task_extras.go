@@ -45,9 +45,13 @@ func readTaskExtras(path string) (*taskExtras, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", TasksFile, err)
 	}
+	return parseTaskExtras(data)
+}
+
+func parseTaskExtras(data []byte) (*taskExtras, error) {
 	var x taskExtras
 	if err := json.Unmarshal(data, &x); err != nil {
-		return nil, fmt.Errorf("%s is not valid (an unresolved merge?): %w", TasksFile, err)
+		return nil, fmt.Errorf("%s is not valid (after a merge that stopped, run `roady git resolve`): %w", TasksFile, err)
 	}
 	if x.Format > tasksFormat {
 		return nil, fmt.Errorf("%s has format %d and this roady reads up to %d: a newer roady wrote it, update this one", TasksFile, x.Format, tasksFormat)

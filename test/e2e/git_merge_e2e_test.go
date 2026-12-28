@@ -1,0 +1,289 @@
+package e2e
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// checkout is a working copy with roady in it, used through the real binary
+// and real git.
+type checkout struct {
+	t    *testing.T
+	dir  string
+	user string
+}
+
+func newCheckout(t *testing.T) checkout {
+	t.Helper()
+	c := checkout{t, filepath.Join(t.TempDir(), "repo"), "ana"}
+	if err := os.MkdirAll(c.dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	c.git("init", "-q", "-b", "main")
+	c.roady("init", "pilot", "--non-interactive", "--template", "minimal")
+	c.add("Base one", "base-one")
+	c.add("Base two", "base-two")
+	c.commit("start")
+	return c
+}
+
+func (c checkout) run(name string, args ...string) (string, error) {
+	cmd := exec.Command(name, args...)
+	cmd.Dir = c.dir
+	cmd.Env = append(os.Environ(), "ROADY_USER="+c.user, "ROADY_PROJECT=", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null",
+		"GIT_AUTHOR_NAME="+c.user, "GIT_AUTHOR_EMAIL=t@example.com", "GIT_COMMITTER_NAME="+c.user, "GIT_COMMITTER_EMAIL=t@example.com", "GIT_EDITOR=true")
+	out, err := cmd.CombinedOutput()
+	return string(out), err
+}
+
+func (c checkout) git(args ...string) string {
+	c.t.Helper()
+	out, err := c.run("git", args...)
+	if err != nil {
+		c.t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return out
+}
+
+func (c checkout) roady(args ...string) string {
+	c.t.Helper()
+	out, err := c.run(builtRoady, args...)
+	if err != nil {
+		c.t.Fatalf("roady %v: %v\n%s", args, err, out)
+	}
+	return out
+}
+
+func (c checkout) add(title, id string) {
+	c.t.Helper()
+	c.roady("add", title, "--id", id, "-p", "medium", "--label", "bug", "--accept")
+}
+
+func (c checkout) commit(msg string) {
+	c.t.Helper()
+	c.git("add", "-A")
+	c.git("commit", "-q", "-m", msg)
+}
+
+// stops merges and expects git to give up.
+func (c checkout) stops(args ...string) {
+	c.t.Helper()
+	if out, err := c.run("git", args...); err == nil {
+		c.t.Fatalf("git %v did not conflict, so this proves nothing:\n%s", args, out)
+	}
+}
+
+func (c checkout) has(want ...string) {
+	c.t.Helper()
+	list := c.roady("task", "list")
+	for _, id := range want {
+		if !strings.Contains(list, id) {
+			c.t.Errorf("%s is gone:\n%s", id, list)
+		}
+	}
+	if left := c.git("diff", "--name-only", "--diff-filter=U"); left != "" {
+		c.t.Errorf("still unmerged: %s", left)
+	}
+	if out := c.roady("audit", "verify", "--baseline", "HEAD"); strings.Contains(strings.ToLower(out), "violation") {
+		c.t.Errorf("audit log: %s", out)
+	}
+}
+
+func TestMergeBranchesThatBothAddTasks(t *testing.T) {
+	c := newCheckout(t)
+	c.git("switch", "-q", "-c", "topic")
+	c.add("Topic work", "topic-task")
+	c.roady("edit", "base-one", "--title", "Base one, renamed")
+	c.commit("topic")
+	c.git("switch", "-q", "main")
+	c.add("Main work", "main-task")
+	c.roady("edit", "base-one", "-p", "high")
+	c.commit("main")
+
+	c.stops("merge", "topic")
+	if out := c.roady("git", "resolve"); !strings.Contains(out, "Merged and staged") {
+		t.Errorf("%s", out)
+	}
+	c.has("topic-task", "main-task", "base-two")
+	if out := c.roady("task", "list"); !strings.Contains(out, "Base one, renamed") {
+		t.Errorf("their title is gone:\n%s", out)
+	}
+	c.git("commit", "-q", "--no-edit")
+	c.roady("task", "start", "topic-task")
+}
+
+func TestMergeAsksWhenBothChangedTheSame(t *testing.T) {
+	c := newCheckout(t)
+	c.git("switch", "-q", "-c", "topic")
+	c.roady("edit", "base-one", "--title", "Their title")
+	c.commit("topic")
+	c.git("switch", "-q", "main")
+	c.roady("edit", "base-one", "--title", "Our title")
+	c.commit("main")
+
+	c.stops("merge", "topic")
+	before, _ := os.ReadFile(filepath.Join(c.dir, ".roady", "plan.json"))
+	out, err := c.run(builtRoady, "git", "resolve")
+	if err == nil || !strings.Contains(out, "Our title") || !strings.Contains(out, "Their title") {
+		t.Errorf("want both titles and a refusal: %v\n%s", err, out)
+	}
+	if after, _ := os.ReadFile(filepath.Join(c.dir, ".roady", "plan.json")); string(after) != string(before) {
+		t.Error("written although nobody decided")
+	}
+	c.roady("git", "resolve", "--prefer", "theirs")
+	c.has("base-one")
+	if out := c.roady("task", "list"); !strings.Contains(out, "Their title") {
+		t.Errorf("%s", out)
+	}
+}
+
+// After a squash merge git no longer knows what the branch already has.
+func TestMergeAfterASquash(t *testing.T) {
+	c := newCheckout(t)
+	c.git("switch", "-q", "-c", "topic")
+	c.add("First", "first")
+	c.commit("first")
+	c.git("switch", "-q", "main")
+	c.git("merge", "-q", "--squash", "topic")
+	c.git("commit", "-q", "-m", "first (#1)")
+	c.git("switch", "-q", "topic")
+	c.add("Second", "second")
+	c.commit("second")
+	c.git("switch", "-q", "main")
+	c.add("Third", "third")
+	c.commit("third")
+
+	c.stops("merge", "topic")
+	c.roady("git", "resolve")
+	c.has("first", "second", "third")
+	if n := strings.Count(c.roady("task", "list"), "first"); n != 1 {
+		t.Errorf("first is there %d times", n)
+	}
+}
+
+func TestMergeWorktrees(t *testing.T) {
+	c := newCheckout(t)
+	other := checkout{t, filepath.Join(filepath.Dir(c.dir), "other"), "ben"}
+	c.git("worktree", "add", "-q", "-b", "topic", other.dir)
+
+	c.roady("task", "start", "base-one")
+	other.roady("task", "start", "base-two")
+	if out, err := other.run(builtRoady, "task", "start", "base-one"); err == nil {
+		t.Errorf("both work on base-one:\n%s", out)
+	}
+	c.roady("task", "complete", "base-one")
+	c.add("Main work", "main-task")
+	c.commit("main")
+	other.roady("task", "complete", "base-two")
+	other.add("Topic work", "topic-task")
+	other.commit("topic")
+
+	c.stops("merge", "topic")
+	c.roady("git", "resolve")
+	c.has("main-task", "topic-task")
+	if out := c.roady("task", "list", "--status", "done"); !strings.Contains(out, "base-one") || !strings.Contains(out, "base-two") {
+		t.Errorf("finished work is open again:\n%s", out)
+	}
+}
+
+func TestMergeClones(t *testing.T) {
+	c := newCheckout(t)
+	other := checkout{t, filepath.Join(filepath.Dir(c.dir), "clone"), "ben"}
+	c.git("clone", "-q", c.dir, other.dir)
+
+	other.roady("task", "start", "base-two")
+	other.roady("task", "complete", "base-two")
+	other.roady("task", "start", "base-one")
+	other.commit("clone")
+	c.roady("task", "start", "base-one")
+	c.roady("task", "complete", "base-one")
+	c.commit("main")
+
+	c.git("fetch", "-q", other.dir, "main")
+	c.stops("merge", "FETCH_HEAD")
+	if out := c.roady("git", "resolve"); !strings.Contains(out, "audit log") {
+		t.Errorf("both worked on base-one:\n%s", out)
+	}
+	c.has("base-one")
+	if out := c.roady("task", "list", "--status", "done"); !strings.Contains(out, "base-one") || !strings.Contains(out, "base-two") {
+		t.Errorf("finished work is open again:\n%s", out)
+	}
+}
+
+// Two people take over the same new work, as an import of the same issues does.
+// They agree on everything but the moment, so nobody has to decide.
+func TestMergeTheSameNewTask(t *testing.T) {
+	c := newCheckout(t)
+	other := checkout{t, filepath.Join(filepath.Dir(c.dir), "clone"), "ben"}
+	c.git("clone", "-q", c.dir, other.dir)
+	for _, side := range []checkout{other, c} {
+		side.roady("add", "New work", "--id", "task-gh-1")
+		side.commit("take over")
+		time.Sleep(10 * time.Millisecond)
+	}
+	c.git("fetch", "-q", other.dir, "main")
+	c.stops("merge", "FETCH_HEAD")
+	if out := c.roady("git", "resolve"); !strings.Contains(out, "Merged and staged") {
+		t.Errorf("%s", out)
+	}
+	c.has("task-gh-1", "base-one")
+	c.commit("merged")
+
+	// One branch accepts it, while the other goes on without knowing.
+	c.git("switch", "-qc", "topic")
+	c.roady("triage", "accept", "task-gh-1", "-p", "high", "--label", "bug")
+	c.commit("accept")
+	c.git("switch", "-q", "main")
+	c.add("Main work", "main-work")
+	c.roady("add", "Main question", "--id", "main-question")
+	c.commit("main")
+	c.stops("merge", "topic")
+	c.roady("git", "resolve")
+	c.has("task-gh-1", "main-work", "main-question")
+	c.roady("task", "start", "task-gh-1")
+	if out, err := c.run(builtRoady, "task", "start", "main-question"); err == nil {
+		t.Errorf("started a task nobody accepted:\n%s", out)
+	}
+}
+
+// A pull without a conflict does not reach the state the worktrees share. The
+// log has the other clone's work, and a rebuild brings it in.
+func TestPullFromACloneAndRebuild(t *testing.T) {
+	c := newCheckout(t)
+	c.roady("task", "start", "base-one") // the shared state exists from here on
+	c.commit("started")
+	other := checkout{t, filepath.Join(filepath.Dir(c.dir), "clone"), "ben"}
+	c.git("clone", "-q", c.dir, other.dir)
+	other.roady("task", "start", "base-two")
+	other.roady("task", "complete", "base-two")
+	other.commit("clone")
+
+	c.git("fetch", "-q", other.dir, "main")
+	c.git("merge", "-q", "--ff-only", "FETCH_HEAD")
+	c.roady("state", "rebuild")
+	if out := c.roady("task", "list", "--status", "done"); !strings.Contains(out, "base-two") {
+		t.Errorf("the other clone finished base-two, and nothing says so:\n%s", out)
+	}
+	if out := c.roady("task", "list", "--status", "in_progress"); !strings.Contains(out, "base-one") {
+		t.Errorf("our own claim is gone:\n%s", out)
+	}
+}
+
+func TestRebaseStopsAndResolves(t *testing.T) {
+	c := newCheckout(t)
+	c.git("switch", "-q", "-c", "topic")
+	c.add("Topic work", "topic-task")
+	c.commit("topic")
+	c.git("switch", "-q", "main")
+	c.add("Main work", "main-task")
+	c.commit("main")
+	c.git("switch", "-q", "topic")
+	c.stops("rebase", "main")
+	c.roady("git", "resolve")
+	c.git("rebase", "--continue")
+	c.has("topic-task", "main-task")
+}

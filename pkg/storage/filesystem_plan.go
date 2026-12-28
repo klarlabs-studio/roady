@@ -118,7 +118,7 @@ func (r *FilesystemRepository) LoadPlan() (*planning.Plan, error) {
 
 	var p planning.Plan
 	if err := json.Unmarshal(data, &p); err != nil {
-		return nil, fmt.Errorf("failed to unmarshal plan: %w", err)
+		return nil, fmt.Errorf("failed to unmarshal plan (after a merge that stopped, run `roady git resolve`): %w", err)
 	}
 
 	extrasPath, err := r.ResolvePath(TasksFile)

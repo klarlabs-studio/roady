@@ -1,0 +1,199 @@
+package planning
+
+import (
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+)
+
+func mergePlan(tasks ...Task) *Plan {
+	return &Plan{ID: "p", SpecID: "s", ApprovalStatus: ApprovalApproved, Version: 3, Tasks: tasks}
+}
+
+func ids(p *Plan) string {
+	var out []string
+	for _, t := range p.Tasks {
+		out = append(out, t.ID)
+	}
+	return strings.Join(out, ",")
+}
+
+func TestMergePlans(t *testing.T) {
+	a := Task{ID: "a", Title: "A", Priority: PriorityLow, DependsOn: []string{}}
+	b := Task{ID: "b", Title: "B", Priority: PriorityLow, DependsOn: []string{}}
+	with := func(t Task, change func(*Task)) Task { change(&t); return t }
+
+	for name, tc := range map[string]struct {
+		base, ours, theirs *Plan
+		want               string
+		check              func(*Plan) bool
+		conflicts          []string
+	}{
+		"both add":                             {mergePlan(a), mergePlan(a, Task{ID: "x"}), mergePlan(a, Task{ID: "y"}), "a,x,y", nil, nil},
+		"both add the same":                    {mergePlan(a), mergePlan(a, b), mergePlan(a, b), "a,b", nil, nil},
+		"no common version, as after a squash": {nil, mergePlan(a, b), mergePlan(a), "a,b", nil, nil},
+		"different fields of one task": {mergePlan(a),
+			mergePlan(with(a, func(t *Task) { t.Title = "A2" })), mergePlan(with(a, func(t *Task) { t.Priority = PriorityHigh })), "a",
+			func(p *Plan) bool { return p.Tasks[0].Title == "A2" && p.Tasks[0].Priority == PriorityHigh }, nil},
+		"the same field": {mergePlan(a),
+			mergePlan(with(a, func(t *Task) { t.Title = "A2" })), mergePlan(with(a, func(t *Task) { t.Title = "A3" })), "a", nil, []string{"a title"}},
+		"dependencies from both": {mergePlan(a, b, Task{ID: "c", DependsOn: []string{"a"}}),
+			mergePlan(a, b, Task{ID: "c", DependsOn: []string{"a", "b"}}), mergePlan(a, b, Task{ID: "c", DependsOn: []string{}}), "a,b,c",
+			func(p *Plan) bool { return slices.Equal(p.Tasks[2].DependsOn, []string{"b"}) }, nil},
+		"removed there, untouched here": {mergePlan(a, b), mergePlan(a, b), mergePlan(a), "a", nil, nil},
+		"removed there, changed here":   {mergePlan(a, b), mergePlan(a, with(b, func(t *Task) { t.Title = "B2" })), mergePlan(a), "a,b", nil, []string{"b removed"}},
+	} {
+		got, conflicts, err := MergePlans(tc.base, tc.ours, tc.theirs, "")
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		var named []string
+		for _, c := range conflicts {
+			named = append(named, c.Item+" "+c.Field)
+		}
+		if ids(got) != tc.want || !slices.Equal(named, tc.conflicts) || (tc.check != nil && !tc.check(got)) {
+			t.Errorf("%s: got %s %+v, conflicts %v", name, ids(got), got.Tasks, named)
+		}
+		if got.Version <= tc.ours.Version {
+			t.Errorf("%s: version %d would let a stale writer through", name, got.Version)
+		}
+	}
+}
+
+func TestMergePrefers(t *testing.T) {
+	at := func(title string) *Plan { return mergePlan(Task{ID: "a", Title: title}) }
+	for side, want := range map[MergeSide]string{MergeOurs: "here", MergeTheirs: "there"} {
+		got, conflicts, err := MergePlans(at("before"), at("here"), at("there"), side)
+		if err != nil || len(conflicts) != 1 || got.Tasks[0].Title != want {
+			t.Errorf("%s: %+v %v %v", side, got, conflicts, err)
+		}
+	}
+	gone, _, err := MergePlans(at("before"), at("here"), mergePlan(), MergeTheirs)
+	if err != nil || len(gone.Tasks) != 0 {
+		t.Errorf("their removal was not taken: %+v %v", gone, err)
+	}
+}
+
+// Merging never approves what nobody approved.
+func TestMergeApproval(t *testing.T) {
+	a, b := Task{ID: "a", FeatureID: "f"}, Task{ID: "b", FeatureID: "f"}
+	plan := func(s ApprovalStatus, tasks ...Task) *Plan { p := mergePlan(tasks...); p.ApprovalStatus = s; return p }
+	for name, tc := range map[string]struct {
+		base, ours, theirs *Plan
+		want               ApprovalStatus
+	}{
+		"both approved":                  {plan(ApprovalApproved, a), plan(ApprovalApproved, a, b), plan(ApprovalApproved, a), ApprovalApproved},
+		"approved here, unchanged there": {plan(ApprovalPending, a), plan(ApprovalApproved, a), plan(ApprovalPending, a), ApprovalApproved},
+		"approved here, more work there": {plan(ApprovalPending, a), plan(ApprovalApproved, a), plan(ApprovalPending, a, b), ApprovalPending},
+		"reopened there":                 {plan(ApprovalApproved, a), plan(ApprovalApproved, a), plan(ApprovalPending, a, b), ApprovalPending},
+		"rejected there":                 {plan(ApprovalPending, a), plan(ApprovalApproved, a, b), plan(ApprovalRejected, a), ApprovalPending},
+	} {
+		got, _, err := MergePlans(tc.base, tc.ours, tc.theirs, "")
+		if err != nil || got.ApprovalStatus != tc.want {
+			t.Errorf("%s: %s, want %s (%v)", name, got.ApprovalStatus, tc.want, err)
+		}
+	}
+}
+
+func TestMergeRefusesABrokenPlan(t *testing.T) {
+	a, b := Task{ID: "a"}, Task{ID: "b"}
+	if _, _, err := MergePlans(mergePlan(a, b), mergePlan(Task{ID: "a", DependsOn: []string{"b"}}, b), mergePlan(a, Task{ID: "b", DependsOn: []string{"a"}}), ""); err == nil {
+		t.Error("each waits for the other")
+	}
+	if _, _, err := MergePlans(mergePlan(a, b), mergePlan(Task{ID: "a", DependsOn: []string{"b"}}, b), mergePlan(a), ""); err == nil || !strings.Contains(err.Error(), "b") {
+		t.Errorf("a waits for a task the other side removed: %v", err)
+	}
+}
+
+func TestMergeLabelsAndDecisions(t *testing.T) {
+	early, late := triageDay, triageDay.Add(time.Hour)
+	accepted := func(at time.Time, by string) *Triage {
+		return &Triage{Status: TriageAccepted, Since: at, AcceptedBy: by, AcceptedAt: &at}
+	}
+	canceled := &Triage{Status: TriageCanceled, Since: late, CanceledBy: "ben", Reason: "no"}
+	task := func(tr *Triage, labels ...string) *Plan { return mergePlan(Task{ID: "a", Labels: labels, Triage: tr}) }
+
+	got, conflicts, err := MergePlans(task(nil, "Bug", "old"), task(nil, "Bug", "ui"), task(nil, "Feature", "old", "api"), "")
+	if err != nil || len(conflicts) != 0 || !slices.Equal(got.Tasks[0].Labels, []string{"api", "Feature", "ui"}) {
+		t.Errorf("labels of both sides: %v %v %v", got.Tasks[0].Labels, conflicts, err)
+	}
+	got, conflicts, _ = MergePlans(task(nil, "Bug"), task(nil, "Feature"), task(nil, "Security"), MergeTheirs)
+	if len(conflicts) != 1 || !slices.Equal(got.Tasks[0].Labels, []string{"Security"}) {
+		t.Errorf("one of a group: %v %v", got.Tasks[0].Labels, conflicts)
+	}
+	got, conflicts, _ = MergePlans(task(inTriage()), task(accepted(late, "ana")), task(accepted(early, "ben")), "")
+	if len(conflicts) != 0 || got.Tasks[0].Triage.AcceptedBy != "ben" {
+		t.Errorf("accepted twice, the first counts: %+v %v", got.Tasks[0].Triage, conflicts)
+	}
+	_, conflicts, _ = MergePlans(task(inTriage()), task(accepted(late, "ana")), task(canceled), "")
+	if len(conflicts) != 1 || conflicts[0].Field != "triage" {
+		t.Errorf("accepted here, declined there: %v", conflicts)
+	}
+
+	set := func(labels ...Label) *Plan { return &Plan{LabelSet: &LabelSet{Labels: labels}} }
+	got, conflicts, _ = MergePlans(set(), set(Label{Name: "ui"}), set(Label{Name: "api"}), "")
+	if len(conflicts) != 0 || len(got.LabelSet.Labels) != 2 {
+		t.Errorf("label definitions: %+v %v", got.LabelSet, conflicts)
+	}
+}
+
+func TestMergeStates(t *testing.T) {
+	state := func(version int, tasks map[string]TaskStatus) *ExecutionState {
+		s := NewExecutionState("p")
+		s.Version = version
+		for id, st := range tasks {
+			s.TaskStates[id] = TaskResult{Status: st}
+		}
+		return s
+	}
+	base := state(1, map[string]TaskStatus{"a": StatusPending, "b": StatusPending})
+	got, conflicts := MergeStates(base, state(4, map[string]TaskStatus{"a": StatusDone, "b": StatusPending}),
+		state(7, map[string]TaskStatus{"a": StatusPending, "b": StatusInProgress, "c": StatusDone}), "")
+	if len(conflicts) != 0 || got.Version <= 7 || got.TaskStates["a"].Status != StatusDone ||
+		got.TaskStates["b"].Status != StatusInProgress || got.TaskStates["c"].Status != StatusDone {
+		t.Errorf("%+v %v", got, conflicts)
+	}
+	_, conflicts = MergeStates(base, state(4, map[string]TaskStatus{"a": StatusDone, "b": StatusPending}), state(4, map[string]TaskStatus{"a": StatusBlocked, "b": StatusPending}), "")
+	if len(conflicts) != 1 || conflicts[0].Item != "a" {
+		t.Errorf("done here, blocked there: %v", conflicts)
+	}
+}
+
+// Two branches that add the same task at different moments agree: the day it
+// came in is the earlier one. An import of the same issues does that.
+func TestMergeTheSameTaskAddedTwice(t *testing.T) {
+	early, late := time.Date(2026, 12, 28, 1, 0, 0, 0, time.UTC), time.Date(2026, 12, 28, 2, 0, 0, 0, time.UTC)
+	plan := func(at time.Time, snoozed DueDate) *Plan {
+		return &Plan{ID: "p", Tasks: []Task{{ID: "task-gh-1", Title: "T", Triage: &Triage{Status: TriageWaiting, Since: at, Needs: []string{NeedsPriority}, SnoozedUntil: snoozed}}}}
+	}
+	for _, sides := range [][2]*Plan{{plan(early, ""), plan(late, "")}, {plan(late, ""), plan(early, "")}} {
+		got, conflicts, err := MergePlans(&Plan{ID: "p"}, sides[0], sides[1], "")
+		if err != nil || len(conflicts) > 0 || !got.Tasks[0].Triage.Since.Equal(early) {
+			t.Errorf("%v %v %+v", err, conflicts, got.Tasks[0].Triage)
+		}
+	}
+	if _, conflicts, _ := MergePlans(&Plan{ID: "p"}, plan(early, "2027-01-01"), plan(late, "2027-02-01"), ""); len(conflicts) != 1 {
+		t.Errorf("two days to snooze until: %v", conflicts)
+	}
+}
+
+// Every field of a task is merged: one added later must not get lost here.
+func TestMergeTakesEveryField(t *testing.T) {
+	theirs := Task{ID: "a", Title: "T", Description: "D", Priority: PriorityHigh, Estimate: "1d", DueDate: "2027-01-01", DependsOn: []string{"other:x"},
+		FeatureID: "f", Goal: "g", Origin: OriginIssue, Source: TaskSource{Doc: "https://example.com/1"}, Check: &Check{Run: "true"}, Labels: []string{"Bug"},
+		Triage: &Triage{Status: TriageAccepted, AcceptedBy: "ana"}}
+	v := reflect.ValueOf(theirs)
+	for i := range v.NumField() {
+		if v.Field(i).IsZero() {
+			t.Fatalf("fill in %s, and merge it in merger.tasks", v.Type().Field(i).Name)
+		}
+	}
+	base := &Plan{ID: "p", Tasks: []Task{{ID: "a"}}}
+	got, conflicts, err := MergePlans(base, base, &Plan{ID: "p", Tasks: []Task{theirs}}, "")
+	if err != nil || len(conflicts) > 0 || !sameValue(got.Tasks[0], theirs) {
+		t.Errorf("%v %v\n%+v", err, conflicts, got.Tasks[0])
+	}
+}
