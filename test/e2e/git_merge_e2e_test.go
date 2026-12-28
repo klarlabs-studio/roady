@@ -819,12 +819,33 @@ func TestResolveSharesANewProjectID(t *testing.T) {
 	c.roady("edit", "base-two", "--title", "Our title")
 	c.commit("main")
 	c.stops("merge", "topic")
-	c.roady("git", "resolve", "--prefer", "ours")
+	if out := c.roady("git", "resolve", "--prefer", "ours"); !strings.Contains(out, "plan.json, state.json") {
+		t.Errorf("it writes state.json too:\n%s", out)
+	}
 	shared, err := filepath.Glob(filepath.Join(c.dir, ".git", "roady", "*", "state.json"))
 	if err != nil || len(shared) != 1 {
 		t.Fatalf("%v %v", shared, err)
 	}
 	if raw, err := os.ReadFile(shared[0]); err != nil || !strings.Contains(string(raw), `"project_id": "renamed"`) {
 		t.Errorf("%v\n%s", err, raw)
+	}
+}
+
+// Taking one side of the log leaves half the story.
+func TestResolveDoesNotTrustALogSettledToOneSide(t *testing.T) {
+	c := newCheckout(t)
+	other := checkout{t, filepath.Join(filepath.Dir(c.dir), "clone"), "ben"}
+	c.git("clone", "-q", c.dir, other.dir)
+	other.roady("task", "start", "base-one")
+	other.roady("task", "complete", "base-one")
+	other.commit("theirs")
+	c.roady("task", "start", "base-one")
+	c.commit("ours")
+	c.git("fetch", "-q", other.dir, "main")
+	c.stops("merge", "FETCH_HEAD")
+	c.git("checkout", "--ours", "--", ".roady/events.jsonl")
+	c.git("add", ".roady/events.jsonl")
+	if out, err := c.run(builtRoady, "git", "resolve"); err == nil || !strings.Contains(out, `base-one, state: ours "in_progress", theirs "done"`) {
+		t.Errorf("%v\n%s", err, out)
 	}
 }

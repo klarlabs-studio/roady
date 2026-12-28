@@ -324,14 +324,14 @@ func FinishedWithAnotherCheck(merged *Plan, state *ExecutionState, ours, theirs 
 	return out
 }
 
-// passed reports whether the last recorded run of a check was this one, and
-// passed. known is false when no run is recorded or the task needs none.
+// passed reports whether the check that passed last was this one. known is false
+// when the record does not say: a task may be finished without a passed check.
 func (r TaskResult) passed(c *Check) (passed, known bool) {
 	last, ok := r.LastCheck()
-	if !ok || c.IsZero() {
+	if !ok || !last.Passed || last.Command == "" || c.IsZero() {
 		return false, false
 	}
-	return last.Passed && (last.Command == c.Run || last.Command == c.Manual), true
+	return last.Command == c.Run || last.Command == c.Manual, true
 }
 
 // MergedSide is what one side of a merge says about the work. State is nil when

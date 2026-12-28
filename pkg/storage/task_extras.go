@@ -206,3 +206,9 @@ func writeTaskExtras(path string, x *taskExtras, write func(string, []byte) erro
 		return write(path, previous)
 	}, nil
 }
+
+// HasTaskExtras reports whether a plan needs a tasks.json beside plan.json.
+func HasTaskExtras(p *planning.Plan) bool {
+	_, extras := detachTaskExtras(p, nil)
+	return extras != nil
+}

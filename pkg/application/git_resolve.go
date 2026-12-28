@@ -43,7 +43,7 @@ type ResolveResult struct {
 type mergeRepo interface {
 	ReadUnmerged() (*storage.Unmerged, error)
 	WriteMergedPlan(*planning.Plan) error
-	Snapshot() (undo func(stateWritten bool) error, err error)
+	Snapshot() (undo func(ownState bool) error, err error)
 	WriteMergedLog([]byte) error
 	StageMerged(names []string) error
 	Unstaged(name string) (bool, error)
@@ -149,7 +149,28 @@ func (m *merge) read() (err error) {
 		m.mergeStates()
 	}
 	m.finishedWork()
+	// The decisions that came with the plan need their markers.
+	if m.state != nil && m.state.MarkUndecided(m.plan) {
+		m.writeState = true
+	}
+	m.result.Resolved = m.toWrite()
 	return nil
+}
+
+// toWrite names the files git stopped on and those that change with them.
+func (m *merge) toWrite() []string {
+	names := slices.Clone(m.un.Files)
+	if m.writePlan {
+		names = append(names, storage.PlanFile)
+		if storage.HasTaskExtras(m.plan) {
+			names = append(names, storage.TasksFile)
+		}
+	}
+	if m.writeState && m.state != nil {
+		names = append(names, storage.StateFile)
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
 }
 
 // samePlan compares what a merge can change, and not when it was written.
@@ -185,10 +206,14 @@ func (m *merge) mergeStates() {
 // check the other side changed. With a side preferred its check counts, and a
 // task that did not pass it is open again.
 func (m *merge) finishedWork() {
-	if m.un.Plan == nil || m.plan == nil || m.state == nil {
-		return // git does not say what the sides had
+	if m.plan == nil || m.state == nil {
+		return
 	}
-	ours, theirs := planning.MergedSide{Plan: m.un.Plan.Ours}, planning.MergedSide{Plan: m.un.Plan.Theirs}
+	// Whoever settled the plan by hand has settled the checks, but not what passed.
+	ours, theirs := planning.MergedSide{Plan: m.plan}, planning.MergedSide{Plan: m.plan}
+	if m.un.Plan != nil {
+		ours.Plan, theirs.Plan = m.un.Plan.Ours, m.un.Plan.Theirs
+	}
 	if m.un.State != nil {
 		ours.State, theirs.State = m.un.State.Ours, m.un.State.Theirs
 	}
@@ -243,7 +268,7 @@ func (m *merge) write(audit domain.AuditLogger, actor string) error {
 			m.before.Version = m.state.Version
 			stateErr = m.files.SaveState(m.before)
 		}
-		return errors.Join(fmt.Errorf("the merge is not finished, run it again: %w", err), stateErr, undo(saved))
+		return errors.Join(fmt.Errorf("the merge is not finished, run it again: %w", err), stateErr, undo(saved && stateErr == nil))
 	}
 	// Only now: the log must not tell of a merge that did not happen.
 	err = m.record(audit, actor)
@@ -258,8 +283,7 @@ func (m *merge) write(audit domain.AuditLogger, actor string) error {
 
 func (m *merge) writeFiles() error {
 	var written []string
-	// The decisions that came with the plan need their markers.
-	if m.state != nil && (m.state.MarkUndecided(m.plan) || m.writeState) {
+	if m.state != nil && m.writeState {
 		if err := m.files.SaveState(m.state); err != nil {
 			return fmt.Errorf("save state: %w", err)
 		}
@@ -293,6 +317,6 @@ func (m *merge) record(audit domain.AuditLogger, actor string) error {
 		}
 	}
 	return audit.Log("git.merge_resolved", actor, map[string]any{
-		"files": m.un.Files, "prefer": string(m.prefer), "conflicts": len(m.result.Conflicts), "reopened": m.result.Reopened,
+		"files": m.result.Resolved, "prefer": string(m.prefer), "conflicts": len(m.result.Conflicts), "reopened": m.result.Reopened,
 	})
 }

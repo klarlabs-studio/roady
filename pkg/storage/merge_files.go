@@ -69,14 +69,10 @@ func (r *FilesystemRepository) ReadUnmerged() (*Unmerged, error) {
 	if u.State, err = src.state(); err != nil {
 		return nil, err
 	}
-	if _, u.LogOfBoth = stages[EventsFile]; !u.LogOfBoth && src.known {
-		theirs, err := r.blobAt(src.commits[2], EventsFile)
-		if err != nil {
-			return nil, err
-		}
-		u.LogOfBoth = theirs != ""
+	if u.Log, err = src.log(); err != nil {
+		return nil, err
 	}
-	u.Log, err = src.log()
+	u.LogOfBoth, err = src.logOfBoth(u.Log)
 	return u, err
 }
 
@@ -303,6 +299,29 @@ func (m mergeSource) log() ([]byte, error) {
 	return unionLines(s.Ours, s.Theirs, withoutMarkers(now)), err
 }
 
+// logOfBoth reports whether a log has every event of both sides. Somebody may
+// have settled it by taking one.
+func (m mergeSource) logOfBoth(log []byte) (bool, error) {
+	blobs, found := m.stages[EventsFile]
+	if !found {
+		blobs, found = m.resolved[EventsFile]
+	}
+	if !found && m.known {
+		for i, c := range m.commits {
+			var err error
+			if blobs[i], err = m.r.blobAt(c, EventsFile); err != nil {
+				return false, err
+			}
+		}
+	}
+	if blobs[1] == "" || blobs[2] == "" {
+		return false, nil
+	}
+	s, err := m.r.readBlobs(EventsFile, blobs)
+	all := unionLines(log) // with the line ends unionLines writes
+	return bytes.Equal(unionLines(log, s.Ours, s.Theirs), all), err
+}
+
 // stagesOf maps the project's files in conflict to their blobs: common version,
 // ours, theirs. which is --unmerged for those still open, or --resolve-undo
 // for those settled with `git add`.
@@ -479,9 +498,10 @@ func withoutMarkers(log []byte) []byte {
 }
 
 // Snapshot keeps the project's files as they are in the checkout, conflicts
-// included. undo puts them back; state.json only when the merge has written it,
-// because otherwise what is there is another process's work.
-func (r *FilesystemRepository) Snapshot() (undo func(stateWritten bool) error, err error) {
+// included. undo puts them back, and removes a tasks.json the merge has added.
+// state.json it touches only when that is still the merge's own, because
+// otherwise what is there is another process's work.
+func (r *FilesystemRepository) Snapshot() (undo func(ownState bool) error, err error) {
 	before := map[string][]byte{}
 	for _, name := range []string{PlanFile, TasksFile, StateFile, EventsFile} {
 		data, err := r.readProjectFile(name)
@@ -492,10 +512,19 @@ func (r *FilesystemRepository) Snapshot() (undo func(stateWritten bool) error, e
 			before[name] = data
 		}
 	}
-	return func(stateWritten bool) error {
+	return func(ownState bool) error {
 		var errs []error
+		if _, had := before[TasksFile]; !had {
+			path, err := r.ResolvePath(TasksFile)
+			if err == nil {
+				err = os.Remove(path)
+			}
+			if !os.IsNotExist(err) {
+				errs = append(errs, err)
+			}
+		}
 		for name, data := range before {
-			if name == StateFile && !stateWritten {
+			if name == StateFile && !ownState {
 				continue
 			}
 			path, err := r.ResolvePath(name)

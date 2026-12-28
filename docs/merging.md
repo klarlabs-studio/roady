@@ -26,7 +26,7 @@ sides: `theirs` is your own commit. Agents call `roady_git` with
 | one removes a task, the other changes it | a conflict |
 | accept the same task | the earlier decision |
 | accept and decline the same task, or decline it for two reasons | a conflict |
-| work on the same task | its state follows the audit log of both sides |
+| work on the same task | its state follows the audit log of both sides; a conflict when the log has only one, for example because it is not in git |
 | one finishes a task, the other changes its check | a conflict; unless the check it passed stays, the task is open again |
 | one deletes a file, the other changes it | yours to settle with `git add` or `git rm` |
 
