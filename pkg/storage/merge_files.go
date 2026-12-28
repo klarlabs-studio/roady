@@ -114,15 +114,11 @@ func (m mergeSource) sides(name string) (s MergeSides[[]byte], known bool, err e
 		return s, true, err
 	}
 	// Roady may write this file too, and must not take unsaved work with it.
-	path, err := m.r.gitPath(name)
+	changed, err := m.r.Unstaged(name)
 	if err != nil {
 		return s, false, err
 	}
-	changed, err := m.r.git("diff", "--name-only", "--", path)
-	if err != nil {
-		return s, false, err
-	}
-	if len(changed) > 0 && name != StateFile {
+	if changed && name != StateFile {
 		return s, false, fmt.Errorf("%s has changes that are neither committed nor staged: `git add` it first", name)
 	}
 	if _, byHand := m.resolved[name]; !byHand && m.known {
@@ -152,9 +148,6 @@ func (r *FilesystemRepository) mergedByGit(name string, s MergeSides[[]byte]) (b
 	now, err := r.readProjectFile(name)
 	if err != nil && !os.IsNotExist(err) {
 		return false, err
-	}
-	if bytes.Equal(now, s.Ours) || bytes.Equal(now, s.Theirs) {
-		return true, nil
 	}
 	dir, err := os.MkdirTemp("", "roady-merge-*")
 	if err != nil {
@@ -452,6 +445,9 @@ func (r *FilesystemRepository) Snapshot() (undo func() error, err error) {
 			}
 			errs = append(errs, err)
 		}
+		// The same content at another time: without this `git merge --abort`
+		// takes it for a change. It is no loss when it fails.
+		_, _ = r.git("update-index", "-q", "--refresh")
 		return errors.Join(errs...)
 	}, nil
 }
@@ -512,6 +508,16 @@ func (r *FilesystemRepository) WriteMergedLog(log []byte) error {
 		_, err = f.Write(late)
 		return errors.Join(err, f.Close())
 	})
+}
+
+// Unstaged reports whether a file has changes git has not been told about.
+func (r *FilesystemRepository) Unstaged(name string) (bool, error) {
+	path, err := r.gitPath(name)
+	if err != nil {
+		return false, err
+	}
+	out, err := r.git("diff", "--name-only", "--", path)
+	return len(out) > 0, err
 }
 
 // StageMerged tells git that these files of the project are resolved. It leaves

@@ -403,6 +403,10 @@ func TestResolveReopensWorkWhoseCheckChanged(t *testing.T) {
 	if out := c.roady("task", "list", "--status", "done"); strings.Contains(out, "base-one") {
 		t.Errorf("done with a check it never passed:\n%s", out)
 	}
+	c.roady("state", "rebuild")
+	if out := c.roady("task", "list", "--status", "done"); strings.Contains(out, "base-one") {
+		t.Errorf("done again after a rebuild:\n%s", out)
+	}
 }
 
 // One side removed the task, the other changed only its labels: git merges
@@ -565,6 +569,12 @@ func TestResolveCanRunAgain(t *testing.T) {
 	if err := os.Remove(lock); err != nil {
 		t.Fatal(err)
 	}
+	c.git("status") // the lock kept roady from telling git that nothing changed
+	c.git("merge", "--abort")
+	if out := c.roady("task", "list", "--status", "in_progress"); strings.Contains(out, "base-two") {
+		t.Errorf("a merge that did not happen left its work in the shared state:\n%s", out)
+	}
+	c.stops("merge", "FETCH_HEAD")
 	c.roady("git", "resolve")
 	c.settled("plan.json", "tasks.json", "state.json", "events.jsonl")
 	c.has("ben-work", "ana-work")
@@ -598,5 +608,29 @@ func TestResolveKeepsAStagedChange(t *testing.T) {
 	c.roady("git", "resolve", "--prefer", "ours")
 	if out := c.roady("task", "list"); !strings.Contains(out, "My new title") {
 		t.Errorf("the staged title is gone:\n%s", out)
+	}
+}
+
+// Git merged state.json by itself and stopped on the plan. The worktrees share
+// a state of their own, so the other clone's work has to be brought into it.
+func TestResolveBringsFinishedWorkFromACleanState(t *testing.T) {
+	c := newCheckout(t)
+	other := checkout{t, filepath.Join(filepath.Dir(c.dir), "clone"), "ben"}
+	c.git("clone", "-q", c.dir, other.dir)
+	other.roady("task", "start", "base-two")
+	other.roady("task", "complete", "base-two")
+	other.roady("edit", "base-one", "--title", "Their title")
+	other.commit("theirs")
+	c.roady("edit", "base-one", "--title", "Our title")
+	c.commit("ours")
+	c.git("fetch", "-q", other.dir, "main")
+	c.stops("merge", "FETCH_HEAD")
+	if left := c.git("diff", "--name-only", "--diff-filter=U"); strings.Contains(left, "state.json") {
+		t.Fatalf("the state stopped too, so this proves nothing:\n%s", left)
+	}
+	c.roady("git", "resolve", "--prefer", "ours")
+	c.settled("plan.json", "state.json")
+	if out := c.roady("task", "list", "--status", "done"); !strings.Contains(out, "base-two") {
+		t.Errorf("their finished work is not there:\n%s", out)
 	}
 }

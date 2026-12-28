@@ -45,6 +45,7 @@ type mergeRepo interface {
 	Snapshot() (undo func() error, err error)
 	WriteMergedLog([]byte) error
 	StageMerged(names []string) error
+	Unstaged(name string) (bool, error)
 }
 
 // Resolve merges the project's files after a git merge stopped on them: by
@@ -88,7 +89,9 @@ type merge struct {
 	plan                  *planning.Plan
 	state                 *planning.ExecutionState
 	writePlan, writeState bool
-	result                ResolveResult
+	// before is the state the merge started from, nil when it is not merged.
+	before *planning.ExecutionState
+	result ResolveResult
 }
 
 func (m *merge) stoppedOn(names ...string) bool {
@@ -125,7 +128,7 @@ func (m *merge) read() (err error) {
 	if m.plan != nil {
 		m.result.PlanApproval = string(m.plan.ApprovalStatus)
 	}
-	if !m.writeState {
+	if m.un.State == nil {
 		var missing *planning.StateMissingError
 		if m.state, err = m.files.LoadState(); errors.As(err, &missing) {
 			m.state = nil // for `roady state rebuild` to bring back
@@ -146,7 +149,8 @@ func (m *merge) mergeStates() {
 	state, conflicts := planning.MergeStates(sides.Base, sides.Ours, sides.Theirs, m.prefer)
 	// SaveState compares with the file it replaces, which is ours.
 	state.Version = sides.Ours.Version
-	m.state = state
+	m.state, m.before = state, sides.Ours
+	m.writeState = m.writeState || !sameJSON(state.TaskStates, sides.Ours.TaskStates)
 	if len(conflicts) == 0 {
 		return
 	}
@@ -207,14 +211,34 @@ func (m *merge) write(audit domain.AuditLogger, actor string) error {
 	if err != nil {
 		return err
 	}
+	version := 0
+	if m.state != nil {
+		version = m.state.Version
+	}
 	if err := m.writeFiles(audit, actor); err != nil {
-		return errors.Join(fmt.Errorf("the merge is not finished, run it again: %w", err), undo())
+		var stateErr error
+		if m.before != nil && m.state.Version != version {
+			// The worktrees share it, so it must not keep a merge that did not
+			// happen. Another process that has changed it since goes first.
+			m.before.Version = m.state.Version
+			stateErr = m.files.SaveState(m.before)
+		}
+		return errors.Join(fmt.Errorf("the merge is not finished, run it again: %w", err), stateErr, undo())
 	}
 	return nil
 }
 
 func (m *merge) writeFiles(audit domain.AuditLogger, actor string) error {
-	written := []string{storage.EventsFile} // it gets a line in any case
+	// The log gets a line in any case. One with changes of its own is left for
+	// whoever made them.
+	var written []string
+	changed, err := m.repo.Unstaged(storage.EventsFile)
+	if err != nil {
+		return err
+	}
+	if !changed || m.stoppedOn(storage.EventsFile) {
+		written = append(written, storage.EventsFile)
+	}
 	// The decisions that came with the plan need their markers.
 	if m.state != nil && (m.state.MarkUndecided(m.plan) || m.writeState) {
 		if err := m.files.SaveState(m.state); err != nil {
@@ -232,6 +256,14 @@ func (m *merge) writeFiles(audit domain.AuditLogger, actor string) error {
 			return fmt.Errorf("write the plan: %w", err)
 		}
 		written = append(written, storage.PlanFile, storage.TasksFile)
+	}
+	for _, id := range m.result.Reopened {
+		// As an event of the task, so that a rebuild of the state knows it too.
+		if err := audit.Log("task.transition", actor, map[string]any{
+			"task_id": id, "event": "reopen", "status": string(planning.StatusPending), "reason": "its check changed in a merge",
+		}); err != nil {
+			return fmt.Errorf("write audit log: %w", err)
+		}
 	}
 	if err := audit.Log("git.merge_resolved", actor, map[string]any{
 		"files": m.un.Files, "prefer": string(m.prefer), "conflicts": len(m.result.Conflicts), "reopened": m.result.Reopened,
