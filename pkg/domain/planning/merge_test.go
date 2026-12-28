@@ -240,3 +240,32 @@ func TestMergeRefusesALabelWithoutItsGroup(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// What proves a task is the check it passed, whoever finished it and wherever.
+func TestFinishedWithAnotherCheck(t *testing.T) {
+	plan := func(run string) *Plan { return mergePlan(Task{ID: "a", Check: &Check{Run: run}}) }
+	state := func(status TaskStatus, checks ...CheckResult) *ExecutionState {
+		s := NewExecutionState("p")
+		s.TaskStates["a"] = TaskResult{Status: status, Checks: checks}
+		return s
+	}
+	ran := func(command string, passed bool) CheckResult { return CheckResult{Command: command, Passed: passed} }
+	for name, tc := range map[string]struct {
+		merged, ours, theirs string
+		state                *ExecutionState
+		stale                bool
+	}{
+		"passed the check that counts":       {"new", "new", "old", state(StatusVerified, ran("new", true)), false},
+		"passed the old one elsewhere":       {"new", "new", "old", state(StatusVerified, ran("old", true)), true},
+		"settled by hand to another check":   {"new", "new", "new", state(StatusVerified, ran("old", true)), true},
+		"failed the check that counts":       {"new", "new", "old", state(StatusDone, ran("new", false)), true},
+		"no record, finished with ours":      {"new", "new", "old", state(StatusDone), false},
+		"no record, finished with the other": {"old", "new", "old", state(StatusDone), true},
+		"not finished":                       {"new", "new", "old", state(StatusInProgress, ran("old", true)), false},
+	} {
+		ours, theirs := MergedSide{Plan: plan(tc.ours), State: tc.state}, MergedSide{Plan: plan(tc.theirs)}
+		if got := FinishedWithAnotherCheck(plan(tc.merged), tc.state, ours, theirs); (len(got) > 0) != tc.stale {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}

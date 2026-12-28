@@ -304,16 +304,34 @@ func sameDecision(a, b Triage) bool {
 
 // FinishedWithAnotherCheck lists the tasks that are done in the merged state
 // with a check the merged plan no longer has: one side finished the task, the
-// other changed what done means.
+// other changed what done means. The recorded run of the check says which one
+// it passed; without a record it is the one of the side that finished it.
 func FinishedWithAnotherCheck(merged *Plan, state *ExecutionState, ours, theirs MergedSide) []MergeConflict {
 	var out []MergeConflict
 	for _, t := range merged.Tasks {
-		if !state.GetTaskStatus(t.ID).IsComplete() || ours.finished(t) || theirs.finished(t) || ours.check(t.ID) == theirs.check(t.ID) {
+		if !state.GetTaskStatus(t.ID).IsComplete() {
+			continue
+		}
+		passed, known := state.TaskStates[t.ID].passed(t.Check)
+		if !known {
+			passed = ours.check(t.ID) == theirs.check(t.ID) || ours.finished(t) || theirs.finished(t)
+		}
+		if passed {
 			continue
 		}
 		out = append(out, MergeConflict{Item: t.ID, Field: "check of finished work", Ours: ours.check(t.ID), Theirs: theirs.check(t.ID)})
 	}
 	return out
+}
+
+// passed reports whether the last recorded run of a check was this one, and
+// passed. known is false when no run is recorded or the task needs none.
+func (r TaskResult) passed(c *Check) (passed, known bool) {
+	last, ok := r.LastCheck()
+	if !ok || c.IsZero() {
+		return false, false
+	}
+	return last.Passed && (last.Command == c.Run || last.Command == c.Manual), true
 }
 
 // MergedSide is what one side of a merge says about the work. State is nil when

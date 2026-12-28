@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -767,5 +768,63 @@ func TestResolveSavesWhatTheLogSays(t *testing.T) {
 	}
 	if out := c.roady("task", "list", "--status", "done"); !strings.Contains(out, "base-one") {
 		t.Errorf("announced and not saved:\n%s", out)
+	}
+}
+
+// Without the other side's log nothing says who is right.
+func TestResolveDoesNotTrustHalfALog(t *testing.T) {
+	c := newCheckout(t)
+	if err := os.WriteFile(filepath.Join(c.dir, ".gitignore"), []byte(".roady/events.jsonl\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c.git("rm", "-q", "--cached", ".roady/events.jsonl")
+	c.commit("the log stays here")
+	other := checkout{t, filepath.Join(filepath.Dir(c.dir), "clone"), "ben"}
+	c.git("clone", "-q", c.dir, other.dir)
+	other.roady("task", "start", "base-one")
+	other.roady("task", "complete", "base-one")
+	other.commit("theirs")
+	c.roady("task", "start", "base-one")
+	c.commit("ours")
+	c.git("fetch", "-q", other.dir, "main")
+	c.stops("merge", "FETCH_HEAD")
+	if out, err := c.run(builtRoady, "git", "resolve"); err == nil || !strings.Contains(out, `base-one, state: ours "in_progress", theirs "done"`) {
+		t.Errorf("%v\n%s", err, out)
+	}
+	c.roady("git", "resolve", "--prefer", "theirs")
+	if out := c.roady("task", "list", "--status", "done"); !strings.Contains(out, "base-one") {
+		t.Errorf("%s", out)
+	}
+}
+
+// Git merges the new project ID by itself, but only into the checkout's copy.
+func TestResolveSharesANewProjectID(t *testing.T) {
+	c := newCheckout(t)
+	mirror := filepath.Join(c.dir, ".roady", "state.json")
+	id := regexp.MustCompile(`"project_id": "[^"]*"`)
+	c.git("switch", "-qc", "topic")
+	c.roady("edit", "base-two", "--title", "Their title")
+	raw, err := os.ReadFile(mirror)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !id.Match(raw) {
+		t.Fatalf("no project ID, so this proves nothing:\n%s", raw)
+	}
+	if err := os.WriteFile(mirror, id.ReplaceAll(raw, []byte(`"project_id": "renamed"`)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c.commit("topic")
+	c.git("switch", "-q", "main")
+	c.roady("edit", "base-two", "--title", "Our title")
+	c.commit("main")
+	c.stops("merge", "topic")
+	c.roady("git", "resolve", "--prefer", "ours")
+	shared, err := filepath.Glob(filepath.Join(c.dir, ".git", "roady", "*", "state.json"))
+	if err != nil || len(shared) != 1 {
+		t.Fatalf("%v %v", shared, err)
+	}
+	if raw, err := os.ReadFile(shared[0]); err != nil || !strings.Contains(string(raw), `"project_id": "renamed"`) {
+		t.Errorf("%v\n%s", err, raw)
 	}
 }

@@ -25,8 +25,10 @@ type Unmerged struct {
 	// nil when git merged the files itself and does not say from what.
 	Plan  *MergeSides[*planning.Plan]
 	State *MergeSides[*planning.ExecutionState]
-	// Log is the audit log with the events of both sides.
-	Log []byte
+	// Log is the audit log. It tells the story of both sides only when
+	// LogOfBoth is set: a project may keep its log out of git.
+	Log       []byte
+	LogOfBoth bool
 	// Files are the ones git stopped on, Others those of them that need a
 	// person, both by name.
 	Files  []string
@@ -66,6 +68,13 @@ func (r *FilesystemRepository) ReadUnmerged() (*Unmerged, error) {
 	}
 	if u.State, err = src.state(); err != nil {
 		return nil, err
+	}
+	if _, u.LogOfBoth = stages[EventsFile]; !u.LogOfBoth && src.known {
+		theirs, err := r.blobAt(src.commits[2], EventsFile)
+		if err != nil {
+			return nil, err
+		}
+		u.LogOfBoth = theirs != ""
 	}
 	u.Log, err = src.log()
 	return u, err

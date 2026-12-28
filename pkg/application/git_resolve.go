@@ -167,7 +167,9 @@ func (m *merge) mergeStates() {
 	state.Version = sides.Ours.Version
 	m.state, m.before = state, sides.Ours
 	logged := planning.NewExecutionState("")
-	replay(logged, storage.ParseEvents(m.un.Log, true))
+	if m.un.LogOfBoth {
+		replay(logged, storage.ParseEvents(m.un.Log, true))
+	}
 	for _, c := range conflicts {
 		if result, ok := logged.TaskStates[c.Item]; ok && c.Field == "state" {
 			state.TaskStates[c.Item] = result
@@ -176,7 +178,7 @@ func (m *merge) mergeStates() {
 		}
 		m.result.Conflicts = append(m.result.Conflicts, c)
 	}
-	m.writeState = m.writeState || !sameJSON(state.TaskStates, sides.Ours.TaskStates)
+	m.writeState = m.writeState || state.ProjectID != sides.Ours.ProjectID || !sameJSON(state.TaskStates, sides.Ours.TaskStates)
 }
 
 // finishedWork keeps "done" honest: a task one side finished is not done with a
