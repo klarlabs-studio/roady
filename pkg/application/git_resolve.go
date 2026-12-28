@@ -117,6 +117,9 @@ func (m *merge) read() (err error) {
 		}
 	}
 	if m.un.Plan != nil {
+		if err := planning.CheckIssues(m.un.Plan.Ours, m.un.Plan.Theirs); err != nil {
+			return err
+		}
 		there := m.plan
 		m.plan, conflicts = planning.MergePlans(m.un.Plan.Base, m.un.Plan.Ours, m.un.Plan.Theirs, m.prefer)
 		m.writePlan = m.writePlan || !samePlan(there, m.plan)
@@ -145,7 +148,6 @@ func (m *merge) read() (err error) {
 	} else {
 		m.mergeStates()
 	}
-	m.otherIssues(conflicts)
 	m.finishedWork()
 	// The decisions that came with the plan need their markers.
 	if m.state != nil && m.state.MarkUndecided(m.plan) {
@@ -186,38 +188,9 @@ func (m *merge) mergeStates() {
 	state.Version = sides.Ours.Version
 	m.state, m.before = state, sides.Ours
 	m.result.Conflicts = append(m.result.Conflicts, conflicts...)
-	m.writeState = m.writeState || state.ProjectID != sides.Ours.ProjectID || !sameJSON(state.TaskStates, sides.Ours.TaskStates)
-}
-
-// otherIssues drops the work on an issue that gives way to another one with the
-// same id: it says nothing about the one that stays.
-func (m *merge) otherIssues(conflicts []planning.MergeConflict) {
-	if m.state == nil || m.prefer == "" {
-		return
-	}
-	for _, c := range conflicts {
-		if c.Field != planning.FieldIssue {
-			continue
-		}
-		var kept *planning.ExecutionState
-		switch {
-		case m.un.State == nil && m.prefer == planning.MergeOurs:
-			kept = m.state
-		case m.un.State == nil:
-		case m.prefer == planning.MergeOurs:
-			kept = m.un.State.Ours
-		default:
-			kept = m.un.State.Theirs
-		}
-		if kept != nil {
-			if result, ok := kept.TaskStates[c.Item]; ok {
-				m.state.TaskStates[c.Item] = result
-				m.writeState = true
-				continue
-			}
-		}
-		delete(m.state.TaskStates, c.Item)
-		m.writeState = true
+	// Also when only their side differs: git may have put that into the checkout.
+	for _, side := range []*planning.ExecutionState{sides.Ours, sides.Theirs} {
+		m.writeState = m.writeState || state.ProjectID != side.ProjectID || !sameJSON(state.TaskStates, side.TaskStates)
 	}
 }
 

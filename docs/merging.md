@@ -20,7 +20,7 @@ sides: `theirs` is your own commit. Agents call `roady_git` with
 |---|---|
 | add tasks | all of them |
 | add the same task, or import the same issue | one task |
-| import two issues with the same number, of two repositories | a conflict; the other one can be imported again |
+| import two issues with the same number, of two repositories | refused: give one of them another id by hand |
 | change different fields of one task | both changes |
 | add or remove dependencies and labels | each addition and removal |
 | change the same field, or two labels of one group | a conflict |

@@ -45,10 +45,6 @@ type merger struct {
 	conflicts []MergeConflict
 }
 
-// FieldIssue is the field of a conflict between two issues with one id. Then
-// the task of the side that is preferred stays whole.
-const FieldIssue = "issue"
-
 func (m *merger) conflict(item, field string, ours, theirs any) (takeTheirs bool) {
 	m.conflicts = append(m.conflicts, MergeConflict{Item: item, Field: field, Ours: mergeText(ours), Theirs: mergeText(theirs)})
 	return m.prefer == MergeTheirs
@@ -165,6 +161,21 @@ func MergePlans(base, ours, theirs *Plan, prefer MergeSide) (*Plan, []MergeConfl
 	return &out, m.conflicts
 }
 
+// CheckIssues refuses two issues with one id, as issues of two repositories with
+// the same number have. Everything that names the id would mean either of them.
+func CheckIssues(ours, theirs *Plan) error {
+	links := map[string]string{}
+	for _, t := range ours.Tasks {
+		links[t.ID] = t.ImportedFrom()
+	}
+	for _, t := range theirs.Tasks {
+		if a, b := links[t.ID], t.ImportedFrom(); a != "" && b != "" && a != b {
+			return fmt.Errorf("%s is two issues, %s and %s: give one of them another id in roady's files by hand, then `git add` them", t.ID, a, b)
+		}
+	}
+	return nil
+}
+
 // CheckMerged reports what two versions that are fine can make together: a task
 // that waits for one the other side removed, tasks that wait for each other,
 // and a label in a group the other side removed.
@@ -241,14 +252,6 @@ func (m *merger) labelSets(base, ours, theirs *LabelSet) *LabelSet {
 }
 
 func (m *merger) tasks(item string, groups *LabelSet, base, ours, theirs Task) Task {
-	// Issues of two repositories can have one number. They are two tasks, so
-	// one stays whole, and the other can be imported again.
-	if a, b := ours.ImportedFrom(), theirs.ImportedFrom(); a != "" && b != "" && a != b {
-		if m.conflict(item, FieldIssue, a, b) {
-			return theirs
-		}
-		return ours
-	}
 	out := ours
 	out.Title = mergeValue(m, item, "title", base.Title, ours.Title, theirs.Title)
 	out.Description = mergeValue(m, item, "description", base.Description, ours.Description, theirs.Description)
@@ -343,7 +346,7 @@ func (r TaskResult) passed(c *Check) (passed, known bool) {
 	if !ok || !last.Passed || last.Command == "" || c.IsZero() {
 		return false, false
 	}
-	return last.Command == c.Run || last.Command == c.Manual, true
+	return last.Kind == c.Kind() && (last.Command == c.Run || last.Command == c.Manual), true
 }
 
 // MergedSide is what one side of a merge says about the work. State is nil when

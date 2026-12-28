@@ -772,6 +772,9 @@ func TestResolveAsksAboutWorkInAnotherWorktree(t *testing.T) {
 	if out := c.roady("task", "list", "--status", "in_progress"); !strings.Contains(out, "base-one") {
 		t.Errorf("the claim is gone:\n%s", out)
 	}
+	if staged := c.git("show", ":.roady/state.json"); !strings.Contains(staged, `"in_progress"`) || strings.Contains(staged, `"done"`) {
+		t.Errorf("the commit would say something else than the state:\n%s", staged)
+	}
 }
 
 // Without the other side's log nothing says who is right.

@@ -249,7 +249,9 @@ func TestFinishedWithAnotherCheck(t *testing.T) {
 		s.TaskStates["a"] = TaskResult{Status: status, Checks: checks}
 		return s
 	}
-	ran := func(command string, passed bool) CheckResult { return CheckResult{Command: command, Passed: passed} }
+	ran := func(command string, passed bool) CheckResult {
+		return CheckResult{Kind: CheckKindRun, Command: command, Passed: passed}
+	}
 	for name, tc := range map[string]struct {
 		merged, ours, theirs string
 		state                *ExecutionState
@@ -261,6 +263,7 @@ func TestFinishedWithAnotherCheck(t *testing.T) {
 		"finished with ours, which failed":   {"new", "new", "old", state(StatusDone, ran("new", false)), false},
 		"finished with the other and failed": {"old", "new", "old", state(StatusDone, ran("new", false)), true},
 		"nobody changed it, and it failed":   {"new", "new", "new", state(StatusDone, ran("new", false)), false},
+		"confirmed by a person, not run":     {"new", "new", "old", state(StatusVerified, CheckResult{Kind: CheckKindManual, Command: "new", Passed: true}), true},
 		"a record without a command":         {"old", "new", "old", state(StatusVerified, ran("", true)), true},
 		"no record, finished with ours":      {"new", "new", "old", state(StatusDone), false},
 		"no record, finished with the other": {"old", "new", "old", state(StatusDone), true},
@@ -274,16 +277,14 @@ func TestFinishedWithAnotherCheck(t *testing.T) {
 }
 
 func TestMergeTwoIssuesWithOneNumber(t *testing.T) {
-	issue := func(repo, title string, deps ...string) Task {
-		return Task{ID: "task-gh-12", Title: title, Origin: OriginIssue, Source: TaskSource{Doc: "https://github.com/" + repo + "/issues/12"}, DependsOn: deps}
+	issue := func(repo, title string) Task {
+		return Task{ID: "task-gh-12", Title: title, Origin: OriginIssue, Source: TaskSource{Doc: "https://github.com/" + repo + "/issues/12"}}
 	}
-	a, b := Task{ID: "a"}, Task{ID: "b"}
-	ours, theirs := mergePlan(a, b, issue("x/one", "One", "a")), mergePlan(a, b, issue("x/two", "Two", "b"))
-	if _, conflicts, _ := mergeBoth(mergePlan(a, b), ours, theirs, ""); len(conflicts) != 1 || conflicts[0].Field != "issue" {
-		t.Errorf("%v", conflicts)
+	ours, theirs := mergePlan(issue("x/one", "One")), mergePlan(issue("x/two", "Two"))
+	if err := CheckIssues(ours, theirs); err == nil || !strings.Contains(err.Error(), "x/two/issues/12") {
+		t.Errorf("%v", err)
 	}
-	got, _, err := mergeBoth(mergePlan(a, b), ours, theirs, MergeTheirs)
-	if err != nil || !sameValue(got.Tasks[2], theirs.Tasks[2]) {
-		t.Errorf("a mixture: %v %+v", err, got.Tasks)
+	if err := CheckIssues(ours, mergePlan(issue("x/one", "Another title"))); err != nil {
+		t.Errorf("the same issue: %v", err)
 	}
 }
