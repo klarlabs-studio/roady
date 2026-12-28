@@ -42,7 +42,7 @@ func NewTaskService(repo domain.WorkspaceRepository, audit domain.AuditLogger, p
 }
 
 func (s *TaskService) TransitionTask(taskID string, event string, actor string, evidence string) error {
-	if err := planning.RefusePrivateText(actor, evidence, s.claimOverride); err != nil {
+	if err := refusePrivateText(s.repo, actor, evidence, s.claimOverride); err != nil {
 		return err
 	}
 	ctx := context.Background()

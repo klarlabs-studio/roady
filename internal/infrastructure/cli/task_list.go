@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -17,6 +18,7 @@ var (
 	taskListSortDue bool
 	taskListLabels  []string
 	taskListNoLabel []string
+	taskListPublic  bool
 )
 
 // taskListCmd is the command agents reach for first. Before it existed,
@@ -43,10 +45,15 @@ var taskListCmd = &cobra.Command{
 		if status == "" {
 			status = "all"
 		}
+		var private []project.TaskSummary
+		if !taskListPublic {
+			private = privateTasks(ctx, services.Workspace, cmd.ErrOrStderr())
+		}
 		tasks, err := services.Plan.GetTaskSummaries(ctx)
-		if err != nil {
+		if err != nil && (len(private) == 0 || !errors.Is(err, project.ErrNoPlan)) {
 			return MapError(fmt.Errorf("list tasks: %w", err))
 		}
+		tasks = append(tasks, private...)
 		if tasks, err = project.SelectTasks(tasks, status, ""); err != nil {
 			return err
 		}
@@ -67,6 +74,9 @@ var taskListCmd = &cobra.Command{
 		_, _ = fmt.Fprintf(out, "%s: %d\n", title, total)
 		for _, t := range tasks {
 			title := t.Title
+			if t.Private {
+				title += " (private)"
+			}
 			if labels := planning.FormatLabels(t.Labels); labels != "" {
 				title += " " + labels
 			}
@@ -93,5 +103,6 @@ func init() {
 	taskListCmd.Flags().BoolVar(&taskListSortDue, "sort-due", false, "Sort by earliest deadline, with undated tasks last")
 	taskListCmd.Flags().StringSliceVar(&taskListLabels, "label", nil, "Only tasks with all of these labels")
 	taskListCmd.Flags().StringSliceVar(&taskListNoLabel, "no-label", nil, "Only tasks with none of these labels")
+	taskListCmd.Flags().BoolVar(&taskListPublic, "public", false, "Leave out private tasks")
 	taskCmd.AddCommand(taskListCmd)
 }

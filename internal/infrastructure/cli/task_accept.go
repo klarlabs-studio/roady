@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 
+	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"github.com/spf13/cobra"
 )
 
@@ -32,7 +33,14 @@ audit trail, and nothing more.
 
 All or nothing: if any named task is not done, none is accepted.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		services, err := loadServicesForCurrentDir()
+		var kept string // where the first one is, and so all of them
+		for i, id := range args {
+			if i > 0 && planning.IsPrivateID(id) != planning.IsPrivateID(kept) {
+				return fmt.Errorf("accept private tasks and others in two calls: all or nothing holds for one of them")
+			}
+			kept = id
+		}
+		ws, err := workspaceForTask(kept)
 		if err != nil {
 			return err
 		}
@@ -40,7 +48,7 @@ All or nothing: if any named task is not done, none is accepted.`,
 		if actor == "" {
 			actor = "unknown-human"
 		}
-		accepted, err := services.Task.AcceptFinished(cmd.Context(), args, taskAcceptAllDone, actor, taskAcceptReason)
+		accepted, err := taskServiceFor(ws).AcceptFinished(cmd.Context(), args, taskAcceptAllDone, actor, taskAcceptReason)
 		if err != nil {
 			return MapError(fmt.Errorf("accept: %w", err))
 		}

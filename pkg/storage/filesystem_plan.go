@@ -132,6 +132,17 @@ func (r *FilesystemRepository) LoadPlan() (*planning.Plan, error) {
 	if err := attachTaskExtras(&p, extras); err != nil {
 		return nil, err
 	}
+	if r.IsPrivate() {
+		// The labels are the project's; private tasks define none.
+		public, err := r.publicRepo.LoadPlan()
+		if err != nil {
+			return nil, err
+		}
+		p.LabelSet = nil
+		if public != nil {
+			p.LabelSet = public.LabelSet
+		}
+	}
 
 	return &p, nil
 }

@@ -287,8 +287,10 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 	if err != nil {
 		return nil, fmt.Errorf("read the change: %w", err)
 	}
-	if err := planning.RefusePrivate("the change", written); err != nil {
-		return nil, err
+	if !isPrivate(s.repo) {
+		if err := planning.RefusePrivate("the change", written); err != nil {
+			return nil, err
+		}
 	}
 
 	// Compare normalised copies: decoding applies defaults (an empty task

@@ -1,7 +1,11 @@
 package wiring
 
 import (
+	"errors"
+
 	"github.com/felixgeelhaar/roady/pkg/application"
+	"github.com/felixgeelhaar/roady/pkg/domain/planning"
+	"github.com/felixgeelhaar/roady/pkg/domain/spec"
 	"github.com/felixgeelhaar/roady/pkg/storage"
 )
 
@@ -27,6 +31,10 @@ func NewWorkspaceForProject(root, project string) (*Workspace, error) {
 		return nil, err
 	}
 
+	return workspaceOf(repo), nil
+}
+
+func workspaceOf(repo *storage.FilesystemRepository) *Workspace {
 	auditSvc := application.NewAuditService(repo)
 	// Every event recorded through this workspace carries the agent and
 	// session behind it. The CLI builds task services from here rather than
@@ -37,5 +45,56 @@ func NewWorkspaceForProject(root, project string) (*Workspace, error) {
 	return &Workspace{
 		Repo:  repo,
 		Audit: auditSvc,
-	}, nil
+	}
+}
+
+// Private returns the workspace of the project's private tasks, or nil when
+// it has none.
+func (w *Workspace) Private() (*Workspace, error) {
+	return privateWorkspace(storage.OpenPrivate(w.Repo))
+}
+
+// CreatePrivate returns the workspace of the project's private tasks, making
+// it when there is none.
+func (w *Workspace) CreatePrivate() (*Workspace, error) {
+	return privateWorkspace(storage.CreatePrivate(w.Repo))
+}
+
+func privateWorkspace(repo *storage.FilesystemRepository, err error) (*Workspace, error) {
+	if repo == nil || err != nil {
+		return nil, err
+	}
+	return workspaceOf(repo), seedPrivate(repo)
+}
+
+// seedPrivate gives the private tasks what every roady project has. A spec
+// needs a feature, though private tasks belong to none.
+func seedPrivate(repo *storage.FilesystemRepository) error {
+	const name = "private"
+	plan, err := repo.LoadPlan()
+	if plan != nil || err != nil {
+		return err
+	}
+	sp := &spec.ProductSpec{ID: name, Title: "Private tasks", Features: []spec.Feature{{ID: name, Title: "Private tasks"}}}
+	if err := repo.SaveSpec(sp); err != nil {
+		return err
+	}
+	if err := repo.SaveSpecLock(sp); err != nil {
+		return err
+	}
+	// When another process is first, its files count.
+	var conflict *planning.ConflictError
+	if state, err := repo.LoadState(); err != nil {
+		return err
+	} else if state.ProjectID != name {
+		if err := repo.SaveState(planning.NewExecutionState(name)); err != nil && !errors.As(err, &conflict) {
+			return err
+		}
+	}
+	// The plan comes last: with it the rest is there.
+	err = repo.SavePlan(&planning.Plan{ID: name, SpecID: name, ApprovalStatus: planning.ApprovalApproved, Tasks: []planning.Task{}})
+	if errors.As(err, &conflict) {
+		return nil
+	}
+	return err
 }

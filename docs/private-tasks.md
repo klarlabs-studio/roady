@@ -1,8 +1,25 @@
 # Private tasks
 
 Some work should not be in a public repository: a security finding, a name, a
-deadline. roady is getting private tasks for that. The place for them is there;
-the commands follow.
+deadline. A private task is kept outside the repository:
+
+    roady add "Rotate the leaked key" --private --priority high --label security
+    roady triage accept private-1a2b3c4d
+    roady task start private-1a2b3c4d
+
+It has a random id, and every command that takes a task id takes it: `roady
+task …`, `roady edit` and `roady triage`. `roady task list` shows it, marked
+`(private)`; `--public` leaves private tasks out.
+
+- **Keep its id, title and text out of commits, branches and pull requests.**
+  roady does not ask for a commit marker. Complete it with `--evidence <sha>`
+  when the policy wants a linked commit.
+- **It belongs to no feature, requirement or goal,** and can only wait for other
+  private tasks. It cannot be split, moved or handed to a subagent.
+- **Labels and the policy are the project's.** Define a new label with `roady
+  label`; everybody sees it.
+- **Not yet:** `roady status`, `roady next` and the list of `roady triage` do not
+  show private tasks, and MCP does not know them.
 
 **Private tasks are private from git, not from other programs of the same user.**
 They are never written into the repository, and roady refuses to write their ids
@@ -13,8 +30,8 @@ remote finds them. They are not encrypted.
 
 In your data directory: `$XDG_DATA_HOME/roady/private`, by default
 `~/.local/share/roady/private`, or `%LOCALAPPDATA%\roady\private` on Windows.
-Only you can read it. Each project has a folder of its own there. roady does not
-sync it, so another computer does not have it.
+Only you can read it. Each project has a folder of its own there. Nothing syncs
+it, so another computer does not have it, and a backup of it is up to you.
 
 - **Every clone with the same remote address sees the same private tasks.** The
   remote `origin` counts, or the only remote there is, exactly as it is written:

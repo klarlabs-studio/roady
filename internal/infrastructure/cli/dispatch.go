@@ -8,6 +8,7 @@ import (
 
 	"github.com/felixgeelhaar/roady/pkg/application"
 	"github.com/felixgeelhaar/roady/pkg/domain/dispatch"
+	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"github.com/spf13/cobra"
 )
 
@@ -41,6 +42,9 @@ Examples:
 }
 
 func runTaskDispatch(cmd *cobra.Command, args []string) error {
+	if planning.IsPrivateID(args[0]) {
+		return fmt.Errorf("a private task cannot be handed over: what an agent does with it could end up in a commit")
+	}
 	services, err := loadServicesForCurrentDir()
 	if err != nil {
 		return err

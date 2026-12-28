@@ -30,7 +30,7 @@ var (
 	editCheckRun, editCheckManual                   string
 	editChecks                                      bool
 
-	addAccept, addBacklog, editBacklog, editTodo bool
+	addPrivate, addAccept, addBacklog, editBacklog, editTodo bool
 
 	addLabels, editLabels, editAddLabel, editDropLabel []string
 
@@ -79,12 +79,11 @@ func printEdit(cmd *cobra.Command, result *application.CaptureResult, summary st
 	return nil
 }
 
-func loadEditPlan() (*wiring.Workspace, *planning.Plan, error) {
-	root, err := getProjectRoot()
-	if err != nil {
-		return nil, nil, fmt.Errorf("resolve project path: %w", err)
-	}
-	ws, err := workspaceFor(root)
+func loadEditPlan() (*wiring.Workspace, *planning.Plan, error) { return loadEditPlanFor("") }
+
+// loadEditPlanFor loads the plan that has the task, or the project's for "".
+func loadEditPlanFor(id string) (*wiring.Workspace, *planning.Plan, error) {
+	ws, err := workspaceForTask(id)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -115,6 +114,7 @@ var addCmd = &cobra.Command{
   roady add "Handle an empty input file" --req pdf-gen --after task-pdf-gen
   roady add "Load test the endpoint" --after task-rate-limits --before task-release
   roady add "Crash on an empty file" --priority high --label bug --accept
+  roady add "Rotate the leaked key" --private
 
 A new task starts in triage: nobody works on it until someone accepts it
 (roady triage). --accept does that at once, given a priority and a type.
@@ -124,7 +124,11 @@ neither, it joins the feature of the first --after task. With none of them it
 is unplanned work — a chore or quick fix outside the spec — kept in the
 inbox, or under a roadmap goal with --goal; drift notes it but never prunes it. --after tasks become
 its dependencies; --before tasks come to depend on it. The id is
-task-<title>, or --id. Adding the same title again changes nothing.`,
+task-<title>, or --id. Adding the same title again changes nothing.
+
+A --private task is kept outside the repository, in your data directory, and
+git never sees it (docs/private-tasks.md). It has a random id, and every
+command that takes a task id takes it.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		ws, plan, err := loadEditPlan()
@@ -142,8 +146,14 @@ task-<title>, or --id. Adding the same title again changes nothing.`,
 		if cmd.Flags().Changed("due") {
 			due = &addDue
 		}
+		newID := addID
+		if addPrivate {
+			if ws, plan, newID, err = privateAdd(ws, args[0], cmd.OutOrStdout()); err != nil {
+				return err
+			}
+		}
 		doc, id, err := application.AddTaskDoc(plan, application.AddTask{
-			Title: args[0], ID: addID, Description: addDesc, Requirement: addReq, Feature: addFeature,
+			Title: args[0], ID: newID, Description: addDesc, Requirement: addReq, Feature: addFeature,
 			After: addAfter, Before: addBefore, Priority: addPriority, Estimate: addEstimate, DueDate: due, Check: check, Goal: addGoal, Labels: addLabels,
 			Accept: addAccept, Backlog: addBacklog,
 		})
@@ -168,9 +178,12 @@ Changing the check of work already started needs --change-checks, and is
 recorded as an override.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		ws, plan, err := loadEditPlan()
+		ws, plan, err := loadEditPlanFor(args[0])
 		if err != nil {
 			return err
+		}
+		if editCreate && ws.Repo.IsPrivate() {
+			return errProjectLabels
 		}
 		check, err := checkFromFlags(editCheckRun, editCheckManual)
 		if err != nil {
@@ -232,6 +245,9 @@ it was for everything that depends on it, and keeps its acceptance check as
 proof that the parts add up. --sequential chains the parts in order.`,
 	Args: cobra.MinimumNArgs(3),
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if planning.IsPrivateID(args[0]) {
+			return fmt.Errorf("a private task cannot be split: add its parts with `roady add --private --before %s`", args[0])
+		}
 		ws, _, err := loadEditPlan()
 		if err != nil {
 			return err
@@ -254,6 +270,9 @@ var moveCmd = &cobra.Command{
 	Short: "Move a task to another requirement or feature",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if planning.IsPrivateID(args[0]) {
+			return fmt.Errorf("a private task belongs to no feature or requirement")
+		}
 		ws, plan, err := loadEditPlan()
 		if err != nil {
 			return err
@@ -275,6 +294,7 @@ func init() {
 
 	f := addCmd.Flags()
 	f.StringVar(&addID, "id", "", "Task id (default task-<title>)")
+	f.BoolVar(&addPrivate, "private", false, "Keep the task outside the repository, where git never sees it")
 	f.StringVar(&addReq, "req", "", "Requirement the task serves (implies its feature)")
 	f.StringVar(&addFeature, "feature", "", "Feature the task belongs to")
 	f.StringVarP(&addDesc, "description", "d", "", "Task description")

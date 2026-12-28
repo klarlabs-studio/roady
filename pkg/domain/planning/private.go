@@ -1,6 +1,8 @@
 package planning
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"fmt"
 	"regexp"
 	"strings"
@@ -11,6 +13,19 @@ import (
 // text has. What stands before it does not matter: in JSON a line break is
 // written as \n, which looks like a word that goes on.
 var privateID = regexp.MustCompile(`(?i)(private-[0-9a-f]{8})(?:[^0-9a-f]|$)`)
+
+var wholePrivateID = regexp.MustCompile(`^private-[0-9a-f]{8}$`)
+
+// IsPrivateID reports whether id is that of a private task.
+func IsPrivateID(id string) bool { return wholePrivateID.MatchString(id) }
+
+// NewPrivateID returns the id for a new private task. It is random, so that
+// the id gives nothing away where it does get out.
+func NewPrivateID() string {
+	var b [4]byte
+	_, _ = rand.Read(b[:]) // never fails
+	return "private-" + hex.EncodeToString(b[:])
+}
 
 // RefusePrivate stops a write that would put a private task, or a mention of
 // one, into a file of the repository. Git keeps what was once committed, so
