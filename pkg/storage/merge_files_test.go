@@ -2,6 +2,8 @@ package storage
 
 import (
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -69,5 +71,32 @@ func TestUndoAMerge(t *testing.T) {
 		if read(PlanFile) != "conflict" || read(TasksFile) != "none" || read(StateFile) != state {
 			t.Errorf("own state %v: %q %q %q", own, read(PlanFile), read(TasksFile), read(StateFile))
 		}
+	}
+}
+
+func TestAMergeReadsOnlyOrdinaryFiles(t *testing.T) {
+	repo := NewFilesystemRepository(t.TempDir())
+	if err := repo.Initialize(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := repo.readProjectFile(EventsFile); !os.IsNotExist(err) {
+		t.Errorf("a file that is not there: %v", err)
+	}
+	elsewhere := filepath.Join(t.TempDir(), "elsewhere")
+	if err := os.WriteFile(elsewhere, []byte("not a log"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	path, err := repo.ResolvePath(EventsFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(elsewhere, path); err != nil {
+		t.Skipf("no links here: %v", err)
+	}
+	if data, err := repo.readProjectFile(EventsFile); err == nil || !strings.Contains(err.Error(), "not an ordinary file") {
+		t.Errorf("%q %v", data, err)
+	}
+	if _, err := repo.Snapshot(); err == nil {
+		t.Error("the snapshot has it")
 	}
 }

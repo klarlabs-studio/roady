@@ -350,7 +350,12 @@ func (r *FilesystemRepository) readProjectFile(name string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	return os.ReadFile(path) // #nosec G304 -- Path is resolved and validated via ResolvePath
+	f, err := openOwn(path, os.O_RDONLY)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	return io.ReadAll(f)
 }
 
 func (r *FilesystemRepository) readBlobs(name string, blobs [3]string) (MergeSides[[]byte], error) {
