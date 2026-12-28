@@ -478,7 +478,7 @@ func TestResolveWithoutMarkers(t *testing.T) {
 		if err := os.WriteFile(path, []byte(mine), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if out, err := c.run(builtRoady, "git", "resolve"); err == nil || !strings.Contains(out, "if you settled it, `git add` it") {
+		if out, err := c.run(builtRoady, "git", "resolve"); err == nil || !strings.Contains(out, "tasks.json has changes of yours beside the conflict") {
 			t.Errorf("%v\n%s", err, out)
 		}
 		c.git("add", ".roady/tasks.json")
@@ -566,6 +566,9 @@ func TestResolveCanRunAgain(t *testing.T) {
 	if out, err := c.run(builtRoady, "git", "resolve"); err == nil || !strings.Contains(out, "run it again") {
 		t.Fatalf("%v\n%s", err, out)
 	}
+	if raw, err := os.ReadFile(filepath.Join(c.dir, ".roady", "events.jsonl")); err != nil || strings.Contains(string(raw), "git.merge_resolved") {
+		t.Errorf("the log tells of a merge that did not happen: %v", err)
+	}
 	if err := os.Remove(lock); err != nil {
 		t.Fatal(err)
 	}
@@ -633,4 +636,78 @@ func TestResolveBringsFinishedWorkFromACleanState(t *testing.T) {
 	if out := c.roady("task", "list", "--status", "done"); !strings.Contains(out, "base-two") {
 		t.Errorf("their finished work is not there:\n%s", out)
 	}
+}
+
+// Somebody has begun to settle the file: one change is made, a marker is left.
+func TestResolveKeepsAHalfSettledFile(t *testing.T) {
+	c := newCheckout(t)
+	c.git("switch", "-qc", "topic")
+	c.add("Topic", "topic-work")
+	c.commit("topic")
+	c.git("switch", "-q", "main")
+	c.add("Main", "main-work")
+	c.commit("main")
+	c.stops("merge", "topic")
+	path := filepath.Join(c.dir, ".roady", "plan.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mine := strings.Replace(string(raw), "Base two", "My new title", 1)
+	if err := os.WriteFile(path, []byte(mine), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := c.run(builtRoady, "git", "resolve"); err == nil || !strings.Contains(out, "plan.json has changes of yours") {
+		t.Errorf("%v\n%s", err, out)
+	}
+	if now, err := os.ReadFile(path); err != nil || string(now) != mine {
+		t.Errorf("the file was touched: %v", err)
+	}
+	c.git("checkout", "--merge", "--", ".roady/plan.json")
+	c.roady("git", "resolve")
+	c.has("topic-work", "main-work")
+}
+
+// Agents go on while the merge is stopped, and their claims write state.json.
+func TestResolveAfterWorkWentOn(t *testing.T) {
+	c := newCheckout(t)
+	tree := checkout{t, filepath.Join(filepath.Dir(c.dir), "tree"), "ben"}
+	c.git("worktree", "add", "-q", tree.dir, "-b", "side")
+	c.git("switch", "-qc", "topic")
+	c.add("Topic", "topic-work")
+	c.commit("topic")
+	c.git("switch", "-q", "main")
+	c.add("Main", "main-work")
+	c.commit("main")
+	c.stops("merge", "topic")
+	tree.roady("task", "start", "base-one")
+	c.roady("git", "resolve")
+	c.settled("plan.json", "tasks.json", "state.json")
+	if out := c.roady("task", "list", "--status", "in_progress"); !strings.Contains(out, "base-one") {
+		t.Errorf("the claim of the other worktree is gone:\n%s", out)
+	}
+}
+
+// Git merges the approval of one side with new work of the other line by line.
+// Nobody has approved the two together.
+func TestResolveDoesNotApproveUnseenWork(t *testing.T) {
+	c := newCheckout(t)
+	if out := c.roady("status"); !strings.Contains(out, "Plan status: pending") {
+		t.Fatalf("approved from the start, so this proves nothing:\n%s", out)
+	}
+	other := checkout{t, filepath.Join(filepath.Dir(c.dir), "clone"), "ben"}
+	c.git("clone", "-q", c.dir, other.dir)
+	other.roady("edit", "base-two", "--check-run", "true")
+	other.roady("task", "start", "base-two")
+	other.commit("theirs")
+	c.roady("plan", "approve")
+	c.roady("task", "start", "base-one")
+	c.commit("ours")
+	c.git("fetch", "-q", other.dir, "main")
+	c.stops("merge", "FETCH_HEAD")
+	out := c.roady("git", "resolve", "--prefer", "ours")
+	if !strings.Contains(out, "The merged plan is pending") {
+		t.Errorf("%s", out)
+	}
+	c.settled("plan.json", "state.json")
 }

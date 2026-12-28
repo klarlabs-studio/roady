@@ -77,24 +77,32 @@ func (r *FilesystemRepository) checkOpen(name string, blobs [3]string) error {
 	if blobs[1] == "" || blobs[2] == "" {
 		return fmt.Errorf("%s was deleted on one side and changed on the other: keep or remove it yourself, then `git add` or `git rm` it", name)
 	}
-	data, err := r.readProjectFile(name)
+	if name == EventsFile || r.isMirror(name) {
+		return nil // roady itself writes these while the merge is stopped
+	}
+	s, err := r.readBlobs(name, blobs)
 	if err != nil {
 		return err
 	}
-	if hasMarkers(data) {
-		return nil
+	now, err := r.readProjectFile(name)
+	if err != nil {
+		return err
 	}
 	// Git leaves one version when it may not merge the text (`binary`).
-	for _, blob := range blobs[1:] {
-		version, err := r.git("cat-file", "blob", blob)
-		if err != nil {
-			return err
-		}
-		if bytes.Equal(data, version) {
-			return nil
-		}
+	if bytes.Equal(now, s.Ours) || bytes.Equal(now, s.Theirs) {
+		return nil
 	}
-	return fmt.Errorf("%s is in conflict, but there is none in the file: if you settled it, `git add` it", name)
+	own, err := r.leftByGit(now, s)
+	if err != nil || own {
+		return err
+	}
+	return fmt.Errorf("%s has changes of yours beside the conflict: settle it and `git add` it, or drop them with `git checkout --merge -- %s`", name, name)
+}
+
+// isMirror reports whether a file only repeats the state the worktrees share.
+func (r *FilesystemRepository) isMirror(name string) bool {
+	_, shared := r.StateLocation()
+	return shared && name == StateFile
 }
 
 // mergeSource knows where the versions of a file are.
@@ -113,57 +121,97 @@ func (m mergeSource) sides(name string) (s MergeSides[[]byte], known bool, err e
 		s, err = m.r.readBlobs(name, blobs)
 		return s, true, err
 	}
-	// Roady may write this file too, and must not take unsaved work with it.
-	changed, err := m.r.Unstaged(name)
-	if err != nil {
+	settled, byHand := m.resolved[name]
+	mirror := m.r.isMirror(name)
+	if mirror && byHand && settled[1] != "" && settled[2] != "" {
+		s, err = m.r.readBlobs(name, settled) // the shared state was not settled with it
+		return s, true, err
+	}
+	if !mirror {
+		// Roady may write this file too, and must not take unsaved work with it.
+		changed, err := m.r.Unstaged(name)
+		if err != nil {
+			return s, false, err
+		}
+		if changed {
+			return s, false, fmt.Errorf("%s has changes that are neither committed nor staged: `git add` it first", name)
+		}
+	}
+	now, err := m.r.readProjectFile(name)
+	if err != nil && !os.IsNotExist(err) {
 		return s, false, err
 	}
-	if changed && name != StateFile {
-		return s, false, fmt.Errorf("%s has changes that are neither committed nor staged: `git add` it first", name)
-	}
-	if _, byHand := m.resolved[name]; !byHand && m.known {
+	if m.known && !byHand {
 		var blobs [3]string
 		for i, c := range m.commits {
 			if blobs[i], err = m.r.blobAt(c, name); err != nil {
 				return s, false, err
 			}
 		}
-		if s, err = m.r.readBlobs(name, blobs); err != nil {
-			return s, false, err
+		if s, err = m.r.readBlobs(name, blobs); err != nil || mirror {
+			return s, true, err
 		}
-		if own, err := m.r.mergedByGit(name, s); own || err != nil {
+		if own, err := m.r.leftByGit(now, s); own || err != nil {
 			return s, true, err
 		}
 	}
-	data, err := m.r.readProjectFile(name)
-	if err != nil && !os.IsNotExist(err) {
-		return s, false, err
-	}
-	return MergeSides[[]byte]{data, data, data}, false, nil
+	return MergeSides[[]byte]{now, now, now}, false, nil
 }
 
-// mergedByGit reports whether the file is what git makes of the versions, and
-// not something staged since.
-func (r *FilesystemRepository) mergedByGit(name string, s MergeSides[[]byte]) (bool, error) {
-	now, err := r.readProjectFile(name)
-	if err != nil && !os.IsNotExist(err) {
-		return false, err
-	}
+// leftByGit reports whether a file is what git makes of the versions, conflicts
+// included, and not something somebody changed since.
+func (r *FilesystemRepository) leftByGit(now []byte, s MergeSides[[]byte]) (bool, error) {
 	dir, err := os.MkdirTemp("", "roady-merge-*")
 	if err != nil {
 		return false, err
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	args := []string{"merge-file", "-p"}
+	var files []string
 	for i, data := range [][]byte{s.Ours, s.Base, s.Theirs} {
 		path := filepath.Join(dir, strconv.Itoa(i))
 		if err := os.WriteFile(path, data, 0o600); err != nil {
 			return false, err
 		}
-		args = append(args, path)
+		files = append(files, path)
 	}
-	merged, err := r.git(args...)
-	return err == nil && bytes.Equal(now, merged), nil // an error is a conflict
+	// `git merge` looks for changes with histogram, `git checkout --merge` with
+	// the default. An older git does not know the option and fails.
+	for _, option := range []string{"", "--diff-algorithm=histogram"} {
+		args := []string{"merge-file", "-p"}
+		if option != "" {
+			args = append(args, option)
+		}
+		cmd := exec.Command("git", append(args, files...)...) // #nosec G204 -- fixed options and files of our own
+		cmd.Dir = r.root
+		merged, err := cmd.Output()
+		var exit *exec.ExitError
+		conflicts := errors.As(err, &exit) && exit.ExitCode() > 0 && exit.ExitCode() < 128 // how many there are
+		if err != nil && !conflicts {
+			if option != "" {
+				continue
+			}
+			return false, fmt.Errorf("git merge-file: %w", err)
+		}
+		if bytes.Equal(withoutNames(now), withoutNames(merged)) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+// withoutNames cuts what git writes behind its conflict markers: the names of
+// the versions.
+func withoutNames(data []byte) []byte {
+	var out bytes.Buffer
+	for line := range bytes.Lines(data) {
+		for _, m := range []string{"<<<<<<<", "|||||||", ">>>>>>>"} {
+			if bytes.HasPrefix(line, []byte(m)) {
+				line = []byte(m + "\n")
+			}
+		}
+		out.Write(line)
+	}
+	return out.Bytes()
 }
 
 // plan reads plan.json and tasks.json together, because a task is in both.
