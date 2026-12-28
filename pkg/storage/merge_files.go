@@ -60,7 +60,9 @@ func (r *FilesystemRepository) ReadUnmerged() (*Unmerged, error) {
 		return nil, err
 	}
 	src := mergeSource{r: r, stages: stages, resolved: resolved}
-	src.commits, src.known = r.mergedCommits()
+	if src.commits, src.known, err = r.mergedCommits(); err != nil {
+		return nil, err
+	}
 	if u.Plan, err = src.plan(); err != nil {
 		return nil, err
 	}
@@ -334,7 +336,7 @@ func (r *FilesystemRepository) git(args ...string) ([]byte, error) {
 	var exit *exec.ExitError
 	if errors.As(err, &exit) {
 		line, _, _ := strings.Cut(strings.TrimSpace(string(exit.Stderr)), "\n")
-		return nil, fmt.Errorf("git %s: %s", args[0], line)
+		return nil, fmt.Errorf("git %s: %s (%w)", args[0], line, err)
 	}
 	return out, err
 }
@@ -369,7 +371,7 @@ func (r *FilesystemRepository) readBlobs(name string, blobs [3]string) (MergeSid
 // mergedCommits are the commits of the merge, rebase, cherry-pick or revert
 // that stopped: the common one, ours and theirs. ok is false when git does not
 // say, as after `git merge --squash`.
-func (r *FilesystemRepository) mergedCommits() (commits [3]string, ok bool) {
+func (r *FilesystemRepository) mergedCommits() (commits [3]string, ok bool, err error) {
 	commit := func(name string) string {
 		out, err := r.git("rev-parse", "--quiet", "--verify", name+"^{commit}")
 		if err != nil {
@@ -379,18 +381,22 @@ func (r *FilesystemRepository) mergedCommits() (commits [3]string, ok bool) {
 	}
 	commits[1] = commit("HEAD")
 	if other := commit("MERGE_HEAD"); other != "" {
-		base, _ := r.git("merge-base", commits[1], other) // none when the histories share nothing
-		return [3]string{strings.TrimSpace(string(base)), commits[1], other}, true
+		base, err := r.git("merge-base", commits[1], other)
+		var exit *exec.ExitError
+		if errors.As(err, &exit) && exit.ExitCode() == 1 {
+			err = nil // the histories share nothing
+		}
+		return [3]string{strings.TrimSpace(string(base)), commits[1], other}, true, err
 	}
 	for _, name := range []string{"REBASE_HEAD", "CHERRY_PICK_HEAD"} {
 		if other := commit(name); other != "" {
-			return [3]string{commit(name + "^"), commits[1], other}, true
+			return [3]string{commit(name + "^"), commits[1], other}, true, nil
 		}
 	}
 	if other := commit("REVERT_HEAD"); other != "" {
-		return [3]string{other, commits[1], commit("REVERT_HEAD^")}, true
+		return [3]string{other, commits[1], commit("REVERT_HEAD^")}, true, nil
 	}
-	return commits, false
+	return commits, false, nil
 }
 
 // blobAt is the id of a project file in a commit, "" when it is not there.
