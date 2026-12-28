@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 	"syscall"
 	"unicode/utf8"
@@ -134,8 +135,8 @@ func OpenPrivate(r *FilesystemRepository) (*FilesystemRepository, error) {
 	if err != nil {
 		return nil, err
 	}
+	id, pointerErr := place.pointer() // before the store: another process may be making both
 	if info, err := os.Stat(place.dir); err != nil || !info.IsDir() {
-		id, pointerErr := place.pointer()
 		switch {
 		case pointerErr != nil || id == "": // this project never had any
 			return nil, pointerErr
@@ -407,8 +408,12 @@ func (p privatePlace) unpoint() error {
 func (p privatePlace) create(remote string) (*privateEntry, error) {
 	// For whoever keeps their home directory in git.
 	ignore := filepath.Join(p.dir, ".gitignore")
-	if _, err := os.Lstat(ignore); errors.Is(err, fs.ErrNotExist) {
-		if err := replaceFile(ignore, []byte("*\n"), 0o600); err != nil {
+	rules, _ := os.ReadFile(ignore) // #nosec G304 -- in the user's data directory
+	if !slices.Contains(strings.Split(string(rules), "\n"), "*") {
+		if len(rules) > 0 && !bytes.HasSuffix(rules, []byte("\n")) {
+			rules = append(rules, '\n')
+		}
+		if err := replaceFile(ignore, append(rules, "*\n"...), 0o600); err != nil {
 			return nil, errNoPrivatePlace{err.Error()}
 		}
 	}
