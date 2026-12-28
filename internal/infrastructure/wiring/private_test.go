@@ -72,6 +72,13 @@ func TestOnePrivateTaskPerTitle(t *testing.T) {
 		if err := os.Remove(filepath.Join(dir, name)); err != nil {
 			t.Fatal(err)
 		}
+		if name == "events.jsonl" { // the tasks' own file still tells
+			_, looking := NewWorkspace(root).Private()
+			_, adding := NewWorkspace(root).CreatePrivate()
+			if looking == nil || adding == nil {
+				t.Errorf("a lost plan and history: %v, %v", looking, adding)
+			}
+		}
 	}
 	if ws, err := NewWorkspace(root).Private(); ws != nil || err != nil {
 		t.Errorf("a cut off add: %v %v", ws, err)

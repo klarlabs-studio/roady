@@ -3,6 +3,8 @@ package wiring
 import (
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 
 	"github.com/felixgeelhaar/roady/pkg/application"
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
@@ -70,8 +72,9 @@ func hasPlan(repo *storage.FilesystemRepository) (bool, error) {
 	if err != nil {
 		return false, err
 	}
+	_, noTasks := os.Stat(filepath.Join(repo.ProjectBase(), storage.TasksFile))
 	plan, err := repo.LoadPlan()
-	if plan == nil && err == nil && len(history) > 0 {
+	if plan == nil && err == nil && (len(history) > 0 || noTasks == nil) {
 		err = fmt.Errorf("the plan of the private tasks is missing in %s: restore plan.json there", repo.ProjectBase())
 	}
 	return plan != nil, err

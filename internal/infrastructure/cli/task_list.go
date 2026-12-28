@@ -51,7 +51,8 @@ var taskListCmd = &cobra.Command{
 			private = privateTasks(ctx, services.Workspace, cmd.ErrOrStderr())
 		}
 		tasks, err := services.Plan.GetTaskSummaries(ctx)
-		if err != nil && (len(private) == 0 || !errors.Is(err, project.ErrNoPlan)) {
+		onlyPrivate := len(private) > 0 && (!taskQueryJSON || taskListPrivate) && errors.Is(err, project.ErrNoPlan)
+		if err != nil && !onlyPrivate {
 			return MapError(fmt.Errorf("list tasks: %w", err))
 		}
 		tasks = append(tasks, private...)

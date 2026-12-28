@@ -150,6 +150,9 @@ func TestJSONHasPrivateTasksOnRequestOnly(t *testing.T) {
 	privateProject(t)
 	id := newPrivate(t, "Hidden work", "--label", "security")
 	newPrivate(t, "Other hidden work")
+	if out, err := roady(t, "task", "list", "--json"); err == nil {
+		t.Errorf("without a public plan it is an error, as without private tasks:\n%s", out)
+	}
 	if out, err := roady(t, "add", "Public work"); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
