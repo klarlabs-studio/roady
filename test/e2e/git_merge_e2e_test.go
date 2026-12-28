@@ -919,3 +919,32 @@ func TestResolveAsksBeforeItChecks(t *testing.T) {
 	c.roady("git", "resolve", "--prefer", "theirs")
 	c.has("base-one", "on-top")
 }
+
+// A project has a log before it has a plan.
+func TestResolveWithoutAPlan(t *testing.T) {
+	c := newCheckout(t)
+	c.git("rm", "-q", ".roady/plan.json", ".roady/tasks.json")
+	c.commit("no plan")
+	record := func(line string) {
+		f, err := os.OpenFile(filepath.Join(c.dir, ".roady", "events.jsonl"), os.O_APPEND|os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.WriteString(line + "\n"); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.Close(); err != nil {
+			t.Fatal(err)
+		}
+		c.commit(line)
+	}
+	c.git("switch", "-qc", "topic")
+	record(`{"action":"topic"}`)
+	c.git("switch", "-q", "main")
+	record(`{"action":"main"}`)
+	c.stops("merge", "topic")
+	if out := c.roady("git", "resolve"); !strings.Contains(out, "Merged and staged: events.jsonl") {
+		t.Errorf("%s", out)
+	}
+	c.settled("events.jsonl")
+}

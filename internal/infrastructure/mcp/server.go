@@ -287,7 +287,7 @@ func (s *Server) registerTools() {
 		Handler(s.handleCapture)
 
 	s.tool("roady_goal").
-		Description("roady goal: list (the roadmap: goals by horizon with their features and progress), add, edit (move between now/next/later, ship, link features), render (write ROADMAP.md; replacing hand edits needs the user). A goal can be only an idea.").
+		Description("roady goal: list (the roadmap: goals by horizon with their features and progress), add, edit (move between now/next/later, ship, link features), render (write ROADMAP.md; replacing hand edits needs the user), import (goals from a hand-kept roadmap). A goal can be only an idea.").
 		Handler(s.handleGoal)
 
 	s.tool("roady_triage").
@@ -299,7 +299,7 @@ func (s *Server) registerTools() {
 		Handler(s.handleLabel)
 
 	s.tool("roady_task").
-		Description("roady task: start, complete, block, unblock, stop, reopen, verify (re-runs the acceptance check), check (run it and record the result), dispatch (hand to a subagent), list, renew. start claims the task with a lease that roady_next renews; an unrenewed claim lapses and frees the task.").
+		Description("roady task: start, complete, block, unblock, stop, reopen, verify (re-runs the acceptance check), check (run it and record the result), dispatch (hand to a subagent), list, renew, history (what happened to it), accept (finished tasks without verification; needs the user). start claims the task with a lease that roady_next renews; an unrenewed claim lapses and frees the task.").
 		Handler(s.handleTask)
 
 	s.tool("roady_plan").
@@ -335,7 +335,7 @@ func (s *Server) registerTools() {
 		Handler(s.handlePolicy)
 
 	s.tool("roady_git").
-		Description("roady git: sync moves tasks forward from [roady:<task-id>] commit markers; suggest lists commits no task claims with the task each likely served; link records a commit as a task's evidence.").
+		Description("roady git: sync moves tasks forward from [roady:<task-id>] commit markers; suggest lists commits no task claims with the task each likely served; link records a commit as a task's evidence; resolve merges roady's files after a git merge stopped on them, and stages them.").
 		Handler(s.handleGit)
 
 	s.tool("roady_init").

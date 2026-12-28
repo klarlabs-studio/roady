@@ -224,6 +224,9 @@ func (m mergeSource) plan() (*MergeSides[*planning.Plan], error) {
 	if err != nil {
 		return nil, err
 	}
+	if plans.Base == nil && plans.Ours == nil && plans.Theirs == nil {
+		return nil, nil // no plan yet
+	}
 	if plans.Ours == nil || plans.Theirs == nil {
 		return nil, fmt.Errorf("%s is missing on one side: put it back, or settle the other files by hand", PlanFile)
 	}
@@ -589,6 +592,21 @@ func (r *FilesystemRepository) Unstaged(name string) (bool, error) {
 	return false, nil
 }
 
+// copyState writes the state the worktrees share into the checkout. Saving it
+// does that too, but goes on when it fails, and this copy will be committed.
+func (r *FilesystemRepository) copyState() error {
+	shared, _ := r.StateLocation()
+	data, err := os.ReadFile(shared) // #nosec G304 -- resolved by the repository
+	if err != nil {
+		return err
+	}
+	path, err := r.ResolvePath(StateFile)
+	if err != nil {
+		return err
+	}
+	return r.write(path, data)
+}
+
 // StageMerged tells git that these files of the project are resolved. It leaves
 // alone what git does not track, and refuses a file that still has a conflict.
 func (r *FilesystemRepository) StageMerged(names []string) error {
@@ -604,6 +622,11 @@ func (r *FilesystemRepository) StageMerged(names []string) error {
 		}
 		if len(tracked) == 0 {
 			continue
+		}
+		if r.isMirror(name) {
+			if err := r.copyState(); err != nil {
+				return fmt.Errorf("write %s: %w", name, err)
+			}
 		}
 		data, err := r.readProjectFile(name)
 		if err != nil && !os.IsNotExist(err) {

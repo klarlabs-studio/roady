@@ -115,7 +115,7 @@ func TestVisibilityThroughGH(t *testing.T) {
 	}
 	dir := t.TempDir()
 	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
-	for script, want := range map[string]Visibility{`echo '{"visibility":"PUBLIC"}'`: Public, `echo '{"visibility":"PRIVATE"}'`: Private, "exit 1": Unknown} {
+	for script, want := range map[string]Visibility{`[ "$3" = github.com/a/b ] && echo '{"visibility":"PUBLIC"}'`: Public, `echo '{"visibility":"PRIVATE"}'`: Private, "exit 1": Unknown} {
 		if err := os.WriteFile(filepath.Join(dir, "gh"), []byte("#!/bin/sh\n"+script+"\n"), 0o700); err != nil { // #nosec G306 -- it has to run
 			t.Fatal(err)
 		}
@@ -141,7 +141,7 @@ func TestIssuesThroughGH(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 	args, _ := os.ReadFile(filepath.Join(dir, "args")) // #nosec G304 -- the test's own file
-	if !strings.HasPrefix(string(args), "issue list --repo a/b --state open") {
+	if !strings.HasPrefix(string(args), "issue list --repo github.com/a/b --state open") {
 		t.Errorf("%s", args)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte("#!/bin/sh\nprintf 'not \\033[31mlogged in\\a\\n' >&2\nexit 4\n"), 0o700); err != nil { // #nosec G306 -- it has to run

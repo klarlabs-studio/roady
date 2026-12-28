@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -511,5 +512,16 @@ func TestTheRoadmapOverMCPStaysInTheProject(t *testing.T) {
 	}
 	if _, err := os.Lstat(outside); !os.IsNotExist(err) {
 		t.Errorf("made outside: %v", err)
+	}
+}
+
+// Agents find an action through the description of its tool.
+func TestDescriptionsNameEveryAction(t *testing.T) {
+	for _, tool := range setupCoordinatorTestServer(t).mcpServer.Tools() {
+		for _, action := range NounActions[tool.Name] {
+			if !regexp.MustCompile(`\b` + action + `\b`).MatchString(tool.Description) {
+				t.Errorf("%s does not name %s", tool.Name, action)
+			}
+		}
 	}
 }

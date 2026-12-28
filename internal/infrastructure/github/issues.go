@@ -67,6 +67,9 @@ func OpenIssues(ctx context.Context, repo string) ([]application.Issue, error) {
 	return withHTTP(ctx, repo, token())
 }
 
+// host is named in every call of gh, which else asks the server in GH_HOST.
+const host = "github.com"
+
 // Visibility is who can read a repository.
 type Visibility string
 
@@ -90,7 +93,7 @@ func VisibilityOf(ctx context.Context, repo string) Visibility {
 	}
 	if gh, err := exec.LookPath("gh"); err == nil {
 		// #nosec G204 -- repo has the form OWNER/REPO, and no shell is involved
-		raw, err := exec.CommandContext(ctx, gh, "repo", "view", repo, "--json", "visibility").Output()
+		raw, err := exec.CommandContext(ctx, gh, "repo", "view", host+"/"+repo, "--json", "visibility").Output()
 		if err != nil || json.Unmarshal(raw, &answer) != nil {
 			return Unknown
 		}
@@ -127,7 +130,7 @@ func names(labels []ghLabel) []string {
 
 func withGH(ctx context.Context, gh, repo string) ([]application.Issue, error) {
 	// #nosec G204 -- repo has the form OWNER/REPO, and no shell is involved
-	cmd := exec.CommandContext(ctx, gh, "issue", "list", "--repo", repo, "--state", "open",
+	cmd := exec.CommandContext(ctx, gh, "issue", "list", "--repo", host+"/"+repo, "--state", "open",
 		"--limit", strconv.Itoa(MaxIssues+1), "--json", "number,title,body,labels,url")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
