@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.31.1] - 2026-12-28
+
+### Fixed
+
+- **A lock is not taken through a link**, and the event log, the policy and
+  saved plans are not written through one.
+
 ## [0.31.0] - 2026-12-26
 
 Several agents and people can now write to one project on the same machine
