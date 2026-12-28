@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -18,8 +17,6 @@ var (
 	taskListSortDue bool
 	taskListLabels  []string
 	taskListNoLabel []string
-	taskListPublic  bool
-	taskListPrivate bool
 )
 
 // taskListCmd is the command agents reach for first. Before it existed,
@@ -46,18 +43,10 @@ var taskListCmd = &cobra.Command{
 		if status == "" {
 			status = "all"
 		}
-		var private []project.TaskSummary
-		if !taskListPublic {
-			if private, err = privateTasks(ctx, services.Workspace, cmd.ErrOrStderr(), taskListPrivate); err != nil {
-				return err
-			}
-		}
 		tasks, err := services.Plan.GetTaskSummaries(ctx)
-		onlyPrivate := len(private) > 0 && (!taskQueryJSON || taskListPrivate) && errors.Is(err, project.ErrNoPlan)
-		if err != nil && !onlyPrivate {
-			return MapError(fmt.Errorf("list tasks: %w", err))
+		if tasks, err = listWithPrivate(cmd, services.Workspace, tasks, err, "all", ""); err != nil {
+			return err
 		}
-		tasks = append(tasks, private...)
 		if tasks, err = project.SelectTasks(tasks, status, ""); err != nil {
 			return err
 		}
@@ -66,7 +55,7 @@ var taskListCmd = &cobra.Command{
 			return err
 		}
 		tasks = project.SelectByLabels(tasks, filter)
-		if taskQueryJSON && !taskListPrivate {
+		if taskQueryJSON && !viewPrivate {
 			tasks = leaveOutPrivate(tasks, cmd.ErrOrStderr())
 		}
 		total := len(tasks)
@@ -110,8 +99,6 @@ func init() {
 	taskListCmd.Flags().BoolVar(&taskListSortDue, "sort-due", false, "Sort by earliest deadline, with undated tasks last")
 	taskListCmd.Flags().StringSliceVar(&taskListLabels, "label", nil, "Only tasks with all of these labels")
 	taskListCmd.Flags().StringSliceVar(&taskListNoLabel, "no-label", nil, "Only tasks with none of these labels")
-	taskListCmd.Flags().BoolVar(&taskListPublic, "public", false, "Leave out private tasks")
-	taskListCmd.Flags().BoolVar(&taskListPrivate, "private", false, "With --json: include private tasks (the text always has them)")
-	taskListCmd.MarkFlagsMutuallyExclusive("public", "private")
+	addPrivateFlags(taskListCmd)
 	taskCmd.AddCommand(taskListCmd)
 }

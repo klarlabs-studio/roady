@@ -51,7 +51,8 @@ add "Crash" --priority high --label bug --accept`.
   cannot lose them ([ADR 0004](docs/adr/0004-tasks-and-labels.md)).
 - **Private tasks.** `roady add --private` keeps a task in your data directory,
   where git never sees it. `roady task …`, `roady edit` and `roady triage` take
-  its id, and `roady task list` shows it, marked `(private)`
+  its id. `roady status`, `next`, `triage` and `task list` show it, marked
+  `(private)`; `--json` leaves it out unless `--private` is given
   ([docs/private-tasks.md](docs/private-tasks.md)).
 - **`roady task list --status open`** lists everything not done yet.
 - **`roady capture FILE`** reads the file, like `--file FILE`; `-` is stdin.

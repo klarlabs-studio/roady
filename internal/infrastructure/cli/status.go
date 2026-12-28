@@ -68,6 +68,15 @@ type statusJSONOutput struct {
 	Drift    *driftJSONOutput `json:"drift,omitempty"`
 	// NeedsDecision lists tasks an agent could not do as specified.
 	NeedsDecision []application.NeedsDecision `json:"needs_decision,omitempty"`
+	privateJSONOutput
+}
+
+// privateJSONOutput is what the JSON says about private tasks: the tasks when
+// they are asked for, otherwise only how many the filters match. No other
+// figure counts them.
+type privateJSONOutput struct {
+	Private []taskJSONOutput `json:"private_tasks,omitempty"`
+	LeftOut int              `json:"private_left_out,omitempty"`
 }
 
 type planJSONOutput struct {
@@ -94,6 +103,7 @@ type taskJSONOutput struct {
 	Verified  bool             `json:"verified,omitempty"`
 	Accepted  bool             `json:"accepted,omitempty"`
 	Labels    []string         `json:"labels,omitempty"`
+	Private   bool             `json:"private,omitempty"`
 }
 
 type driftJSONOutput struct {
@@ -112,12 +122,11 @@ func runStatusCmd(cmd *cobra.Command, args []string) error {
 	if _, err := planning.ParseTaskPriorities(priorityFilter); err != nil {
 		return err
 	}
+	if snapshotMode && viewPrivate {
+		return fmt.Errorf("--snapshot shows the project without its private tasks; leave out --private")
+	}
 	if hint, ok := emptyStateHintForCurrentDir(); ok {
-		if statusJSON {
-			return writeEmptyStateJSON(cmd, hint)
-		}
-		writeEmptyStateText(cmd, hint)
-		return nil
+		return outputEmptyState(cmd, hint, statuses)
 	}
 
 	services, err := loadServicesForCurrentDir()
@@ -163,21 +172,27 @@ func runStatusCmd(cmd *cobra.Command, args []string) error {
 	}
 
 	board := services.Plan.Board(plan, state)
+	private, err := readPrivateStatus(cmd, services.Workspace, statuses, &labels)
+	if err != nil {
+		return err
+	}
 
 	// JSON output mode
 	if statusJSON {
-		return outputStatusJSON(productSpec, plan, state, board, driftCount, statuses, labels)
+		return outputStatusJSON(productSpec, plan, state, board, driftCount, statuses, labels, private)
 	}
 
 	// Text output mode
-	return outputStatusText(cmd, productSpec, plan, state, board, driftCount, statuses, labels)
+	return outputStatusText(cmd, productSpec, plan, state, board, driftCount, statuses, labels, private)
 }
 
-func outputStatusJSON(productSpec *spec.ProductSpec, plan *planning.Plan, state *planning.ExecutionState, board *planning.Board, driftCount int, statuses planning.StatusFilter, labels planning.LabelFilter) error {
+func outputStatusJSON(productSpec *spec.ProductSpec, plan *planning.Plan, state *planning.ExecutionState, board *planning.Board, driftCount int, statuses planning.StatusFilter, labels planning.LabelFilter, private privateStatus) error {
 	output := statusJSONOutput{
 		Project:  productSpec.Title,
 		Version:  productSpec.Version,
 		Features: len(productSpec.Features),
+
+		privateJSONOutput: private.json(),
 	}
 
 	if plan != nil {
@@ -192,24 +207,9 @@ func outputStatusJSON(productSpec *spec.ProductSpec, plan *planning.Plan, state 
 
 		// Filter and include tasks
 		now := time.Now()
-		filteredTasks := filterTasks(plan.Tasks, board, statuses, labels)
+		filteredTasks := limitTasks(filterTasks(plan.Tasks, board, statuses, labels))
 		for _, t := range filteredTasks {
-			view := board.View(t)
-			planOutput.Items = append(planOutput.Items, taskJSONOutput{
-				ID:        t.ID,
-				Title:     t.Title,
-				Status:    string(view.Status),
-				Priority:  string(t.Priority),
-				Origin:    string(t.NormalisedOrigin()),
-				DueDate:   t.DueDate,
-				DueStatus: board.DueStatus(t, now),
-				Unlocked:  view.Ready,
-				Blocked:   view.Blocked,
-				BlockedBy: view.BlockedBy,
-				Verified:  view.Verified,
-				Accepted:  view.Accepted,
-				Labels:    t.Labels,
-			})
+			planOutput.Items = append(planOutput.Items, statusItem(t, board, now))
 		}
 
 		output.Plan = planOutput
@@ -228,7 +228,26 @@ func outputStatusJSON(productSpec *spec.ProductSpec, plan *planning.Plan, state 
 	return enc.Encode(output)
 }
 
-func outputStatusText(cmd *cobra.Command, productSpec *spec.ProductSpec, plan *planning.Plan, state *planning.ExecutionState, board *planning.Board, driftCount int, statuses planning.StatusFilter, labels planning.LabelFilter) error {
+func statusItem(t planning.Task, board *planning.Board, now time.Time) taskJSONOutput {
+	view := board.View(t)
+	return taskJSONOutput{
+		ID:        t.ID,
+		Title:     t.Title,
+		Status:    string(view.Status),
+		Priority:  string(t.Priority),
+		Origin:    string(t.NormalisedOrigin()),
+		DueDate:   t.DueDate,
+		DueStatus: board.DueStatus(t, now),
+		Unlocked:  view.Ready,
+		Blocked:   view.Blocked,
+		BlockedBy: view.BlockedBy,
+		Verified:  view.Verified,
+		Accepted:  view.Accepted,
+		Labels:    t.Labels,
+	}
+}
+
+func outputStatusText(cmd *cobra.Command, productSpec *spec.ProductSpec, plan *planning.Plan, state *planning.ExecutionState, board *planning.Board, driftCount int, statuses planning.StatusFilter, labels planning.LabelFilter, private privateStatus) error {
 	if productSpec.Version != "" {
 		fmt.Printf("Project: %s (v%s)\n", productSpec.Title, productSpec.Version)
 	} else {
@@ -238,6 +257,7 @@ func outputStatusText(cmd *cobra.Command, productSpec *spec.ProductSpec, plan *p
 
 	if plan == nil {
 		fmt.Println("Plan status: No plan generated yet. Run 'roady plan generate'.")
+		private.print()
 		return nil
 	}
 	fmt.Printf("Plan status: %s\n", plan.ApprovalStatus)
@@ -274,7 +294,7 @@ func outputStatusText(cmd *cobra.Command, productSpec *spec.ProductSpec, plan *p
 	}
 
 	// Filter tasks
-	filteredTasks := filterTasks(plan.Tasks, board, statuses, labels)
+	filteredTasks := limitTasks(filterTasks(plan.Tasks, board, statuses, labels))
 
 	// Show filter info if any filter is active
 	if hasActiveFilters() {
@@ -287,8 +307,31 @@ func outputStatusText(cmd *cobra.Command, productSpec *spec.ProductSpec, plan *p
 	// Sort filtered tasks
 	sortedTasks := sortTasks(filteredTasks, board)
 
+	printStatusTasks(sortedTasks, board, "")
+
+	if len(filteredTasks) == 0 && len(private.tasks) == 0 && hasActiveFilters() {
+		fmt.Println("  No tasks match the current filters.")
+	}
+
+	if nd := application.RenderNeedsDecisions(application.NeedsDecisions(state)); nd != "" {
+		fmt.Print("\n" + nd)
+	}
+
+	private.print()
+
+	// Drift warning
+	if driftCount > 0 {
+		fmt.Printf("\nDRIFT DETECTED: %d issues found. Run 'roady drift detect' for details.\n", driftCount)
+	}
+
+	fmt.Printf("\nAudit Trail: %s\n", auditLogPath(currentSubProject()))
+	return nil
+}
+
+// printStatusTasks prints a line for each task; mark goes behind the titles.
+func printStatusTasks(tasks []planning.Task, board *planning.Board, mark string) {
 	now := time.Now()
-	for _, t := range sortedTasks {
+	for _, t := range tasks {
 		view := board.View(t)
 		origin := t.NormalisedOrigin()
 		marker := ""
@@ -312,24 +355,8 @@ func outputStatusText(cmd *cobra.Command, productSpec *spec.ProductSpec, plan *p
 		if label := t.DueDate.Label(board.DueStatus(t, now)); label != "" {
 			marker += " — " + label
 		}
-		fmt.Printf("%s [%-11s] %-40s (Priority: %s)%s\n", getStatusPrefix(view), view.Word(), t.Title, t.Priority, marker)
+		fmt.Printf("%s [%-11s] %-40s (Priority: %s)%s\n", getStatusPrefix(view), view.Word(), t.Title+mark, t.Priority, marker)
 	}
-
-	if len(filteredTasks) == 0 && hasActiveFilters() {
-		fmt.Println("  No tasks match the current filters.")
-	}
-
-	if nd := application.RenderNeedsDecisions(application.NeedsDecisions(state)); nd != "" {
-		fmt.Print("\n" + nd)
-	}
-
-	// Drift warning
-	if driftCount > 0 {
-		fmt.Printf("\nDRIFT DETECTED: %d issues found. Run 'roady drift detect' for details.\n", driftCount)
-	}
-
-	fmt.Printf("\nAudit Trail: %s\n", auditLogPath(currentSubProject()))
-	return nil
 }
 
 // auditLogPath is where the audit log of the named project lives, relative to
@@ -364,12 +391,15 @@ func filterTasks(tasks []planning.Task, board *planning.Board, statuses planning
 		filtered = append(filtered, t)
 	}
 
-	// Apply limit
-	if statusLimit > 0 && len(filtered) > statusLimit {
-		filtered = filtered[:statusLimit]
-	}
-
 	return filtered
+}
+
+// limitTasks applies --limit.
+func limitTasks(tasks []planning.Task) []planning.Task {
+	if statusLimit > 0 && len(tasks) > statusLimit {
+		return tasks[:statusLimit]
+	}
+	return tasks
 }
 
 // sortTasks sorts tasks in the order of their statuses, then by priority.
@@ -518,11 +548,12 @@ func init() {
 	statusCmd.Flags().BoolVar(&activeOnly, "active", false,
 		"Show only in-progress tasks")
 	statusCmd.Flags().IntVarP(&statusLimit, "limit", "n", 0,
-		"Limit number of tasks shown")
+		"Limit number of tasks shown; private tasks are a list of their own")
 	statusCmd.Flags().BoolVar(&statusJSON, "json", false,
 		"Output in JSON format")
 	statusCmd.Flags().BoolVar(&snapshotMode, "snapshot", false,
 		"Show coordinator-based project snapshot with progress and categorized task counts")
 
+	addPrivateFlags(statusCmd)
 	RootCmd.AddCommand(statusCmd)
 }
