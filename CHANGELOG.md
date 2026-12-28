@@ -60,6 +60,9 @@ add "Crash" --priority high --label bug --accept`.
   dependency, and agents get it as a quotation. Issues of a repository that is
   not public go only into that repository, or to `--private`
   ([docs/import-github.md](docs/import-github.md)).
+- **`roady issues close`** shows the GitHub issues whose tasks are verified or
+  accepted. `--apply` asks and closes them
+  ([docs/import-github.md](docs/import-github.md)).
 - **`roady task list --status open`** lists everything not done yet.
 - **`roady git resolve`** merges `plan.json`, `tasks.json`, `state.json` and
   `events.jsonl` after a git merge, rebase or cherry-pick stopped on them, by
