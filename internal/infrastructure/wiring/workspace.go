@@ -3,6 +3,7 @@ package wiring
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 
@@ -64,17 +65,18 @@ func (w *Workspace) Private() (*Workspace, error) {
 	return workspaceOf(repo), nil
 }
 
-// hasPlan reports whether anything was ever added. Without a plan the first
-// add was cut off, or there was work and the file is lost: that is an error.
+// hasPlan reports whether the private tasks have a plan. None means that the
+// first add never came to an end; with a trace of work it means a loss, and
+// that is an error. So is a trace that cannot be looked at.
 func hasPlan(repo *storage.FilesystemRepository) (bool, error) {
-	// The history first: a plan another process makes in between is no loss.
-	history, err := repo.LoadEvents()
-	if err != nil {
-		return false, err
+	worked := false // looked at first: a plan another process makes meanwhile is no loss
+	for _, name := range []string{storage.EventsFile, storage.TasksFile} {
+		if _, err := os.Stat(filepath.Join(repo.ProjectBase(), name)); !errors.Is(err, fs.ErrNotExist) {
+			worked = true
+		}
 	}
-	_, noTasks := os.Stat(filepath.Join(repo.ProjectBase(), storage.TasksFile))
 	plan, err := repo.LoadPlan()
-	if plan == nil && err == nil && (len(history) > 0 || noTasks == nil) {
+	if plan == nil && err == nil && worked {
 		err = fmt.Errorf("the plan of the private tasks is missing in %s: restore plan.json there", repo.ProjectBase())
 	}
 	return plan != nil, err

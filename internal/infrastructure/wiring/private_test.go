@@ -52,6 +52,10 @@ func TestOnePrivateTaskPerTitle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	refused, _, err := application.NewCaptureService(ws.Repo, ws.Audit).AddPrivate(application.AddTask{Title: "x", Labels: []string{"no-such-label"}}, application.CaptureOptions{Actor: "a"})
+	if err == nil && (len(refused.Rejected) == 0 || refused.TaskID != "") {
+		t.Errorf("a refused task has an id: %+v", refused)
+	}
 	if plan, err := ws.Repo.LoadPlan(); err != nil || len(plan.Tasks) != 1 {
 		t.Errorf("%+v %v", plan, err)
 	}

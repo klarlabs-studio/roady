@@ -231,7 +231,7 @@ func (s *CaptureService) AddPrivate(a AddTask, opts CaptureOptions) (*CaptureRes
 		doc, id, err = AddTaskDoc(plan, a)
 		return doc, "Task " + id, err
 	}, opts)
-	if result != nil {
+	if result != nil && len(result.Rejected) == 0 && (result.Applied || !result.Changed()) {
 		result.TaskID = id
 	}
 	return result, id, err
