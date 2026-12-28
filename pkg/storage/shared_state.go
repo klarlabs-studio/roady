@@ -99,7 +99,7 @@ func (r *FilesystemRepository) sharedStatePath() string {
 		return ""
 	}
 	rel, err := filepath.Rel(top, base)
-	if err != nil || strings.HasPrefix(rel, "..") {
+	if err != nil || !filepath.IsLocal(rel) {
 		return ""
 	}
 	return filepath.Join(common, SharedStateDir, rel, StateFile)

@@ -7,8 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.32.0] - 2026-12-28
+
 **Scripts and MCP clients that read the status of a task have to change.** The
-JSON of `roady status` and `roady task list`, and MCP (schema 6.0.0), use new
+JSON of `roady status` and `roady task list`, and MCP (schema 6.1.0), use new
 words:
 
 | Before | Now |
@@ -27,6 +29,15 @@ tasks too; `--status unverified` lists what awaits verification.
 
 **A script that adds a task and starts it** has to accept it in between: `roady
 add "Crash" --priority high --label bug --accept`.
+
+**Upgrading needs no step, and there is a way back.** Labels and triage lie in a
+new file, `.roady/tasks.json`; `plan.json` and `state.json` keep their form, and
+0.30.1 and 0.31.1 read them. An older roady does not show labels, triage and
+private tasks, shows a task in triage as blocked, and starts plain tasks only
+once the plan is approved. It leaves `tasks.json` alone, so labels and triage are
+there again after the next upgrade. Use one version in all worktrees of a
+repository. If a file in `.roady` is a link, replace it with the file before you
+upgrade.
 
 ### Added
 
@@ -79,7 +90,7 @@ add "Crash" --priority high --label bug --accept`.
 - **Commands refuse arguments they do not take.** 30 commands dropped them
   without a word; `roady mcp <path>` for one served another project than the
   one named.
-- **MCP schema 6.0.0** ([changelog](docs/mcp-schema-changelog.md)); `pkg/sdk`
+- **MCP schema 6.1.0** ([changelog](docs/mcp-schema-changelog.md)); `pkg/sdk`
   follows.
 - **A task counts as blocked while one it depends on is open**, not only when
   someone blocked it by hand.
@@ -88,8 +99,8 @@ add "Crash" --priority high --label bug --accept`.
 - **`roady plan generate` refuses a feature without an id** and names it.
 - **The label group Type can no longer be renamed or removed.** Its labels can.
 - **roady refuses to write `private-` followed by eight hex digits** into a file
-  under `.roady`. That is the form of the ids private tasks will get, which must
-  not reach git.
+  under `.roady`. That is the form of the ids of private tasks, which must not
+  reach git.
 
 ### Removed
 
@@ -100,6 +111,8 @@ add "Crash" --priority high --label bug --accept`.
 
 ### Fixed
 
+- **A project in a folder whose name starts with two dots** shares its state with
+  the other worktrees, like every other project.
 - **With `-C`, drift and dependencies on another project look around the
   project**, no longer around the current folder. The same holds for MCP. In the
   Go package `storage.NewCodebaseInspector` takes the project's folder.

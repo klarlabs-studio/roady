@@ -193,14 +193,20 @@ func TestExpiredClaimIsTakenOver(t *testing.T) {
 
 // The brief is the heartbeat: it renews what the owner holds and says so.
 func TestBriefRenewsTheClaim(t *testing.T) {
-	dir := claimsProject(t, "200ms", "task-a")
+	dir := claimsProject(t, "1h", "task-a")
 	claude, repo := agent(dir)
 	if err := claude.StartTask(t.Context(), "task-a", "claude"); err != nil {
 		t.Fatal(err)
 	}
-	st, _ := repo.LoadState()
-	before := st.TaskStates["task-a"].Lease.ExpiresAt
-	time.Sleep(120 * time.Millisecond) // past half the lease
+	st, err := repo.LoadState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := time.Now().Add(10 * time.Minute) // past half the lease
+	st.TaskStates["task-a"].Lease.ExpiresAt = before
+	if err := repo.SaveState(st); err != nil {
+		t.Fatal(err)
+	}
 	brief, err := claude.Brief(t.Context(), "claude")
 	if err != nil {
 		t.Fatal(err)
