@@ -180,7 +180,8 @@ func samePlan(a, b *planning.Plan) bool {
 }
 
 // mergeStates merges the state. A task both sides worked on gets the state
-// the log of both sides leads to, as `roady state rebuild` would give it.
+// the log of both sides leads to, as `roady state rebuild` would give it. When
+// another worktree has gone on with it since, no log here tells of that.
 func (m *merge) mergeStates() {
 	sides := m.un.State
 	state, conflicts := planning.MergeStates(sides.Base, sides.Ours, sides.Theirs, m.prefer)
@@ -192,7 +193,8 @@ func (m *merge) mergeStates() {
 		replay(logged, storage.ParseEvents(m.un.Log, true))
 	}
 	for _, c := range conflicts {
-		if result, ok := logged.TaskStates[c.Item]; ok && c.Field == "state" {
+		result, ok := logged.TaskStates[c.Item]
+		if ok && c.Field == "state" && m.un.OurState != nil && sameJSON(m.un.OurState.TaskStates[c.Item], sides.Ours.TaskStates[c.Item]) {
 			state.TaskStates[c.Item] = result
 			m.result.FromLog = append(m.result.FromLog, c.Item)
 			continue

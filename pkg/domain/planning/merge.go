@@ -237,6 +237,14 @@ func (m *merger) labelSets(base, ours, theirs *LabelSet) *LabelSet {
 }
 
 func (m *merger) tasks(item string, groups *LabelSet, base, ours, theirs Task) Task {
+	// Issues of two repositories can have one number. They are two tasks, so
+	// one stays whole, and the other can be imported again.
+	if a, b := ours.ImportedFrom(), theirs.ImportedFrom(); a != "" && b != "" && a != b {
+		if m.conflict(item, "issue", a, b) {
+			return theirs
+		}
+		return ours
+	}
 	out := ours
 	out.Title = mergeValue(m, item, "title", base.Title, ours.Title, theirs.Title)
 	out.Description = mergeValue(m, item, "description", base.Description, ours.Description, theirs.Description)

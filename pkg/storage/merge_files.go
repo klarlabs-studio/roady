@@ -25,6 +25,9 @@ type Unmerged struct {
 	// nil when git merged the files itself and does not say from what.
 	Plan  *MergeSides[*planning.Plan]
 	State *MergeSides[*planning.ExecutionState]
+	// OurState is the state as our branch has it. State.Ours also has what
+	// other worktrees did since, and their events are not in our log.
+	OurState *planning.ExecutionState
 	// Log is the audit log. It tells the story of both sides only when
 	// LogOfBoth is set: a project may keep its log out of git.
 	Log       []byte
@@ -66,7 +69,7 @@ func (r *FilesystemRepository) ReadUnmerged() (*Unmerged, error) {
 	if u.Plan, err = src.plan(); err != nil {
 		return nil, err
 	}
-	if u.State, err = src.state(); err != nil {
+	if u.State, u.OurState, err = src.state(); err != nil {
 		return nil, err
 	}
 	if u.Log, err = src.log(); err != nil {
@@ -252,37 +255,38 @@ func (m mergeSource) plan() (*MergeSides[*planning.Plan], error) {
 
 // state takes the state every worktree shares for ours: the file in the
 // checkout is only its mirror.
-func (m mergeSource) state() (*MergeSides[*planning.ExecutionState], error) {
+func (m mergeSource) state() (sides *MergeSides[*planning.ExecutionState], branch *planning.ExecutionState, err error) {
 	raw, known, err := m.sides(StateFile)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	ofBranch := raw.Ours
 	if path, shared := m.r.StateLocation(); shared && known {
 		data, err := os.ReadFile(path) // #nosec G304 -- resolved by the repository
 		if err == nil {
 			raw.Ours = data
 		} else if !os.IsNotExist(err) {
-			return nil, err
+			return nil, nil, err
 		}
 	}
 	if !known || raw.Ours == nil || raw.Theirs == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	out := &MergeSides[*planning.ExecutionState]{}
 	for _, side := range []struct {
 		data []byte
 		to   **planning.ExecutionState
-	}{{raw.Base, &out.Base}, {raw.Ours, &out.Ours}, {raw.Theirs, &out.Theirs}} {
+	}{{raw.Base, &out.Base}, {raw.Ours, &out.Ours}, {raw.Theirs, &out.Theirs}, {ofBranch, &branch}} {
 		if side.data == nil {
 			continue
 		}
 		var s planning.ExecutionState
 		if err := json.Unmarshal(side.data, &s); err != nil {
-			return nil, fmt.Errorf("%s: %w", StateFile, err)
+			return nil, nil, fmt.Errorf("%s: %w", StateFile, err)
 		}
 		*side.to = &s
 	}
-	return out, nil
+	return out, branch, nil
 }
 
 func (m mergeSource) log() ([]byte, error) {

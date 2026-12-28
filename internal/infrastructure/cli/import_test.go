@@ -81,25 +81,33 @@ func TestImportAsksWhoCanReadTheSource(t *testing.T) {
 		ok     bool
 		says   string
 		always bool // also without --dry-run
+		push   string
 	}{
-		"public, own":              {github.Public, own, "", true, "is public", false},
-		"public, other":            {github.Public, other, "", true, "is public", false},
-		"private, own":             {github.Private, own, "", true, "lies in the same repository", true},
-		"private, own, other case": {github.Private, "Acme/App", "", true, "lies in the same repository", true},
-		"internal, own":            {github.Internal, own, "", true, "lies in the same repository", true},
-		"unknown, own":             {github.Unknown, own, "", true, "GitHub does not say", true},
-		"private, other":           {github.Private, other, "", false, "is private, and this project is another repository", true},
-		"internal, other":          {github.Internal, other, "", false, "is internal, and this project is another repository", true},
-		"unknown, other":           {github.Unknown, other, "", false, "GitHub does not say", true},
-		"private, other, outside":  {github.Private, other, "--private", true, "stay outside the repository", false},
-		"unknown, other, outside":  {github.Unknown, other, "--private", true, "stay outside the repository", false},
-		"private, other, on word":  {github.Private, other, "--publish-private-issues", true, "will be able to read its issues", true},
-		"unknown, other, on word":  {github.Unknown, other, "--publish-private-issues", true, "will be able to read its issues", true},
+		"public, own":                    {github.Public, own, "", true, "is public", false, ""},
+		"public, other":                  {github.Public, other, "", true, "is public", false, ""},
+		"private, own":                   {github.Private, own, "", true, "lies in the same repository", true, ""},
+		"private, own, other case":       {github.Private, "Acme/App", "", true, "lies in the same repository", true, ""},
+		"internal, own":                  {github.Internal, own, "", true, "lies in the same repository", true, ""},
+		"unknown, own":                   {github.Unknown, own, "", true, "GitHub does not say", true, ""},
+		"private, other":                 {github.Private, other, "", false, "is private, and this project is another repository", true, ""},
+		"internal, other":                {github.Internal, other, "", false, "is internal, and this project is another repository", true, ""},
+		"unknown, other":                 {github.Unknown, other, "", false, "GitHub does not say", true, ""},
+		"private, other, outside":        {github.Private, other, "--private", true, "stay outside the repository", false, ""},
+		"unknown, other, outside":        {github.Unknown, other, "--private", true, "stay outside the repository", false, ""},
+		"private, other, on word":        {github.Private, other, "--publish-private-issues", true, "will be able to read its issues", true, ""},
+		"unknown, other, on word":        {github.Unknown, other, "--publish-private-issues", true, "will be able to read its issues", true, ""},
+		"private, own, pushed elsewhere": {github.Private, own, "", false, "or pushes to one", true, "https://github.com/acme/public.git"},
+		"private, own, pushed by ssh":    {github.Private, own, "", true, "lies in the same repository", true, "git@github.com:acme/app.git"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			privateProject(t)
 			if out, err := exec.Command("git", "remote", "add", "origin", "https://github.com/"+own+".git").CombinedOutput(); err != nil {
 				t.Fatalf("%v %s", err, out)
+			}
+			if tc.push != "" {
+				if out, err := exec.Command("git", "remote", "set-url", "--push", "origin", tc.push).CombinedOutput(); err != nil {
+					t.Fatalf("%v %s", err, out)
+				}
 			}
 			newPrivate(t, "So that a dry run finds the place")
 			asked := withIssues(t, application.Issue{Number: 1, Title: "Theirs", URL: "https://github.com/" + tc.repo + "/issues/1"})

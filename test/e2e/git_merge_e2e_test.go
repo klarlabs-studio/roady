@@ -746,8 +746,8 @@ func TestResolveStagesNothingElse(t *testing.T) {
 }
 
 // Another worktree has started the task, and the other clone has finished it.
-// The checkout's state.json knows nothing of the first, so git merges it.
-func TestResolveSavesWhatTheLogSays(t *testing.T) {
+// The checkout's log knows nothing of the first, so it settles nothing.
+func TestResolveAsksAboutWorkInAnotherWorktree(t *testing.T) {
 	c := newCheckout(t)
 	tree := checkout{t, filepath.Join(filepath.Dir(c.dir), "tree"), "ana"}
 	c.git("worktree", "add", "-q", tree.dir, "-b", "side")
@@ -763,11 +763,12 @@ func TestResolveSavesWhatTheLogSays(t *testing.T) {
 	c.commit("ours")
 	c.git("fetch", "-q", other.dir, "main")
 	c.stops("merge", "FETCH_HEAD")
-	if out := c.roady("git", "resolve", "--prefer", "ours"); !strings.Contains(out, "Both sides worked on base-one") {
-		t.Fatalf("no disagreement, so this proves nothing:\n%s", out)
+	if out, err := c.run(builtRoady, "git", "resolve"); err == nil || !strings.Contains(out, `base-one, state: ours "in_progress", theirs "done"`) {
+		t.Errorf("%v\n%s", err, out)
 	}
-	if out := c.roady("task", "list", "--status", "done"); !strings.Contains(out, "base-one") {
-		t.Errorf("announced and not saved:\n%s", out)
+	c.roady("git", "resolve", "--prefer", "ours")
+	if out := c.roady("task", "list", "--status", "in_progress"); !strings.Contains(out, "base-one") {
+		t.Errorf("the claim is gone:\n%s", out)
 	}
 }
 

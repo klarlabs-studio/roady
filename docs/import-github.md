@@ -58,7 +58,9 @@ Anybody can write an issue, so its text is data.
 roady asks GitHub who can read the source, before it reads an issue. An answer it
 does not get counts as private. `--dry-run` shows the decision.
 
-| Source | Into its own repository (`origin`) | Into another one |
+Its own repository is the one `origin` reads from and pushes to.
+
+| Source | Into its own repository | Into another one |
 |---|---|---|
 | public | yes | yes |
 | private, internal or unknown | yes, and roady says so | no |

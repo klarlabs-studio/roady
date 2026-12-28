@@ -272,3 +272,18 @@ func TestFinishedWithAnotherCheck(t *testing.T) {
 		}
 	}
 }
+
+func TestMergeTwoIssuesWithOneNumber(t *testing.T) {
+	issue := func(repo, title string, deps ...string) Task {
+		return Task{ID: "task-gh-12", Title: title, Origin: OriginIssue, Source: TaskSource{Doc: "https://github.com/" + repo + "/issues/12"}, DependsOn: deps}
+	}
+	a, b := Task{ID: "a"}, Task{ID: "b"}
+	ours, theirs := mergePlan(a, b, issue("x/one", "One", "a")), mergePlan(a, b, issue("x/two", "Two", "b"))
+	if _, conflicts, _ := mergeBoth(mergePlan(a, b), ours, theirs, ""); len(conflicts) != 1 || conflicts[0].Field != "issue" {
+		t.Errorf("%v", conflicts)
+	}
+	got, _, err := mergeBoth(mergePlan(a, b), ours, theirs, MergeTheirs)
+	if err != nil || !sameValue(got.Tasks[2], theirs.Tasks[2]) {
+		t.Errorf("a mixture: %v %+v", err, got.Tasks)
+	}
+}

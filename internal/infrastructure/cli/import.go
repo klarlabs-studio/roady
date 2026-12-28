@@ -84,7 +84,7 @@ func runImportGitHub(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	source, err := maySource(repo, visibilityOf(cmd.Context(), repo), strings.EqualFold(repo, originRepo(ws)))
+	source, err := maySource(repo, visibilityOf(cmd.Context(), repo), isOrigin(ws, repo))
 	if err != nil {
 		return err
 	}
@@ -179,6 +179,25 @@ func originRepo(ws *wiring.Workspace) string {
 	return github.RepoOfRemote(string(out))
 }
 
+// isOrigin reports whether the project lies in a repository on GitHub: origin
+// reads from there and pushes to there, and nowhere else.
+func isOrigin(ws *wiring.Workspace, repo string) bool {
+	for _, args := range [][]string{{"--all"}, {"--push", "--all"}} {
+		cmd := exec.Command("git", append(append([]string{"remote", "get-url"}, args...), "origin")...) // #nosec G204 -- fixed options
+		cmd.Dir = ws.Repo.Root()
+		out, err := cmd.Output()
+		if err != nil {
+			return false
+		}
+		for line := range strings.Lines(string(out)) {
+			if !strings.EqualFold(github.RepoOfRemote(line), repo) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // sourceDecision says why issues of a repository may be taken over. usual is
 // set when there is nothing to tell outside a dry run.
 type sourceDecision struct {
@@ -203,7 +222,7 @@ func maySource(repo string, seen github.Visibility, isOrigin bool) (sourceDecisi
 	case importPublish:
 		return sourceDecision{is + ": whoever can read this repository will be able to read its issues, as --publish-private-issues says.", false}, nil
 	}
-	return sourceDecision{}, fmt.Errorf("%s, and this project is another repository: whoever can read this one could read those issues. "+
+	return sourceDecision{}, fmt.Errorf("%s, and this project is another repository or pushes to one: whoever can read this one could read those issues. "+
 		"Use --private to keep them outside, or --publish-private-issues if everybody may read them", is)
 }
 
