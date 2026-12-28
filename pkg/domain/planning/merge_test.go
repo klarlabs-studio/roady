@@ -288,6 +288,9 @@ func TestMergeTwoIssuesWithOneNumber(t *testing.T) {
 		t.Errorf("the same issue: %v", err)
 	}
 	twice := mergePlan(Task{ID: "a"}, Task{ID: "a"})
+	if twice.CheckMerged() == nil {
+		t.Error("settled by hand")
+	}
 	if CheckSides(twice, mergePlan(Task{ID: "a"})) == nil || CheckSides(mergePlan(Task{ID: "a"}), twice) == nil {
 		t.Error("one of the two would be gone")
 	}

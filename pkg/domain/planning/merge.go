@@ -194,12 +194,16 @@ func CheckSides(ours, theirs *Plan) error {
 	return nil
 }
 
-// CheckMerged reports what two versions that are fine can make together: a task
-// that waits for one the other side removed, tasks that wait for each other,
-// and a label in a group the other side removed.
+// CheckMerged reports what two versions that are fine, or a person who settles
+// them by hand, can make together: one id twice, a task that waits for one the
+// other side removed, tasks that wait for each other, and a label in a group
+// the other side removed.
 func (p *Plan) CheckMerged() error {
 	has := map[string]bool{}
 	for _, t := range p.Tasks {
+		if has[t.ID] {
+			return fmt.Errorf("%s is in the plan twice", t.ID)
+		}
 		has[t.ID] = true
 	}
 	for _, t := range p.Tasks {

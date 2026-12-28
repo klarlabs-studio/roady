@@ -1011,20 +1011,24 @@ func TestResolveStagesANewTasksFile(t *testing.T) {
 
 // Without the common version a removed task would look like a new one.
 func TestResolveNeedsTheCommonVersion(t *testing.T) {
-	c := newCheckout(t)
-	c.git("switch", "-qc", "topic")
-	c.add("Topic", "topic-work")
-	c.commit("topic")
-	c.git("switch", "-q", "main")
-	c.add("Main", "main-work")
-	c.commit("main")
-	c.stops("merge", "topic")
-	base := strings.TrimSpace(c.git("merge-base", "main", "topic"))
-	if err := os.Remove(filepath.Join(c.dir, ".git", "objects", base[:2], base[2:])); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := c.run(builtRoady, "git", "resolve"); err == nil || !strings.Contains(out, "git merge-base: ") {
-		t.Errorf("%v\n%s", err, out)
+	for _, command := range []string{"merge", "cherry-pick"} {
+		t.Run(command, func(t *testing.T) {
+			c := newCheckout(t)
+			c.git("switch", "-qc", "topic")
+			c.add("Topic", "topic-work")
+			c.commit("topic")
+			c.git("switch", "-q", "main")
+			c.add("Main", "main-work")
+			c.commit("main")
+			c.stops(command, "topic")
+			base := strings.TrimSpace(c.git("merge-base", "main", "topic"))
+			if err := os.Remove(filepath.Join(c.dir, ".git", "objects", base[:2], base[2:])); err != nil {
+				t.Fatal(err)
+			}
+			if out, err := c.run(builtRoady, "git", "resolve"); err == nil || strings.Contains(out, "Merged and staged") || !strings.Contains(out, "Error: git ") {
+				t.Errorf("%v\n%s", err, out)
+			}
+		})
 	}
 }
 

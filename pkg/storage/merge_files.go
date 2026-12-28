@@ -390,13 +390,29 @@ func (r *FilesystemRepository) mergedCommits() (commits [3]string, ok bool, err 
 	}
 	for _, name := range []string{"REBASE_HEAD", "CHERRY_PICK_HEAD"} {
 		if other := commit(name); other != "" {
-			return [3]string{commit(name + "^"), commits[1], other}, true, nil
+			parent, err := r.parentOf(other)
+			return [3]string{parent, commits[1], other}, true, err
 		}
 	}
 	if other := commit("REVERT_HEAD"); other != "" {
-		return [3]string{other, commits[1], commit("REVERT_HEAD^")}, true, nil
+		parent, err := r.parentOf(other)
+		return [3]string{other, commits[1], parent}, true, err
 	}
 	return commits, false, nil
+}
+
+// parentOf is the first parent of a commit, "" for one that has none.
+func (r *FilesystemRepository) parentOf(commit string) (string, error) {
+	out, err := r.git("cat-file", "commit", commit)
+	for line := range strings.Lines(string(out)) {
+		if parent, ok := strings.CutPrefix(line, "parent "); ok {
+			return strings.TrimSpace(parent), err
+		}
+		if strings.TrimSpace(line) == "" {
+			break // the message begins
+		}
+	}
+	return "", err
 }
 
 // blobAt is the id of a project file in a commit, "" when it is not there.
