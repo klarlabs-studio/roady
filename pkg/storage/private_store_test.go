@@ -887,20 +887,15 @@ func TestTheNameOfARemoteIsNotRepeated(t *testing.T) {
 	}
 }
 
-// Whoever keeps their home directory in git does not publish the store, and
-// keeps the rules they add there.
+// Whoever keeps their home directory in git does not publish the store.
 func TestGitDoesNotTakeTheStore(t *testing.T) {
 	path := filepath.Join(dataDir(t), ".gitignore")
 	addPrivate(t, clone(t, ""), privateID)
-	for _, c := range []struct{ before, want string }{
-		{"*\n", "*\n"}, {"# mine\n*\n", "# mine\n*\n"}, {"", "*\n"}, {"*.log", "*.log\n*\n"},
-	} {
-		if err := os.WriteFile(path, []byte(c.before), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		addPrivate(t, clone(t, ""), privateID)
-		if raw, err := os.ReadFile(path); string(raw) != c.want { // #nosec G304 -- the test's own file
-			t.Errorf("%q becomes %q %v, want %q", c.before, raw, err, c.want)
-		}
+	if err := os.WriteFile(path, []byte("!*\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	addPrivate(t, clone(t, ""), privateID)
+	if raw, err := os.ReadFile(path); string(raw) != "*\n" { // #nosec G304 -- the test's own file
+		t.Errorf("%q %v", raw, err)
 	}
 }

@@ -13,7 +13,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
-	"slices"
 	"strings"
 	"syscall"
 	"unicode/utf8"
@@ -406,16 +405,10 @@ func (p privatePlace) unpoint() error {
 }
 
 func (p privatePlace) create(remote string) (*privateEntry, error) {
-	// For whoever keeps their home directory in git.
-	ignore := filepath.Join(p.dir, ".gitignore")
-	rules, _ := os.ReadFile(ignore) // #nosec G304 -- in the user's data directory
-	if !slices.Contains(strings.Split(string(rules), "\n"), "*") {
-		if len(rules) > 0 && !bytes.HasSuffix(rules, []byte("\n")) {
-			rules = append(rules, '\n')
-		}
-		if err := replaceFile(ignore, append(rules, "*\n"...), 0o600); err != nil {
-			return nil, errNoPrivatePlace{err.Error()}
-		}
+	// For whoever keeps their home directory in git. It is roady's file: with
+	// other rules in it, git could take the store.
+	if err := replaceFile(filepath.Join(p.dir, ".gitignore"), []byte("*\n"), 0o600); err != nil {
+		return nil, errNoPrivatePlace{err.Error()}
 	}
 	var random [8]byte
 	if _, err := rand.Read(random[:]); err != nil {
