@@ -127,6 +127,8 @@ type CaptureResult struct {
 	PlanID         string `json:"plan_id,omitempty"`
 	PlanApproval   string `json:"plan_approval,omitempty"`
 	ApprovalReason string `json:"approval_reason,omitempty"`
+	// TaskID is the private task that was added, or that has the title already.
+	TaskID string `json:"task_id,omitempty"`
 }
 
 // Changed reports whether the capture altered anything.
@@ -229,6 +231,9 @@ func (s *CaptureService) AddPrivate(a AddTask, opts CaptureOptions) (*CaptureRes
 		doc, id, err = AddTaskDoc(plan, a)
 		return doc, "Task " + id, err
 	}, opts)
+	if result != nil {
+		result.TaskID = id
+	}
 	return result, id, err
 }
 

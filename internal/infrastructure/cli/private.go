@@ -83,6 +83,26 @@ func addPrivateTask(cmd *cobra.Command, ws *wiring.Workspace, a application.AddT
 	return printEdit(cmd, result, "Task "+id)
 }
 
+// leaveOutPrivate returns the tasks without the private ones. Scripts and
+// agents pass on what they read, so JSON has private tasks only on request. The
+// list is a plain JSON array, so how many are missing goes to stderr.
+func leaveOutPrivate(tasks []project.TaskSummary, note io.Writer) []project.TaskSummary {
+	public := make([]project.TaskSummary, 0, len(tasks))
+	for _, t := range tasks {
+		if !t.Private {
+			public = append(public, t)
+		}
+	}
+	switch n := len(tasks) - len(public); n {
+	case 0:
+	case 1:
+		_, _ = fmt.Fprintln(note, "1 private task left out; --private includes it")
+	default:
+		_, _ = fmt.Fprintf(note, "%d private tasks left out; --private includes them\n", n)
+	}
+	return public
+}
+
 // privateTasks are the project's private tasks, marked as such. When they
 // cannot be read, public work goes on and one line says so.
 func privateTasks(ctx context.Context, ws *wiring.Workspace, warn io.Writer) []project.TaskSummary {

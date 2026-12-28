@@ -65,6 +65,9 @@ func TestOnePrivateTaskPerTitle(t *testing.T) {
 	if ws, err := NewWorkspace(root).Private(); err == nil || !strings.Contains(err.Error(), dir) {
 		t.Errorf("a lost plan: %v %v", ws, err)
 	}
+	if _, err := NewWorkspace(root).CreatePrivate(); err == nil || !strings.Contains(err.Error(), dir) {
+		t.Errorf("adding over a lost plan: %v", err)
+	}
 	for _, name := range []string{"events.jsonl", "tasks.json"} {
 		if err := os.Remove(filepath.Join(dir, name)); err != nil {
 			t.Fatal(err)

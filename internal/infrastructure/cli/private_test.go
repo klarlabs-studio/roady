@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"bytes"
+	"encoding/json"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -142,6 +144,57 @@ func TestAPrivateTaskIsDecidedInTriage(t *testing.T) {
 	nothingNames(t, dir, id, "Ask the lawyer")
 }
 
+// Scripts and agents read JSON and pass it on, so private tasks are in it only
+// on request, and what is left out is said without a title.
+func TestJSONHasPrivateTasksOnRequestOnly(t *testing.T) {
+	privateProject(t)
+	id := newPrivate(t, "Hidden work", "--label", "security")
+	newPrivate(t, "Other hidden work")
+	if out, err := roady(t, "add", "Public work"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	list := func(args ...string) (ids []string, notes string) {
+		t.Helper()
+		var stderr bytes.Buffer
+		RootCmd.SetErr(&stderr)
+		defer RootCmd.SetErr(nil)
+		out, err := roady(t, append([]string{"task", "list", "--json"}, args...)...)
+		if err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		var tasks []struct {
+			ID      string
+			Private bool `json:"private"`
+		}
+		if err := json.Unmarshal([]byte(out), &tasks); err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+		for _, task := range tasks {
+			if task.Private != strings.HasPrefix(task.ID, "private-") {
+				t.Errorf("mark of %+v", task)
+			}
+			ids = append(ids, task.ID)
+		}
+		return ids, stderr.String()
+	}
+	ids, notes := list()
+	if len(ids) != 1 || ids[0] != "task-public-work" || !strings.Contains(notes, "2 private tasks left out") || strings.Contains(notes, "idden") {
+		t.Errorf("%v %q", ids, notes)
+	}
+	if ids, notes = list("--label", "security"); len(ids) != 0 || !strings.Contains(notes, "1 private task left out") {
+		t.Errorf("only what the filters match counts: %v %q", ids, notes)
+	}
+	if ids, notes = list("--private", "--label", "security"); len(ids) != 1 || ids[0] != id || notes != "" {
+		t.Errorf("--private: %v %q", ids, notes)
+	}
+	if ids, notes = list("--public"); len(ids) != 1 || notes != "" {
+		t.Errorf("--public: %v %q", ids, notes)
+	}
+	if _, err := roady(t, "task", "list", "--public", "--private"); err == nil {
+		t.Error("--public and --private")
+	}
+}
+
 // The labels are the project's, also those defined after the first private task.
 func TestAPrivateTaskHasTheProjectsLabels(t *testing.T) {
 	dir := privateProject(t)
@@ -188,6 +241,9 @@ func TestAPrivateTaskIsAddedOnce(t *testing.T) {
 	privateProject(t)
 	if a, b := newPrivate(t, "Same thing"), newPrivate(t, "Same thing"); a != b {
 		t.Errorf("%s and %s", a, b)
+	}
+	if a, b := newPrivate(t, "Same thing"), newPrivate(t, "Same thing", "--json"); a != b {
+		t.Errorf("as JSON: %s and %s", a, b)
 	}
 	if a, b := newPrivate(t, "Same thing"), newPrivate(t, "Another"); a == b {
 		t.Errorf("two titles, one id %s", a)

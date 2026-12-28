@@ -19,6 +19,7 @@ var (
 	taskListLabels  []string
 	taskListNoLabel []string
 	taskListPublic  bool
+	taskListPrivate bool
 )
 
 // taskListCmd is the command agents reach for first. Before it existed,
@@ -62,6 +63,9 @@ var taskListCmd = &cobra.Command{
 			return err
 		}
 		tasks = project.SelectByLabels(tasks, filter)
+		if taskQueryJSON && !taskListPrivate {
+			tasks = leaveOutPrivate(tasks, cmd.ErrOrStderr())
+		}
 		total := len(tasks)
 		if taskListLimit > 0 && total > taskListLimit {
 			tasks = tasks[:taskListLimit]
@@ -104,5 +108,7 @@ func init() {
 	taskListCmd.Flags().StringSliceVar(&taskListLabels, "label", nil, "Only tasks with all of these labels")
 	taskListCmd.Flags().StringSliceVar(&taskListNoLabel, "no-label", nil, "Only tasks with none of these labels")
 	taskListCmd.Flags().BoolVar(&taskListPublic, "public", false, "Leave out private tasks")
+	taskListCmd.Flags().BoolVar(&taskListPrivate, "private", false, "With --json: include private tasks (the text always has them)")
+	taskListCmd.MarkFlagsMutuallyExclusive("public", "private")
 	taskCmd.AddCommand(taskListCmd)
 }

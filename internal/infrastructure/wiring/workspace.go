@@ -56,18 +56,25 @@ func (w *Workspace) Private() (*Workspace, error) {
 	if repo == nil || err != nil {
 		return nil, err
 	}
-	plan, err := repo.LoadPlan()
-	if err != nil {
+	if found, err := hasPlan(repo); !found || err != nil {
 		return nil, err
 	}
-	if plan == nil {
-		// The first add was cut off, or there was work and the file is lost.
-		if history, err := repo.LoadEvents(); err != nil || len(history) > 0 {
-			return nil, errors.Join(fmt.Errorf("the plan of the private tasks is missing in %s: restore plan.json there", repo.ProjectBase()), err)
-		}
-		return nil, nil
-	}
 	return workspaceOf(repo), nil
+}
+
+// hasPlan reports whether anything was ever added. Without a plan the first
+// add was cut off, or there was work and the file is lost: that is an error.
+func hasPlan(repo *storage.FilesystemRepository) (bool, error) {
+	// The history first: a plan another process makes in between is no loss.
+	history, err := repo.LoadEvents()
+	if err != nil {
+		return false, err
+	}
+	plan, err := repo.LoadPlan()
+	if plan == nil && err == nil && len(history) > 0 {
+		err = fmt.Errorf("the plan of the private tasks is missing in %s: restore plan.json there", repo.ProjectBase())
+	}
+	return plan != nil, err
 }
 
 // CreatePrivate returns the workspace of the project's private tasks, making
@@ -84,8 +91,7 @@ func (w *Workspace) CreatePrivate() (*Workspace, error) {
 // needs a feature, though private tasks belong to none.
 func seedPrivate(repo *storage.FilesystemRepository) error {
 	const name = "private"
-	plan, err := repo.LoadPlan()
-	if plan != nil || err != nil {
+	if found, err := hasPlan(repo); found || err != nil {
 		return err
 	}
 	sp := &spec.ProductSpec{ID: name, Title: "Private tasks", Features: []spec.Feature{{ID: name, Title: "Private tasks"}}}
@@ -105,7 +111,7 @@ func seedPrivate(repo *storage.FilesystemRepository) error {
 		}
 	}
 	// The plan comes last: with it the rest is there.
-	err = repo.SavePlan(&planning.Plan{ID: name, SpecID: name, ApprovalStatus: planning.ApprovalApproved, Tasks: []planning.Task{}})
+	err := repo.SavePlan(&planning.Plan{ID: name, SpecID: name, ApprovalStatus: planning.ApprovalApproved, Tasks: []planning.Task{}})
 	if errors.As(err, &conflict) {
 		return nil
 	}

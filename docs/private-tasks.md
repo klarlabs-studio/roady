@@ -9,7 +9,10 @@ deadline. A private task is kept outside the repository:
 
 It has a random id, which `roady task …`, `roady edit` and `roady triage` take.
 `roady task list` shows it, marked `(private)`; `--public` leaves private tasks
-out. `roady task accept --all-done` leaves them out too: name them.
+out. With `--json` it is the other way round, because scripts pass on what they
+read: private tasks are in it only with `--private`, and otherwise a line on
+stderr says how many are missing. `roady task accept --all-done` leaves them out
+too: name them.
 
 - **Keep its id, title and text out of commits, branches and pull requests.**
   roady does not ask for a commit marker. Complete it with `--evidence <sha>`
