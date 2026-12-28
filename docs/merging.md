@@ -42,7 +42,8 @@ Everything is worked out before the first file is written. If writing fails, the
 conflicts are put back and you can run it again. Events recorded since git stopped stay in the log.
 
 A file you settled yourself counts once you `git add` it, and roady leaves it as
-it is. After `git merge --squash` git does not say what it merged by itself, so
+it is. `state.json` is the exception: the worktrees share the real one, and the
+file in the checkout only repeats it. After `git merge --squash` git does not say what it merged by itself, so
 roady compares only the files it stopped on.
 
 It refuses a result that does not hold: tasks that wait for each other, or for a

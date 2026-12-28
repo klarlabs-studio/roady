@@ -43,7 +43,7 @@ type ResolveResult struct {
 type mergeRepo interface {
 	ReadUnmerged() (*storage.Unmerged, error)
 	WriteMergedPlan(*planning.Plan) error
-	Snapshot() (undo func() error, err error)
+	Snapshot() (undo func(stateWritten bool) error, err error)
 	WriteMergedLog([]byte) error
 	StageMerged(names []string) error
 	Unstaged(name string) (bool, error)
@@ -166,10 +166,6 @@ func (m *merge) mergeStates() {
 	// SaveState compares with the file it replaces, which is ours.
 	state.Version = sides.Ours.Version
 	m.state, m.before = state, sides.Ours
-	m.writeState = m.writeState || !sameJSON(state.TaskStates, sides.Ours.TaskStates)
-	if len(conflicts) == 0 {
-		return
-	}
 	logged := planning.NewExecutionState("")
 	replay(logged, storage.ParseEvents(m.un.Log, true))
 	for _, c := range conflicts {
@@ -180,6 +176,7 @@ func (m *merge) mergeStates() {
 		}
 		m.result.Conflicts = append(m.result.Conflicts, c)
 	}
+	m.writeState = m.writeState || !sameJSON(state.TaskStates, sides.Ours.TaskStates)
 }
 
 // finishedWork keeps "done" honest: a task one side finished is not done with a
@@ -237,13 +234,14 @@ func (m *merge) write(audit domain.AuditLogger, actor string) error {
 	}
 	if err := m.writeFiles(); err != nil {
 		var stateErr error
-		if m.before != nil && m.state.Version != version {
+		saved := m.state != nil && m.state.Version != version
+		if saved {
 			// The worktrees share it, so it must not keep a merge that did not
 			// happen. Another process that has changed it since goes first.
 			m.before.Version = m.state.Version
 			stateErr = m.files.SaveState(m.before)
 		}
-		return errors.Join(fmt.Errorf("the merge is not finished, run it again: %w", err), stateErr, undo())
+		return errors.Join(fmt.Errorf("the merge is not finished, run it again: %w", err), stateErr, undo(saved))
 	}
 	// Only now: the log must not tell of a merge that did not happen.
 	err = m.record(audit, actor)

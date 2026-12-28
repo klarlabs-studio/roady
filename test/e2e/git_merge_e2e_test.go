@@ -711,3 +711,61 @@ func TestResolveDoesNotApproveUnseenWork(t *testing.T) {
 	}
 	c.settled("plan.json", "state.json")
 }
+
+// A project may keep the audit log out of git. Then there is nothing to stage
+// for it, and above all not the rest of the repository.
+func TestResolveStagesNothingElse(t *testing.T) {
+	c := newCheckout(t)
+	if err := os.WriteFile(filepath.Join(c.dir, ".gitignore"), []byte(".roady/events.jsonl\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code := filepath.Join(c.dir, "code.txt")
+	if err := os.WriteFile(code, []byte("one\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c.git("rm", "-q", "--cached", ".roady/events.jsonl")
+	c.commit("the log stays here")
+	c.git("switch", "-qc", "topic")
+	c.add("Topic", "topic-work")
+	c.commit("topic")
+	c.git("switch", "-q", "main")
+	c.add("Main", "main-work")
+	c.commit("main")
+	c.stops("merge", "topic")
+	if err := os.WriteFile(code, []byte("unfinished\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(c.dir, "secret.txt"), []byte("mine\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c.roady("git", "resolve")
+	if staged := c.git("diff", "--cached", "--name-only"); strings.Contains(staged, "code.txt") || strings.Contains(staged, "secret.txt") {
+		t.Errorf("staged somebody's files:\n%s", staged)
+	}
+}
+
+// Another worktree has started the task, and the other clone has finished it.
+// The checkout's state.json knows nothing of the first, so git merges it.
+func TestResolveSavesWhatTheLogSays(t *testing.T) {
+	c := newCheckout(t)
+	tree := checkout{t, filepath.Join(filepath.Dir(c.dir), "tree"), "ana"}
+	c.git("worktree", "add", "-q", tree.dir, "-b", "side")
+	other := checkout{t, filepath.Join(filepath.Dir(c.dir), "clone"), "ben"}
+	c.git("clone", "-q", c.dir, other.dir)
+	tree.roady("task", "start", "base-one")
+	other.roady("task", "start", "base-one")
+	other.roady("task", "complete", "base-one")
+	other.roady("edit", "base-two", "--title", "Their title")
+	other.commit("theirs")
+	c.roady("edit", "base-two", "--title", "Our title")
+	c.git("checkout", "-q", "--", ".roady/state.json")
+	c.commit("ours")
+	c.git("fetch", "-q", other.dir, "main")
+	c.stops("merge", "FETCH_HEAD")
+	if out := c.roady("git", "resolve", "--prefer", "ours"); !strings.Contains(out, "Both sides worked on base-one") {
+		t.Fatalf("no disagreement, so this proves nothing:\n%s", out)
+	}
+	if out := c.roady("task", "list", "--status", "done"); !strings.Contains(out, "base-one") {
+		t.Errorf("announced and not saved:\n%s", out)
+	}
+}

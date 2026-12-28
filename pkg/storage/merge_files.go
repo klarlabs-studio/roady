@@ -470,8 +470,9 @@ func withoutMarkers(log []byte) []byte {
 }
 
 // Snapshot keeps the project's files as they are in the checkout, conflicts
-// included. undo puts them back.
-func (r *FilesystemRepository) Snapshot() (undo func() error, err error) {
+// included. undo puts them back; state.json only when the merge has written it,
+// because otherwise what is there is another process's work.
+func (r *FilesystemRepository) Snapshot() (undo func(stateWritten bool) error, err error) {
 	before := map[string][]byte{}
 	for _, name := range []string{PlanFile, TasksFile, StateFile, EventsFile} {
 		data, err := r.readProjectFile(name)
@@ -482,9 +483,12 @@ func (r *FilesystemRepository) Snapshot() (undo func() error, err error) {
 			before[name] = data
 		}
 	}
-	return func() error {
+	return func(stateWritten bool) error {
 		var errs []error
 		for name, data := range before {
+			if name == StateFile && !stateWritten {
+				continue
+			}
 			path, err := r.ResolvePath(name)
 			if err == nil && name == EventsFile {
 				err = r.WriteMergedLog(data) // keeps what was recorded since
@@ -571,7 +575,7 @@ func (r *FilesystemRepository) Unstaged(name string) (bool, error) {
 // StageMerged tells git that these files of the project are resolved. It leaves
 // alone what git does not track, and refuses a file that still has a conflict.
 func (r *FilesystemRepository) StageMerged(names []string) error {
-	args := []string{"add", "--all", "--"}
+	var paths []string
 	for _, name := range names {
 		path, err := r.gitPath(name)
 		if err != nil {
@@ -591,8 +595,11 @@ func (r *FilesystemRepository) StageMerged(names []string) error {
 		if hasMarkers(data) {
 			return fmt.Errorf("%s still has a conflict: it could not be written", name)
 		}
-		args = append(args, path)
+		paths = append(paths, path)
 	}
-	_, err := r.git(args...)
+	if len(paths) == 0 {
+		return nil // without a path git would stage the whole repository
+	}
+	_, err := r.git(append([]string{"add", "--all", "--"}, paths...)...)
 	return err
 }
