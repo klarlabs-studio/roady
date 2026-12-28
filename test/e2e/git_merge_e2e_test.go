@@ -541,3 +541,62 @@ func TestResolveLeavesUnrelatedChangesAlone(t *testing.T) {
 		t.Errorf("staged somebody's unfinished change:\n%s", out)
 	}
 }
+
+// A step that fails puts the conflicts back, so the same command works later.
+func TestResolveCanRunAgain(t *testing.T) {
+	c := newCheckout(t)
+	other := checkout{t, filepath.Join(filepath.Dir(c.dir), "clone"), "ben"}
+	c.git("clone", "-q", c.dir, other.dir)
+	other.add("Ben", "ben-work")
+	other.roady("task", "start", "base-two")
+	other.commit("theirs")
+	c.add("Ana", "ana-work")
+	c.roady("task", "start", "base-one")
+	c.commit("ours")
+	c.git("fetch", "-q", other.dir, "main")
+	c.stops("merge", "FETCH_HEAD")
+	lock := filepath.Join(c.dir, ".git", "index.lock")
+	if err := os.WriteFile(lock, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := c.run(builtRoady, "git", "resolve"); err == nil || !strings.Contains(out, "run it again") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if err := os.Remove(lock); err != nil {
+		t.Fatal(err)
+	}
+	c.roady("git", "resolve")
+	c.settled("plan.json", "tasks.json", "state.json", "events.jsonl")
+	c.has("ben-work", "ana-work")
+	if out := c.roady("task", "list", "--status", "in_progress"); !strings.Contains(out, "base-one") || !strings.Contains(out, "base-two") {
+		t.Errorf("%s", out)
+	}
+}
+
+// Somebody changed and staged the file git had merged by itself.
+func TestResolveKeepsAStagedChange(t *testing.T) {
+	c := newCheckout(t)
+	c.git("switch", "-qc", "topic")
+	c.roady("edit", "base-one", "--label", "feature")
+	c.commit("feature")
+	c.git("switch", "-q", "main")
+	c.roady("edit", "base-one", "--label", "security")
+	c.commit("security")
+	c.stops("merge", "topic")
+	if left := c.git("diff", "--name-only", "--diff-filter=U"); strings.Contains(left, "plan.json") {
+		t.Skip("the plan stopped as well")
+	}
+	path := filepath.Join(c.dir, ".roady", "plan.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(strings.Replace(string(raw), "Base two", "My new title", 1)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c.git("add", ".roady/plan.json")
+	c.roady("git", "resolve", "--prefer", "ours")
+	if out := c.roady("task", "list"); !strings.Contains(out, "My new title") {
+		t.Errorf("the staged title is gone:\n%s", out)
+	}
+}

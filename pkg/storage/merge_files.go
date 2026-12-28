@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
@@ -131,14 +132,45 @@ func (m mergeSource) sides(name string) (s MergeSides[[]byte], known bool, err e
 				return s, false, err
 			}
 		}
-		s, err = m.r.readBlobs(name, blobs)
-		return s, true, err
+		if s, err = m.r.readBlobs(name, blobs); err != nil {
+			return s, false, err
+		}
+		if own, err := m.r.mergedByGit(name, s); own || err != nil {
+			return s, true, err
+		}
 	}
 	data, err := m.r.readProjectFile(name)
 	if err != nil && !os.IsNotExist(err) {
 		return s, false, err
 	}
 	return MergeSides[[]byte]{data, data, data}, false, nil
+}
+
+// mergedByGit reports whether the file is what git makes of the versions, and
+// not something staged since.
+func (r *FilesystemRepository) mergedByGit(name string, s MergeSides[[]byte]) (bool, error) {
+	now, err := r.readProjectFile(name)
+	if err != nil && !os.IsNotExist(err) {
+		return false, err
+	}
+	if bytes.Equal(now, s.Ours) || bytes.Equal(now, s.Theirs) {
+		return true, nil
+	}
+	dir, err := os.MkdirTemp("", "roady-merge-*")
+	if err != nil {
+		return false, err
+	}
+	defer func() { _ = os.RemoveAll(dir) }()
+	args := []string{"merge-file", "-p"}
+	for i, data := range [][]byte{s.Ours, s.Base, s.Theirs} {
+		path := filepath.Join(dir, strconv.Itoa(i))
+		if err := os.WriteFile(path, data, 0o600); err != nil {
+			return false, err
+		}
+		args = append(args, path)
+	}
+	merged, err := r.git(args...)
+	return err == nil && bytes.Equal(now, merged), nil // an error is a conflict
 }
 
 // plan reads plan.json and tasks.json together, because a task is in both.
@@ -151,7 +183,10 @@ func (m mergeSource) plan() (*MergeSides[*planning.Plan], error) {
 	if err != nil {
 		return nil, err
 	}
-	if (!plansKnown && !extrasKnown) || plans.Ours == nil || plans.Theirs == nil {
+	if plans.Ours == nil || plans.Theirs == nil {
+		return nil, fmt.Errorf("%s is missing on one side: put it back, or settle the other files by hand", PlanFile)
+	}
+	if !plansKnown && !extrasKnown {
 		return nil, nil
 	}
 	out := &MergeSides[*planning.Plan]{}
@@ -374,53 +409,75 @@ func unionLines(logs ...[]byte) []byte {
 	return out.Bytes()
 }
 
-// withoutMarkers drops the lines git puts between the versions of a conflict.
+// withoutMarkers drops what git adds to a log in conflict: its marker lines, and
+// the common version that some styles of conflict show too.
 func withoutMarkers(log []byte) []byte {
 	var out bytes.Buffer
+	base := false
 	for line := range bytes.Lines(log) {
-		marker := false
-		for _, m := range []string{"<<<<<<<", "|||||||", "=======", ">>>>>>>"} {
-			marker = marker || bytes.HasPrefix(line, []byte(m))
-		}
-		if !marker {
+		switch {
+		case bytes.HasPrefix(line, []byte("|||||||")):
+			base = true
+		case bytes.HasPrefix(line, []byte("=======")):
+			base = false
+		case bytes.HasPrefix(line, []byte("<<<<<<<")), bytes.HasPrefix(line, []byte(">>>>>>>")), base:
+		default:
 			out.Write(line)
 		}
 	}
 	return out.Bytes()
 }
 
+// Snapshot keeps the project's files as they are in the checkout, conflicts
+// included. undo puts them back.
+func (r *FilesystemRepository) Snapshot() (undo func() error, err error) {
+	before := map[string][]byte{}
+	for _, name := range []string{PlanFile, TasksFile, StateFile, EventsFile} {
+		data, err := r.readProjectFile(name)
+		if err != nil && !os.IsNotExist(err) {
+			return nil, err
+		}
+		if err == nil {
+			before[name] = data
+		}
+	}
+	return func() error {
+		var errs []error
+		for name, data := range before {
+			path, err := r.ResolvePath(name)
+			if err == nil && name == EventsFile {
+				err = r.WriteMergedLog(data) // keeps what was recorded since
+			} else if err == nil {
+				err = r.write(path, data)
+			}
+			errs = append(errs, err)
+		}
+		return errors.Join(errs...)
+	}, nil
+}
+
 // WriteMergedPlan writes plan.json and tasks.json over their conflicts, which
-// SavePlan cannot read past. undo puts back what was there.
-func (r *FilesystemRepository) WriteMergedPlan(p *planning.Plan) (undo func() error, err error) {
+// SavePlan cannot read past.
+func (r *FilesystemRepository) WriteMergedPlan(p *planning.Plan) error {
 	path, err := r.ResolvePath(PlanFile)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	extrasPath, err := r.ResolvePath(TasksFile)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	err = withFileLock(path, func() error {
-		previous, err := os.ReadFile(path) // #nosec G304 -- resolved by the repository
-		if err != nil {
-			return err
-		}
+	return withFileLock(path, func() error {
 		bare, extras := detachTaskExtras(p, nil)
 		data, err := json.MarshalIndent(bare, "", "  ")
 		if err != nil {
 			return fmt.Errorf("failed to marshal plan: %w", err)
 		}
-		undoExtras, err := writeTaskExtras(extrasPath, extras, r.write)
-		if err != nil {
+		if _, err := writeTaskExtras(extrasPath, extras, r.write); err != nil {
 			return err
 		}
-		if err := r.write(path, data); err != nil {
-			return errors.Join(err, undoExtras())
-		}
-		undo = func() error { return errors.Join(r.write(path, previous), undoExtras()) }
-		return nil
+		return r.write(path, data)
 	})
-	return undo, err
 }
 
 // WriteMergedLog writes the audit log over its conflicts. Recording an event

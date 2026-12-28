@@ -12,6 +12,12 @@ func mergePlan(tasks ...Task) *Plan {
 	return &Plan{ID: "p", SpecID: "s", ApprovalStatus: ApprovalApproved, Version: 3, Tasks: tasks}
 }
 
+// mergeBoth merges and looks whether the result holds.
+func mergeBoth(base, ours, theirs *Plan, prefer MergeSide) (*Plan, []MergeConflict, error) {
+	out, conflicts := MergePlans(base, ours, theirs, prefer)
+	return out, conflicts, out.CheckMerged()
+}
+
 func ids(p *Plan) string {
 	var out []string
 	for _, t := range p.Tasks {
@@ -45,7 +51,7 @@ func TestMergePlans(t *testing.T) {
 		"removed there, untouched here": {mergePlan(a, b), mergePlan(a, b), mergePlan(a), "a", nil, nil},
 		"removed there, changed here":   {mergePlan(a, b), mergePlan(a, with(b, func(t *Task) { t.Title = "B2" })), mergePlan(a), "a,b", nil, []string{"b removed"}},
 	} {
-		got, conflicts, err := MergePlans(tc.base, tc.ours, tc.theirs, "")
+		got, conflicts, err := mergeBoth(tc.base, tc.ours, tc.theirs, "")
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
 			continue
@@ -66,12 +72,12 @@ func TestMergePlans(t *testing.T) {
 func TestMergePrefers(t *testing.T) {
 	at := func(title string) *Plan { return mergePlan(Task{ID: "a", Title: title}) }
 	for side, want := range map[MergeSide]string{MergeOurs: "here", MergeTheirs: "there"} {
-		got, conflicts, err := MergePlans(at("before"), at("here"), at("there"), side)
+		got, conflicts, err := mergeBoth(at("before"), at("here"), at("there"), side)
 		if err != nil || len(conflicts) != 1 || got.Tasks[0].Title != want {
 			t.Errorf("%s: %+v %v %v", side, got, conflicts, err)
 		}
 	}
-	gone, _, err := MergePlans(at("before"), at("here"), mergePlan(), MergeTheirs)
+	gone, _, err := mergeBoth(at("before"), at("here"), mergePlan(), MergeTheirs)
 	if err != nil || len(gone.Tasks) != 0 {
 		t.Errorf("their removal was not taken: %+v %v", gone, err)
 	}
@@ -91,7 +97,7 @@ func TestMergeApproval(t *testing.T) {
 		"reopened there":                 {plan(ApprovalApproved, a), plan(ApprovalApproved, a), plan(ApprovalPending, a, b), ApprovalPending},
 		"rejected there":                 {plan(ApprovalPending, a), plan(ApprovalApproved, a, b), plan(ApprovalRejected, a), ApprovalPending},
 	} {
-		got, _, err := MergePlans(tc.base, tc.ours, tc.theirs, "")
+		got, _, err := mergeBoth(tc.base, tc.ours, tc.theirs, "")
 		if err != nil || got.ApprovalStatus != tc.want {
 			t.Errorf("%s: %s, want %s (%v)", name, got.ApprovalStatus, tc.want, err)
 		}
@@ -100,10 +106,10 @@ func TestMergeApproval(t *testing.T) {
 
 func TestMergeRefusesABrokenPlan(t *testing.T) {
 	a, b := Task{ID: "a"}, Task{ID: "b"}
-	if _, _, err := MergePlans(mergePlan(a, b), mergePlan(Task{ID: "a", DependsOn: []string{"b"}}, b), mergePlan(a, Task{ID: "b", DependsOn: []string{"a"}}), ""); err == nil {
+	if _, _, err := mergeBoth(mergePlan(a, b), mergePlan(Task{ID: "a", DependsOn: []string{"b"}}, b), mergePlan(a, Task{ID: "b", DependsOn: []string{"a"}}), ""); err == nil {
 		t.Error("each waits for the other")
 	}
-	if _, _, err := MergePlans(mergePlan(a, b), mergePlan(Task{ID: "a", DependsOn: []string{"b"}}, b), mergePlan(a), ""); err == nil || !strings.Contains(err.Error(), "b") {
+	if _, _, err := mergeBoth(mergePlan(a, b), mergePlan(Task{ID: "a", DependsOn: []string{"b"}}, b), mergePlan(a), ""); err == nil || !strings.Contains(err.Error(), "b") {
 		t.Errorf("a waits for a task the other side removed: %v", err)
 	}
 }
@@ -116,25 +122,25 @@ func TestMergeLabelsAndDecisions(t *testing.T) {
 	canceled := &Triage{Status: TriageCanceled, Since: late, CanceledBy: "ben", Reason: "no"}
 	task := func(tr *Triage, labels ...string) *Plan { return mergePlan(Task{ID: "a", Labels: labels, Triage: tr}) }
 
-	got, conflicts, err := MergePlans(task(nil, "Bug", "old"), task(nil, "Bug", "ui"), task(nil, "Feature", "old", "api"), "")
+	got, conflicts, err := mergeBoth(task(nil, "Bug", "old"), task(nil, "Bug", "ui"), task(nil, "Feature", "old", "api"), "")
 	if err != nil || len(conflicts) != 0 || !slices.Equal(got.Tasks[0].Labels, []string{"api", "Feature", "ui"}) {
 		t.Errorf("labels of both sides: %v %v %v", got.Tasks[0].Labels, conflicts, err)
 	}
-	got, conflicts, _ = MergePlans(task(nil, "Bug"), task(nil, "Feature"), task(nil, "Security"), MergeTheirs)
+	got, conflicts, _ = mergeBoth(task(nil, "Bug"), task(nil, "Feature"), task(nil, "Security"), MergeTheirs)
 	if len(conflicts) != 1 || !slices.Equal(got.Tasks[0].Labels, []string{"Security"}) {
 		t.Errorf("one of a group: %v %v", got.Tasks[0].Labels, conflicts)
 	}
-	got, conflicts, _ = MergePlans(task(inTriage()), task(accepted(late, "ana")), task(accepted(early, "ben")), "")
+	got, conflicts, _ = mergeBoth(task(inTriage()), task(accepted(late, "ana")), task(accepted(early, "ben")), "")
 	if len(conflicts) != 0 || got.Tasks[0].Triage.AcceptedBy != "ben" {
 		t.Errorf("accepted twice, the first counts: %+v %v", got.Tasks[0].Triage, conflicts)
 	}
-	_, conflicts, _ = MergePlans(task(inTriage()), task(accepted(late, "ana")), task(canceled), "")
+	_, conflicts, _ = mergeBoth(task(inTriage()), task(accepted(late, "ana")), task(canceled), "")
 	if len(conflicts) != 1 || conflicts[0].Field != "triage" {
 		t.Errorf("accepted here, declined there: %v", conflicts)
 	}
 
 	set := func(labels ...Label) *Plan { return &Plan{LabelSet: &LabelSet{Labels: labels}} }
-	got, conflicts, _ = MergePlans(set(), set(Label{Name: "ui"}), set(Label{Name: "api"}), "")
+	got, conflicts, _ = mergeBoth(set(), set(Label{Name: "ui"}), set(Label{Name: "api"}), "")
 	if len(conflicts) != 0 || len(got.LabelSet.Labels) != 2 {
 		t.Errorf("label definitions: %+v %v", got.LabelSet, conflicts)
 	}
@@ -170,12 +176,12 @@ func TestMergeTheSameTaskAddedTwice(t *testing.T) {
 		return &Plan{ID: "p", Tasks: []Task{{ID: "task-gh-1", Title: "T", Triage: &Triage{Status: TriageWaiting, Since: at, Needs: []string{NeedsPriority}, SnoozedUntil: snoozed}}}}
 	}
 	for _, sides := range [][2]*Plan{{plan(early, ""), plan(late, "")}, {plan(late, ""), plan(early, "")}} {
-		got, conflicts, err := MergePlans(&Plan{ID: "p"}, sides[0], sides[1], "")
+		got, conflicts, err := mergeBoth(&Plan{ID: "p"}, sides[0], sides[1], "")
 		if err != nil || len(conflicts) > 0 || !got.Tasks[0].Triage.Since.Equal(early) {
 			t.Errorf("%v %v %+v", err, conflicts, got.Tasks[0].Triage)
 		}
 	}
-	if _, conflicts, _ := MergePlans(&Plan{ID: "p"}, plan(early, "2027-01-01"), plan(late, "2027-02-01"), ""); len(conflicts) != 1 {
+	if _, conflicts, _ := mergeBoth(&Plan{ID: "p"}, plan(early, "2027-01-01"), plan(late, "2027-02-01"), ""); len(conflicts) != 1 {
 		t.Errorf("two days to snooze until: %v", conflicts)
 	}
 }
@@ -192,9 +198,9 @@ func TestMergeTakesEveryField(t *testing.T) {
 		}
 	}
 	base := &Plan{ID: "p", Tasks: []Task{{ID: "a"}}}
-	got, conflicts, err := MergePlans(base, base, &Plan{ID: "p", Tasks: []Task{theirs}}, "")
-	if err != nil || len(conflicts) > 0 || !sameValue(got.Tasks[0], theirs) {
-		t.Errorf("%v %v\n%+v", err, conflicts, got.Tasks[0])
+	got, conflicts := MergePlans(base, base, &Plan{ID: "p", Tasks: []Task{theirs}}, "")
+	if len(conflicts) > 0 || !sameValue(got.Tasks[0], theirs) {
+		t.Errorf("%v\n%+v", conflicts, got.Tasks[0])
 	}
 }
 
@@ -204,7 +210,7 @@ func TestMergeApprovalLooksAtTheWholePlan(t *testing.T) {
 	approved.ApprovalStatus = ApprovalApproved
 	moved.SpecID = "another"
 	for _, sides := range [][2]*Plan{{&approved, &moved}, {&moved, &approved}} {
-		got, _, err := MergePlans(base, sides[0], sides[1], "")
+		got, _, err := mergeBoth(base, sides[0], sides[1], "")
 		if err != nil || got.ApprovalStatus != ApprovalPending {
 			t.Errorf("approved for a spec nobody approved it for: %+v %v", got, err)
 		}
@@ -216,10 +222,21 @@ func TestMergeKeepsTwoReasonsApart(t *testing.T) {
 		return mergePlan(Task{ID: "a", Triage: &Triage{Status: TriageCanceled, Since: at, CanceledBy: "ana", Reason: reason}})
 	}
 	base := mergePlan(Task{ID: "a", Triage: inTriage()})
-	if _, conflicts, _ := MergePlans(base, plan("out of scope", triageDay), plan("done elsewhere", triageDay.Add(time.Hour)), ""); len(conflicts) != 1 {
+	if _, conflicts, _ := mergeBoth(base, plan("out of scope", triageDay), plan("done elsewhere", triageDay.Add(time.Hour)), ""); len(conflicts) != 1 {
 		t.Errorf("%v", conflicts)
 	}
-	if got, conflicts, _ := MergePlans(base, plan("no", triageDay.Add(time.Hour)), plan("no", triageDay), ""); len(conflicts) != 0 || !got.Tasks[0].Triage.Since.Equal(triageDay) {
+	if got, conflicts, _ := mergeBoth(base, plan("no", triageDay.Add(time.Hour)), plan("no", triageDay), ""); len(conflicts) != 0 || !got.Tasks[0].Triage.Since.Equal(triageDay) {
 		t.Errorf("%v %+v", conflicts, got.Tasks[0].Triage)
+	}
+}
+
+// Each side is fine, and together a label has no group.
+func TestMergeRefusesALabelWithoutItsGroup(t *testing.T) {
+	theme := LabelGroup{Name: "Theme"}
+	plan := func(groups []LabelGroup, labels ...Label) *Plan {
+		return &Plan{LabelSet: &LabelSet{Groups: groups, Labels: labels}}
+	}
+	if _, _, err := mergeBoth(plan([]LabelGroup{theme}), plan(nil), plan([]LabelGroup{theme}, Label{Name: "ui", Group: "Theme"}), ""); err == nil || !strings.Contains(err.Error(), "Theme") {
+		t.Error(err)
 	}
 }

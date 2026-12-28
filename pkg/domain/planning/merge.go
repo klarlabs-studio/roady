@@ -140,7 +140,7 @@ func mergeList[T any](m *merger, kind string, name func(T) string, base, ours, t
 // its tasks. base is the version both came from, nil when there is none. The
 // result settles conflicts for prefer, or for ours; it is only good to keep
 // when there are none or a side was preferred.
-func MergePlans(base, ours, theirs *Plan, prefer MergeSide) (*Plan, []MergeConflict, error) {
+func MergePlans(base, ours, theirs *Plan, prefer MergeSide) (*Plan, []MergeConflict) {
 	m := &merger{prefer: prefer}
 	if base == nil {
 		base = &Plan{}
@@ -158,23 +158,31 @@ func MergePlans(base, ours, theirs *Plan, prefer MergeSide) (*Plan, []MergeConfl
 	if out.Tasks == nil {
 		out.Tasks = []Task{}
 	}
-	return &out, m.conflicts, checkMerged(&out, ours, theirs)
+	return &out, m.conflicts
 }
 
-// checkMerged reports what neither side had on its own: a task that waits for
-// one the other side removed, and tasks that wait for each other.
-func checkMerged(out, ours, theirs *Plan) error {
-	has := func(p *Plan, id string) bool {
-		return slices.ContainsFunc(p.Tasks, func(t Task) bool { return t.ID == id })
+// CheckMerged reports what two versions that are fine can make together: a task
+// that waits for one the other side removed, tasks that wait for each other,
+// and a label in a group the other side removed.
+func (p *Plan) CheckMerged() error {
+	has := map[string]bool{}
+	for _, t := range p.Tasks {
+		has[t.ID] = true
 	}
-	for _, t := range out.Tasks {
+	for _, t := range p.Tasks {
 		for _, dep := range t.LocalDependencies() {
-			if !has(out, dep) && (has(ours, dep) || has(theirs, dep)) {
-				return fmt.Errorf("%s depends on %s, which the other side removed", t.ID, dep)
+			if !has[dep] {
+				return fmt.Errorf("%s depends on %s, which is not in the plan", t.ID, dep)
 			}
 		}
 	}
-	return out.ValidateDAG()
+	set := p.labelSet()
+	for _, l := range set.Labels {
+		if l.Group != "" && set.group(l.Group) < 0 {
+			return fmt.Errorf("the label %q is in the group %q, which is not defined", l.Name, l.Group)
+		}
+	}
+	return p.ValidateDAG()
 }
 
 // mergeApproval approves only what a person has seen: both sides are
@@ -300,7 +308,7 @@ func sameDecision(a, b Triage) bool {
 func FinishedWithAnotherCheck(merged *Plan, state *ExecutionState, ours, theirs MergedSide) []MergeConflict {
 	var out []MergeConflict
 	for _, t := range merged.Tasks {
-		if !state.GetTaskStatus(t.ID).IsComplete() || ours.finished(t) || theirs.finished(t) {
+		if !state.GetTaskStatus(t.ID).IsComplete() || ours.finished(t) || theirs.finished(t) || ours.check(t.ID) == theirs.check(t.ID) {
 			continue
 		}
 		out = append(out, MergeConflict{Item: t.ID, Field: "check of finished work", Ours: ours.check(t.ID), Theirs: theirs.check(t.ID)})
@@ -308,16 +316,14 @@ func FinishedWithAnotherCheck(merged *Plan, state *ExecutionState, ours, theirs 
 	return out
 }
 
-// MergedSide is what one side of a merge says about the work.
+// MergedSide is what one side of a merge says about the work. State is nil when
+// it is not known what this side finished; then nothing counts for it.
 type MergedSide struct {
 	Plan  *Plan
 	State *ExecutionState
 }
 
 func (s MergedSide) task(id string) (Task, bool) {
-	if s.Plan == nil {
-		return Task{}, false
-	}
 	i := slices.IndexFunc(s.Plan.Tasks, func(t Task) bool { return t.ID == id })
 	if i < 0 {
 		return Task{}, false
