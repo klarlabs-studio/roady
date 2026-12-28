@@ -59,6 +59,11 @@ type FilesystemRepository struct {
 	root        string
 	subProject  string // empty = root project; otherwise stored under .roady/projects/<name>/
 	retryConfig retry.Config
+
+	// For the private tasks of a project (private_store.go): where they are,
+	// and the repository they belong to.
+	privateDir string
+	publicRepo *FilesystemRepository
 }
 
 // NewFilesystemRepository returns a repository scoped to the root project
@@ -109,6 +114,9 @@ func (r *FilesystemRepository) IsSubProject() bool {
 // <root>/.roady/projects/<name>. These folders may be links: that is how a plan
 // is kept outside the repository. Only the files in them may not.
 func (r *FilesystemRepository) ProjectBase() string {
+	if r.IsPrivate() {
+		return r.privateDir
+	}
 	base := filepath.Join(r.root, RoadyDir)
 	if r.subProject == "" {
 		return base
@@ -175,7 +183,7 @@ func (r *FilesystemRepository) SaveSpec(s *spec.ProductSpec) error {
 		return fmt.Errorf("failed to marshal spec: %w", err)
 	}
 
-	return withFileLock(path, func() error { return writeFileAtomic(path, data, 0o600) })
+	return withFileLock(path, func() error { return r.write(path, data) })
 }
 
 func (r *FilesystemRepository) LoadSpec() (*spec.ProductSpec, error) {
@@ -213,7 +221,7 @@ func (r *FilesystemRepository) SaveSpecLock(s *spec.ProductSpec) error {
 		return fmt.Errorf("failed to marshal spec lock: %w", err)
 	}
 
-	return withFileLock(path, func() error { return writeFileAtomic(path, data, 0o600) })
+	return withFileLock(path, func() error { return r.write(path, data) })
 }
 
 func (r *FilesystemRepository) LoadSpecLock() (*spec.ProductSpec, error) {

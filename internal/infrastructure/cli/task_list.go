@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -17,6 +18,8 @@ var (
 	taskListSortDue bool
 	taskListLabels  []string
 	taskListNoLabel []string
+	taskListPublic  bool
+	taskListPrivate bool
 )
 
 // taskListCmd is the command agents reach for first. Before it existed,
@@ -43,10 +46,18 @@ var taskListCmd = &cobra.Command{
 		if status == "" {
 			status = "all"
 		}
+		var private []project.TaskSummary
+		if !taskListPublic {
+			if private, err = privateTasks(ctx, services.Workspace, cmd.ErrOrStderr(), taskListPrivate); err != nil {
+				return err
+			}
+		}
 		tasks, err := services.Plan.GetTaskSummaries(ctx)
-		if err != nil {
+		onlyPrivate := len(private) > 0 && (!taskQueryJSON || taskListPrivate) && errors.Is(err, project.ErrNoPlan)
+		if err != nil && !onlyPrivate {
 			return MapError(fmt.Errorf("list tasks: %w", err))
 		}
+		tasks = append(tasks, private...)
 		if tasks, err = project.SelectTasks(tasks, status, ""); err != nil {
 			return err
 		}
@@ -55,6 +66,9 @@ var taskListCmd = &cobra.Command{
 			return err
 		}
 		tasks = project.SelectByLabels(tasks, filter)
+		if taskQueryJSON && !taskListPrivate {
+			tasks = leaveOutPrivate(tasks, cmd.ErrOrStderr())
+		}
 		total := len(tasks)
 		if taskListLimit > 0 && total > taskListLimit {
 			tasks = tasks[:taskListLimit]
@@ -67,6 +81,9 @@ var taskListCmd = &cobra.Command{
 		_, _ = fmt.Fprintf(out, "%s: %d\n", title, total)
 		for _, t := range tasks {
 			title := t.Title
+			if t.Private {
+				title += " (private)"
+			}
 			if labels := planning.FormatLabels(t.Labels); labels != "" {
 				title += " " + labels
 			}
@@ -88,10 +105,13 @@ var taskListCmd = &cobra.Command{
 func init() {
 	taskListCmd.Flags().StringVar(&taskListStatus, "status", "all", "all, open (neither done nor canceled), ready, triage, backlog, todo, in_progress, blocked, done, verified, accepted, unverified, canceled or unassigned; several with commas")
 	taskListCmd.Flags().IntVar(&taskListLimit, "limit", 50, "Show at most this many (0 for all)")
-	taskListCmd.Flags().BoolVar(&taskQueryJSON, "json", false, "Output in JSON format")
+	taskListCmd.Flags().BoolVar(&taskQueryJSON, "json", false, "Output as a JSON array; private tasks only with --private, else stderr says how many are left out")
 	taskListCmd.Flags().StringVar(&taskListDue, "due", "", "Filter unfinished tasks by deadline: upcoming or overdue")
 	taskListCmd.Flags().BoolVar(&taskListSortDue, "sort-due", false, "Sort by earliest deadline, with undated tasks last")
 	taskListCmd.Flags().StringSliceVar(&taskListLabels, "label", nil, "Only tasks with all of these labels")
 	taskListCmd.Flags().StringSliceVar(&taskListNoLabel, "no-label", nil, "Only tasks with none of these labels")
+	taskListCmd.Flags().BoolVar(&taskListPublic, "public", false, "Leave out private tasks")
+	taskListCmd.Flags().BoolVar(&taskListPrivate, "private", false, "With --json: include private tasks (the text always has them)")
+	taskListCmd.MarkFlagsMutuallyExclusive("public", "private")
 	taskCmd.AddCommand(taskListCmd)
 }

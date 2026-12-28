@@ -72,12 +72,12 @@ func (r *FilesystemRepository) writePlan(p *planning.Plan) error {
 			p.Version--
 			return fmt.Errorf("failed to marshal plan: %w", err)
 		}
-		undo, err := writeTaskExtras(extrasPath, extras)
+		undo, err := writeTaskExtras(extrasPath, extras, r.write)
 		if err != nil {
 			p.Version--
 			return err
 		}
-		if err := writeFileAtomic(path, data, 0o600); err != nil {
+		if err := r.write(path, data); err != nil {
 			p.Version--
 			return errors.Join(err, undo())
 		}
@@ -131,6 +131,17 @@ func (r *FilesystemRepository) LoadPlan() (*planning.Plan, error) {
 	}
 	if err := attachTaskExtras(&p, extras); err != nil {
 		return nil, err
+	}
+	if r.IsPrivate() {
+		// The labels are the project's; private tasks define none.
+		public, err := r.publicRepo.LoadPlan()
+		if err != nil {
+			return nil, err
+		}
+		p.LabelSet = nil
+		if public != nil {
+			p.LabelSet = public.LabelSet
+		}
 	}
 
 	return &p, nil

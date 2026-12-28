@@ -176,7 +176,7 @@ func oneLine(v any) (string, error) {
 // writeTaskExtras writes the file when there is something to keep and it
 // differs from what is there. The returned undo puts the previous content
 // back, for when the plan it belongs to could not be written.
-func writeTaskExtras(path string, x *taskExtras) (undo func() error, err error) {
+func writeTaskExtras(path string, x *taskExtras, write func(string, []byte) error) (undo func() error, err error) {
 	unchanged := func() error { return nil }
 	if x == nil {
 		return unchanged, nil
@@ -192,13 +192,13 @@ func writeTaskExtras(path string, x *taskExtras) (undo func() error, err error) 
 	if readErr == nil && bytes.Equal(previous, data) {
 		return unchanged, nil
 	}
-	if err := writeFileAtomic(path, data, 0o600); err != nil {
+	if err := write(path, data); err != nil {
 		return nil, fmt.Errorf("write %s: %w", TasksFile, err)
 	}
 	return func() error {
 		if os.IsNotExist(readErr) {
 			return os.Remove(path)
 		}
-		return writeFileAtomic(path, previous, 0o600)
+		return write(path, previous)
 	}, nil
 }

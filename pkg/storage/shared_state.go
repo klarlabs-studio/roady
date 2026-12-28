@@ -84,6 +84,9 @@ func readGitdirFile(path string) (string, bool) {
 // sharedStatePath returns where this project's shared state lives, or ""
 // when state stays in the checkout: outside git, or turned off by policy.
 func (r *FilesystemRepository) sharedStatePath() string {
+	if r.IsPrivate() {
+		return "" // already in one place for every clone
+	}
 	if cfg, err := r.LoadPolicy(); err == nil && cfg != nil && cfg.SharedState != nil && !*cfg.SharedState {
 		return ""
 	}
@@ -116,6 +119,9 @@ func (r *FilesystemRepository) StateLocation() (path string, shared bool) {
 // the repository's worktrees, or kept in this checkout, and whether the
 // repository has remotes (so clones that do not share them may exist).
 func (r *FilesystemRepository) CoordinationScope() planning.CoordinationScope {
+	if r.IsPrivate() {
+		return planning.CoordinationScope{Shared: true} // every clone on this machine
+	}
 	if r.sharedStatePath() == "" {
 		return planning.CoordinationScope{}
 	}

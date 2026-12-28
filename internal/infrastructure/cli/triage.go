@@ -96,7 +96,7 @@ func triageAction(use, short, done string, build func(*planning.Plan, string) (a
 		Short: short,
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			ws, plan, err := loadEditPlan()
+			ws, plan, err := loadEditPlanFor(args[0])
 			if err != nil {
 				return err
 			}

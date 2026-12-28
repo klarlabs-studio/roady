@@ -27,19 +27,12 @@ func createTaskCommand(use, short, event string) *cobra.Command {
 		Short: short,
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			cwd, cErr := getProjectRoot()
-			if cErr != nil {
-				return fmt.Errorf("resolve project path: %w", cErr)
-			}
-			workspace, err := workspaceFor(cwd)
+			taskID := args[0]
+			workspace, err := workspaceForTask(taskID)
 			if err != nil {
 				return err
 			}
-			repo := workspace.Repo
-			audit := workspace.Audit
-			policy := application.NewPolicyService(repo)
-			service := application.NewTaskService(repo, audit, policy)
-			taskID := args[0]
+			service := taskServiceFor(workspace)
 			if override != "" && claimEvents[event] {
 				// A person moving a task someone else holds; audited with
 				// the reason and the holder overridden.
@@ -122,15 +115,11 @@ fields it changed, every transition and check its own event, so the history
 is complete even though plan.json only holds the latest shape.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		root, err := getProjectRoot()
-		if err != nil {
-			return fmt.Errorf("resolve project path: %w", err)
-		}
-		ws, err := workspaceFor(root)
+		ws, err := workspaceForTask(args[0])
 		if err != nil {
 			return err
 		}
-		svc := application.NewTaskService(ws.Repo, ws.Audit, application.NewPolicyService(ws.Repo))
+		svc := taskServiceFor(ws)
 		entries, err := svc.TaskHistory(args[0])
 		if err != nil {
 			return MapError(err)
@@ -160,15 +149,11 @@ completes, blocks or stops a claimed task; a person can act on someone
 else's with --override "<reason>", which is audited.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		root, err := getProjectRoot()
-		if err != nil {
-			return fmt.Errorf("resolve project path: %w", err)
-		}
-		ws, err := workspaceFor(root)
+		ws, err := workspaceForTask(args[0])
 		if err != nil {
 			return err
 		}
-		svc := application.NewTaskService(ws.Repo, ws.Audit, application.NewPolicyService(ws.Repo))
+		svc := taskServiceFor(ws)
 		actor := resolveCurrentOwner(gitConfigUserName)
 		lease, err := svc.RenewClaim(args[0], actor)
 		if err != nil {

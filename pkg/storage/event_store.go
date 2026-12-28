@@ -25,6 +25,7 @@ type FileEventStore struct {
 	path     string
 	basePath string
 	lastHash string
+	private  bool // the log of private tasks, which may name them
 }
 
 // NewFileEventStore creates a new file-based event store.
@@ -75,8 +76,10 @@ func (s *FileEventStore) Append(event *events.BaseEvent) (err error) {
 	if err != nil {
 		return fmt.Errorf("marshal event: %w", err)
 	}
-	if err := planning.RefusePrivate(filepath.Base(s.path), data); err != nil {
-		return err
+	if !s.private {
+		if err := planning.RefusePrivate(filepath.Base(s.path), data); err != nil {
+			return err
+		}
 	}
 
 	// Open file in append mode with restricted permissions

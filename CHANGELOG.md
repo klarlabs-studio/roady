@@ -49,6 +49,10 @@ add "Crash" --priority high --label bug --accept`.
   `roady_status` do the same. Labels do not reopen the plan's approval. They
   are stored in `.roady/tasks.json`, so an older roady that rewrites the plan
   cannot lose them ([ADR 0004](docs/adr/0004-tasks-and-labels.md)).
+- **Private tasks.** `roady add --private` keeps a task in your data directory,
+  where git never sees it. `roady task …`, `roady edit` and `roady triage` take
+  its id, and `roady task list` shows it, marked `(private)`
+  ([docs/private-tasks.md](docs/private-tasks.md)).
 - **`roady task list --status open`** lists everything not done yet.
 - **`roady capture FILE`** reads the file, like `--file FILE`; `-` is stdin.
 

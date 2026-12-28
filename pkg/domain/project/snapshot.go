@@ -51,6 +51,8 @@ type TaskSummary struct {
 	// Accepted is a done task a person took as done without verification.
 	Accepted bool
 	Labels   []string `json:"labels,omitempty"`
+	// Private: it is kept outside the repository.
+	Private bool `json:"private,omitempty"`
 }
 
 // GetProjectSnapshot returns a consistent snapshot of the current project state.

@@ -24,7 +24,7 @@ func (s *TaskService) AcceptFinished(ctx context.Context, taskIDs []string, allD
 	if reason == "" {
 		return nil, fmt.Errorf("accepting without verification needs a reason; it is recorded in the audit trail")
 	}
-	if err := planning.RefusePrivateText(actor, reason); err != nil {
+	if err := refusePrivateText(s.repo, actor, reason); err != nil {
 		return nil, err
 	}
 	if allDone == (len(taskIDs) > 0) {

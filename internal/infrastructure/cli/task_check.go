@@ -20,7 +20,7 @@ var taskCheckCmd = &cobra.Command{
 	Use:   "check <task-id>",
 	Short: "Run a task's acceptance check and record the result as evidence",
 	Long: `Run the acceptance check defined for a task (its requirement's "check" in
-spec.yaml) and record the result — pass or fail, exit code, commit, and the tail
+spec.yaml, or its own from --check-run or --check-manual) and record the result — pass or fail, exit code, commit, and the tail
 of the output — on the task and in the audit log.
 
 A "run" check executes its command in the project root; exit status 0 passes.
@@ -30,15 +30,11 @@ A "manual" check is a person's confirmation: pass --confirm to record it.
 command is for checking progress before then.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		root, err := getProjectRoot()
-		if err != nil {
-			return fmt.Errorf("resolve project path: %w", err)
-		}
-		workspace, err := workspaceFor(root)
+		workspace, err := workspaceForTask(args[0])
 		if err != nil {
 			return err
 		}
-		service := application.NewTaskService(workspace.Repo, workspace.Audit, application.NewPolicyService(workspace.Repo))
+		service := taskServiceFor(workspace)
 		actor := resolveCurrentOwner(gitConfigUserName)
 		if actor == "" {
 			actor = "unknown-human"

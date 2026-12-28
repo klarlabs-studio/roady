@@ -65,7 +65,11 @@ func (s *TaskService) ensureEvidence(taskID string) error {
 		}
 	}
 	if !hasLinkedCommit(state.TaskStates[taskID]) {
-		missing = append(missing, "linked commit (commit with [roady:"+taskID+"] and run `roady git sync`, or complete it with --evidence <sha>)")
+		how := "commit with [roady:" + taskID + "] and run `roady git sync`, or complete it with --evidence <sha>"
+		if isPrivate(s.repo) {
+			how = "complete it with --evidence <sha>; a commit must not name a private task"
+		}
+		missing = append(missing, "linked commit ("+how+")")
 	}
 	if len(missing) == 0 {
 		return nil
@@ -84,7 +88,7 @@ func (s *TaskService) VerifyWithOverride(ctx context.Context, taskID, actor, rea
 	if strings.TrimSpace(reason) == "" {
 		return fmt.Errorf("an override needs a reason; it is recorded in the audit trail")
 	}
-	if err := planning.RefusePrivateText(actor, reason); err != nil {
+	if err := refusePrivateText(s.repo, actor, reason); err != nil {
 		return err
 	}
 	if ctx == nil {
