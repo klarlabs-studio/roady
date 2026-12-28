@@ -38,7 +38,7 @@ type taskExtra struct {
 
 // readTaskExtras returns the stored extras, nil when there are none.
 func readTaskExtras(path string) (*taskExtras, error) {
-	data, err := os.ReadFile(path) // #nosec G304 -- Path is resolved and validated via ResolvePath
+	data, err := readOwn(path)
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
@@ -189,7 +189,7 @@ func writeTaskExtras(path string, x *taskExtras, write func(string, []byte) erro
 	if err != nil {
 		return nil, fmt.Errorf("marshal %s: %w", TasksFile, err)
 	}
-	previous, readErr := os.ReadFile(path) // #nosec G304 -- as above
+	previous, readErr := readOwn(path)
 	if readErr != nil && !os.IsNotExist(readErr) {
 		return nil, fmt.Errorf("read %s: %w", TasksFile, readErr)
 	}

@@ -195,8 +195,7 @@ func (r *FilesystemRepository) LoadSpec() (*spec.ProductSpec, error) {
 			return nil, err
 		}
 
-		// #nosec G304 -- Path is resolved and validated via resolvePath
-		data, err := os.ReadFile(path)
+		data, err := readOwn(path)
 		if err != nil {
 			return nil, fmt.Errorf("failed to read spec file: %w", err)
 		}
@@ -230,8 +229,7 @@ func (r *FilesystemRepository) LoadSpecLock() (*spec.ProductSpec, error) {
 		return nil, err
 	}
 
-	// #nosec G304 -- Path is resolved and validated via ResolvePath
-	data, err := os.ReadFile(path)
+	data, err := readOwn(path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read spec lock file: %w", err)
 	}

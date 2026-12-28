@@ -259,7 +259,7 @@ func (m mergeSource) state() (*MergeSides[*planning.ExecutionState], error) {
 		return nil, err
 	}
 	if path, shared := m.r.StateLocation(); shared && known {
-		data, err := os.ReadFile(path) // #nosec G304 -- resolved by the repository
+		data, err := readOwn(path)
 		if err == nil {
 			raw.Ours = data
 		} else if !os.IsNotExist(err) {
@@ -350,12 +350,7 @@ func (r *FilesystemRepository) readProjectFile(name string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	f, err := openOwn(path, os.O_RDONLY)
-	if err != nil {
-		return nil, err
-	}
-	defer func() { _ = f.Close() }()
-	return io.ReadAll(f)
+	return readOwn(path)
 }
 
 func (r *FilesystemRepository) readBlobs(name string, blobs [3]string) (MergeSides[[]byte], error) {
@@ -624,7 +619,7 @@ func (r *FilesystemRepository) Unstaged(name string) (bool, error) {
 // does that too, but goes on when it fails, and this copy will be committed.
 func (r *FilesystemRepository) copyState() error {
 	shared, _ := r.StateLocation()
-	data, err := os.ReadFile(shared) // #nosec G304 -- resolved by the repository
+	data, err := readOwn(shared)
 	if err != nil {
 		return err
 	}

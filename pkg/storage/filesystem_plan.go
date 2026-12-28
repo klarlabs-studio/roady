@@ -47,14 +47,15 @@ func (r *FilesystemRepository) writePlan(p *planning.Plan) error {
 	// now happen under the lock, as for state.json, and the file is replaced
 	// atomically so a reader never sees half of it.
 	return withFileLock(path, func() error {
-		// #nosec G304 -- Path is resolved and validated via ResolvePath
-		if existing, err := os.ReadFile(path); err == nil {
+		if existing, err := readOwn(path); err == nil {
 			var disk struct {
 				Version int `json:"version"`
 			}
 			if jsonErr := json.Unmarshal(existing, &disk); jsonErr == nil && disk.Version != p.Version {
 				return &planning.ConflictError{Expected: p.Version, Actual: disk.Version}
 			}
+		} else if !os.IsNotExist(err) {
+			return fmt.Errorf("failed to read plan file: %w", err)
 		}
 		stored, err := readTaskExtras(extrasPath)
 		if err != nil {
@@ -107,8 +108,7 @@ func (r *FilesystemRepository) LoadPlan() (*planning.Plan, error) {
 		return nil, err
 	}
 
-	// #nosec G304 -- Path is resolved and validated via resolvePath
-	data, err := os.ReadFile(path)
+	data, err := readOwn(path)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return nil, nil // Return nil, nil to indicate no plan exists yet

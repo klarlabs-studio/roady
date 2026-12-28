@@ -64,8 +64,7 @@ func (r *FilesystemRepository) loadEvents(dedupe bool) ([]domain.Event, error) {
 		return nil, err
 	}
 
-	// #nosec G304 -- Path is resolved and validated via resolvePath
-	data, err := os.ReadFile(path)
+	data, err := readOwn(path)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return []domain.Event{}, nil

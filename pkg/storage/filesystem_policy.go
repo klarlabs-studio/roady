@@ -19,8 +19,7 @@ func (r *FilesystemRepository) LoadPolicy() (*domain.PolicyConfig, error) {
 		return nil, err
 	}
 
-	// #nosec G304 -- Path is resolved and validated via ResolvePath
-	data, err := os.ReadFile(path)
+	data, err := readOwn(path)
 	if err != nil {
 		if os.IsNotExist(err) {
 			return &domain.PolicyConfig{MaxWIP: 3, AllowAI: true}, nil // Default

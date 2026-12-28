@@ -71,6 +71,8 @@ add "Crash" --priority high --label bug --accept`.
 
 ### Changed
 
+- **The files in `.roady` have to be ordinary files.** When one is a link,
+  every command names it and stops.
 - **Commands refuse arguments they do not take.** 30 commands dropped them
   without a word; `roady mcp <path>` for one served another project than the
   one named.

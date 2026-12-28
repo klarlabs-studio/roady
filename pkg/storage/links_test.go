@@ -3,6 +3,7 @@ package storage_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/felixgeelhaar/roady/pkg/domain"
@@ -26,19 +27,18 @@ func TestNothingIsWrittenThroughALink(t *testing.T) {
 		return store.Append(&events.BaseEvent{Type: "x"})
 	}
 	for name, c := range map[string]struct {
-		file    string
-		write   func(*storage.FilesystemRepository) error
-		refused bool // otherwise the link is replaced
+		file  string
+		write func(*storage.FilesystemRepository) error
 	}{
-		"spec lock file":  {"spec.yaml.lock", saveSpec, true},
-		"plan lock file":  {"plan.json.lock", savePlan, true},
-		"state lock file": {"state.json.lock", saveState, true},
-		"event store":     {"events.jsonl", appendEvent, true},
-		"recorded event":  {"events.jsonl", func(r *storage.FilesystemRepository) error { return r.RecordEvent(domain.Event{ID: "x"}) }, true},
-		"spec":            {"spec.yaml", saveSpec, false},
-		"plan":            {"plan.json", savePlan, false},
-		"state":           {"state.json", saveState, false},
-		"policy":          {"policy.yaml", savePolicy, false},
+		"spec lock file":  {"spec.yaml.lock", saveSpec},
+		"plan lock file":  {"plan.json.lock", savePlan},
+		"state lock file": {"state.json.lock", saveState},
+		"event store":     {"events.jsonl", appendEvent},
+		"recorded event":  {"events.jsonl", func(r *storage.FilesystemRepository) error { return r.RecordEvent(domain.Event{ID: "x"}) }},
+		"spec":            {"spec.yaml", saveSpec},
+		"plan":            {"plan.json", savePlan},
+		"state":           {"state.json", saveState},
+		"policy":          {"policy.yaml", savePolicy},
 	} {
 		for _, exists := range []bool{true, false} {
 			repo := storage.NewFilesystemRepository(t.TempDir())
@@ -54,7 +54,7 @@ func TestNothingIsWrittenThroughALink(t *testing.T) {
 			if err := os.Symlink(target, filepath.Join(repo.ProjectBase(), c.file)); err != nil {
 				t.Skip("no links here:", err)
 			}
-			if err := c.write(repo); (err != nil) != c.refused {
+			if err := c.write(repo); err == nil || !strings.Contains(err.Error(), "not an ordinary file") {
 				t.Errorf("%s (target exists: %v): %v", name, exists, err)
 			}
 			raw, err := os.ReadFile(target) // #nosec G304 -- the test's own file
