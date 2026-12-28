@@ -57,6 +57,11 @@ func TestTheRoadmapStaysInTheProject(t *testing.T) {
 	if err := render("new.md"); err != nil {
 		t.Errorf("a new file in the project: %v", err)
 	}
+	for _, args := range [][]string{nil, {"--check"}} {
+		if err := render("docs/roadmap.md", args...); err == nil || !strings.Contains(err.Error(), string(filepath.Separator)+"docs does not exist") {
+			t.Errorf("a missing folder %v: %v", args, err)
+		}
+	}
 	if err := os.Mkdir(filepath.Join(dir, "docs"), 0o750); err != nil {
 		t.Fatal(err)
 	}

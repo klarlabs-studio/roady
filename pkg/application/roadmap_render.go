@@ -210,7 +210,8 @@ func RoadmapInProject(root, path string) error {
 	info, err := dir.Stat(rel)
 	switch {
 	case os.IsNotExist(err):
-		if _, err := dir.Lstat(rel); err == nil {
+		// An ordinary file here is one another render has just made.
+		if info, err := dir.Lstat(rel); err == nil && info.Mode()&os.ModeSymlink != 0 {
 			return fmt.Errorf("the roadmap %s is a link to a missing file", path)
 		}
 	case err != nil:
@@ -229,6 +230,9 @@ func RoadmapInProject(root, path string) error {
 // folder of path may still be reached through links.
 func notInGit(root, path string) error {
 	folder, err := filepath.EvalSymlinks(filepath.Dir(path))
+	if os.IsNotExist(err) {
+		return fmt.Errorf("the roadmap's folder %s does not exist; create it first", filepath.Dir(path))
+	}
 	if err != nil {
 		return err
 	}
