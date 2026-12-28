@@ -29,9 +29,6 @@ type ResolveResult struct {
 	// Conflicts are what both sides changed differently. Nothing is written
 	// while one is open.
 	Conflicts []planning.MergeConflict `json:"conflicts,omitempty"`
-	// FromLog are the tasks both sides worked on; their state is what the
-	// audit log of both sides says.
-	FromLog []string `json:"from_log,omitempty"`
 	// Reopened are tasks one side had finished with a check that lost.
 	Reopened []string `json:"reopened,omitempty"`
 	// Others are unmerged files a person has to look at.
@@ -148,6 +145,7 @@ func (m *merge) read() (err error) {
 	} else {
 		m.mergeStates()
 	}
+	m.otherIssues(conflicts)
 	m.finishedWork()
 	// The decisions that came with the plan need their markers.
 	if m.state != nil && m.state.MarkUndecided(m.plan) {
@@ -179,29 +177,48 @@ func samePlan(a, b *planning.Plan) bool {
 		sameJSON(a.Tasks, b.Tasks) && sameJSON(a.LabelSet, b.LabelSet)
 }
 
-// mergeStates merges the state. A task both sides worked on gets the state
-// the log of both sides leads to, as `roady state rebuild` would give it. When
-// another worktree has gone on with it since, no log here tells of that.
+// mergeStates merges the state. A task both sides worked on is a conflict: the
+// log can be behind either of them, so it does not settle one.
 func (m *merge) mergeStates() {
 	sides := m.un.State
 	state, conflicts := planning.MergeStates(sides.Base, sides.Ours, sides.Theirs, m.prefer)
 	// SaveState compares with the file it replaces, which is ours.
 	state.Version = sides.Ours.Version
 	m.state, m.before = state, sides.Ours
-	logged := planning.NewExecutionState("")
-	if m.un.LogOfBoth {
-		replay(logged, storage.ParseEvents(m.un.Log, true))
+	m.result.Conflicts = append(m.result.Conflicts, conflicts...)
+	m.writeState = m.writeState || state.ProjectID != sides.Ours.ProjectID || !sameJSON(state.TaskStates, sides.Ours.TaskStates)
+}
+
+// otherIssues drops the work on an issue that gives way to another one with the
+// same id: it says nothing about the one that stays.
+func (m *merge) otherIssues(conflicts []planning.MergeConflict) {
+	if m.state == nil || m.prefer == "" {
+		return
 	}
 	for _, c := range conflicts {
-		result, ok := logged.TaskStates[c.Item]
-		if ok && c.Field == "state" && m.un.OurState != nil && sameJSON(m.un.OurState.TaskStates[c.Item], sides.Ours.TaskStates[c.Item]) {
-			state.TaskStates[c.Item] = result
-			m.result.FromLog = append(m.result.FromLog, c.Item)
+		if c.Field != planning.FieldIssue {
 			continue
 		}
-		m.result.Conflicts = append(m.result.Conflicts, c)
+		var kept *planning.ExecutionState
+		switch {
+		case m.un.State == nil && m.prefer == planning.MergeOurs:
+			kept = m.state
+		case m.un.State == nil:
+		case m.prefer == planning.MergeOurs:
+			kept = m.un.State.Ours
+		default:
+			kept = m.un.State.Theirs
+		}
+		if kept != nil {
+			if result, ok := kept.TaskStates[c.Item]; ok {
+				m.state.TaskStates[c.Item] = result
+				m.writeState = true
+				continue
+			}
+		}
+		delete(m.state.TaskStates, c.Item)
+		m.writeState = true
 	}
-	m.writeState = m.writeState || state.ProjectID != sides.Ours.ProjectID || !sameJSON(state.TaskStates, sides.Ours.TaskStates)
 }
 
 // finishedWork keeps "done" honest: a task one side finished is not done with a

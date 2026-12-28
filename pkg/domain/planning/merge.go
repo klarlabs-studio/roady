@@ -45,6 +45,10 @@ type merger struct {
 	conflicts []MergeConflict
 }
 
+// FieldIssue is the field of a conflict between two issues with one id. Then
+// the task of the side that is preferred stays whole.
+const FieldIssue = "issue"
+
 func (m *merger) conflict(item, field string, ours, theirs any) (takeTheirs bool) {
 	m.conflicts = append(m.conflicts, MergeConflict{Item: item, Field: field, Ours: mergeText(ours), Theirs: mergeText(theirs)})
 	return m.prefer == MergeTheirs
@@ -240,7 +244,7 @@ func (m *merger) tasks(item string, groups *LabelSet, base, ours, theirs Task) T
 	// Issues of two repositories can have one number. They are two tasks, so
 	// one stays whole, and the other can be imported again.
 	if a, b := ours.ImportedFrom(), theirs.ImportedFrom(); a != "" && b != "" && a != b {
-		if m.conflict(item, "issue", a, b) {
+		if m.conflict(item, FieldIssue, a, b) {
 			return theirs
 		}
 		return ours

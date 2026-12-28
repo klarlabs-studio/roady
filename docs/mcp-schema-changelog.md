@@ -9,7 +9,7 @@
 ## v6.1.0 — Merging roady's files
 
 **New**: action `resolve` of `roady_git`, with `prefer` (`ours` or `theirs`)
-and `dry_run`. It returns `resolved`, `applied`, `conflicts`, `from_log`,
+and `dry_run`. It returns `resolved`, `applied`, `conflicts`,
 `reopened`, `others` and `plan_approval`. With `prefer` it asks the user first.
 
 **Changed**: `roady_status` and `list` of `roady_task` sort by status and

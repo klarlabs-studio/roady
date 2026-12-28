@@ -25,13 +25,8 @@ type Unmerged struct {
 	// nil when git merged the files itself and does not say from what.
 	Plan  *MergeSides[*planning.Plan]
 	State *MergeSides[*planning.ExecutionState]
-	// OurState is the state as our branch has it. State.Ours also has what
-	// other worktrees did since, and their events are not in our log.
-	OurState *planning.ExecutionState
-	// Log is the audit log. It tells the story of both sides only when
-	// LogOfBoth is set: a project may keep its log out of git.
-	Log       []byte
-	LogOfBoth bool
+	// Log is the audit log, with the events of both sides when git stopped on it.
+	Log []byte
 	// Files are the ones git stopped on, Others those of them that need a
 	// person, both by name.
 	Files  []string
@@ -69,13 +64,10 @@ func (r *FilesystemRepository) ReadUnmerged() (*Unmerged, error) {
 	if u.Plan, err = src.plan(); err != nil {
 		return nil, err
 	}
-	if u.State, u.OurState, err = src.state(); err != nil {
+	if u.State, err = src.state(); err != nil {
 		return nil, err
 	}
-	if u.Log, err = src.log(); err != nil {
-		return nil, err
-	}
-	u.LogOfBoth, err = src.logOfBoth(u.Log)
+	u.Log, err = src.log()
 	return u, err
 }
 
@@ -255,38 +247,37 @@ func (m mergeSource) plan() (*MergeSides[*planning.Plan], error) {
 
 // state takes the state every worktree shares for ours: the file in the
 // checkout is only its mirror.
-func (m mergeSource) state() (sides *MergeSides[*planning.ExecutionState], branch *planning.ExecutionState, err error) {
+func (m mergeSource) state() (*MergeSides[*planning.ExecutionState], error) {
 	raw, known, err := m.sides(StateFile)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	ofBranch := raw.Ours
 	if path, shared := m.r.StateLocation(); shared && known {
 		data, err := os.ReadFile(path) // #nosec G304 -- resolved by the repository
 		if err == nil {
 			raw.Ours = data
 		} else if !os.IsNotExist(err) {
-			return nil, nil, err
+			return nil, err
 		}
 	}
 	if !known || raw.Ours == nil || raw.Theirs == nil {
-		return nil, nil, nil
+		return nil, nil
 	}
 	out := &MergeSides[*planning.ExecutionState]{}
 	for _, side := range []struct {
 		data []byte
 		to   **planning.ExecutionState
-	}{{raw.Base, &out.Base}, {raw.Ours, &out.Ours}, {raw.Theirs, &out.Theirs}, {ofBranch, &branch}} {
+	}{{raw.Base, &out.Base}, {raw.Ours, &out.Ours}, {raw.Theirs, &out.Theirs}} {
 		if side.data == nil {
 			continue
 		}
 		var s planning.ExecutionState
 		if err := json.Unmarshal(side.data, &s); err != nil {
-			return nil, nil, fmt.Errorf("%s: %w", StateFile, err)
+			return nil, fmt.Errorf("%s: %w", StateFile, err)
 		}
 		*side.to = &s
 	}
-	return out, branch, nil
+	return out, nil
 }
 
 func (m mergeSource) log() ([]byte, error) {
@@ -301,29 +292,6 @@ func (m mergeSource) log() ([]byte, error) {
 	s, err := m.r.readBlobs(EventsFile, blobs)
 	// The file in the checkout has what was recorded since git stopped.
 	return unionLines(s.Ours, s.Theirs, withoutMarkers(now)), err
-}
-
-// logOfBoth reports whether a log has every event of both sides. Somebody may
-// have settled it by taking one.
-func (m mergeSource) logOfBoth(log []byte) (bool, error) {
-	blobs, found := m.stages[EventsFile]
-	if !found {
-		blobs, found = m.resolved[EventsFile]
-	}
-	if !found && m.known {
-		for i, c := range m.commits {
-			var err error
-			if blobs[i], err = m.r.blobAt(c, EventsFile); err != nil {
-				return false, err
-			}
-		}
-	}
-	if blobs[1] == "" || blobs[2] == "" {
-		return false, nil
-	}
-	s, err := m.r.readBlobs(EventsFile, blobs)
-	all := unionLines(log) // with the line ends unionLines writes
-	return bytes.Equal(unionLines(log, s.Ours, s.Theirs), all), err
 }
 
 // stagesOf maps the project's files in conflict to their blobs: common version,
@@ -610,8 +578,12 @@ func (r *FilesystemRepository) Unstaged(name string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	out, err := r.git("diff", "--name-only", "--", path)
-	return len(out) > 0, err
+	for _, args := range [][]string{{"diff", "--name-only"}, {"ls-files", "--others", "--exclude-standard"}} {
+		if out, err := r.git(append(args, "--", path)...); err != nil || len(out) > 0 {
+			return true, err
+		}
+	}
+	return false, nil
 }
 
 // StageMerged tells git that these files of the project are resolved. It leaves

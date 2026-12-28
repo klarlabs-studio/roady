@@ -65,7 +65,20 @@ func (s *StateRebuildService) Rebuild() (*planning.ExecutionState, *RebuildResul
 	rebuilt := planning.NewExecutionState(planID)
 	result := &RebuildResult{}
 
-	result.EventsReplayed = replay(rebuilt, events)
+	// Replay in recorded order. Events carry their own timestamps, and a
+	// union merge can interleave branches, so sort rather than trusting
+	// file order.
+	ordered := make([]domain.Event, len(events))
+	copy(ordered, events)
+	sort.SliceStable(ordered, func(i, j int) bool {
+		return ordered[i].Timestamp.Before(ordered[j].Timestamp)
+	})
+
+	for i := range ordered {
+		if applyEventToState(rebuilt, &ordered[i]) {
+			result.EventsReplayed++
+		}
+	}
 
 	// The log does not hold the markers for older releases.
 	plan, err := s.repo.LoadPlan()
@@ -102,24 +115,6 @@ func (s *StateRebuildService) Rebuild() (*planning.ExecutionState, *RebuildResul
 	}
 
 	return rebuilt, result, nil
-}
-
-// replay applies the events in recorded order and counts those that changed
-// something. Events carry their own timestamps, and a union merge can
-// interleave branches, so it sorts rather than trusting file order.
-func replay(state *planning.ExecutionState, events []domain.Event) int {
-	ordered := make([]domain.Event, len(events))
-	copy(ordered, events)
-	sort.SliceStable(ordered, func(i, j int) bool {
-		return ordered[i].Timestamp.Before(ordered[j].Timestamp)
-	})
-	n := 0
-	for i := range ordered {
-		if applyEventToState(state, &ordered[i]) {
-			n++
-		}
-	}
-	return n
 }
 
 // Save replays and persists the result.

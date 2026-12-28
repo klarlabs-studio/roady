@@ -26,9 +26,8 @@ rebase or cherry-pick stopped on them, and stage them.
 
 Git compares lines, so two branches that each add a task conflict. This merges
 by task and field instead: both tasks stay, and so do changes to different
-fields of one task. When both sides worked on one task, its state is what the
-audit log of both sides says. The plan stays approved only when both sides were
-approved, or the other side did not change it.
+fields of one task. The plan stays approved only when both sides were approved,
+or the other side did not change it.
 
 What both sides changed differently is listed, and nothing is written until you
 settle it with --prefer. In a rebase git swaps the sides: "theirs" is your own
@@ -77,9 +76,6 @@ func printResolved(w io.Writer, res *application.ResolveResult) {
 	}
 	if len(res.Conflicts) > 0 && !res.Applied {
 		say("Both sides changed these. Take one side for all of them: roady git resolve --prefer ours|theirs")
-	}
-	if len(res.FromLog) > 0 {
-		say("Both sides worked on %s: their state follows the audit log.", strings.Join(res.FromLog, ", "))
 	}
 	if len(res.Reopened) > 0 {
 		say("Open again, because their check changed: %s", strings.Join(res.Reopened, ", "))

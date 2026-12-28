@@ -208,9 +208,11 @@ func TestMergeClones(t *testing.T) {
 
 	c.git("fetch", "-q", other.dir, "main")
 	c.stops("merge", "FETCH_HEAD")
-	if out := c.roady("git", "resolve"); !strings.Contains(out, "audit log") {
-		t.Errorf("both worked on base-one:\n%s", out)
+	// Both worked on base-one, and only a person knows which counts.
+	if out, err := c.run(builtRoady, "git", "resolve"); err == nil || !strings.Contains(out, `base-one, state: ours "done", theirs "in_progress"`) || strings.Contains(out, "base-two") {
+		t.Errorf("%v\n%s", err, out)
 	}
+	c.roady("git", "resolve", "--prefer", "ours")
 	c.has("base-one")
 	if out := c.roady("task", "list", "--status", "done"); !strings.Contains(out, "base-one") || !strings.Contains(out, "base-two") {
 		t.Errorf("finished work is open again:\n%s", out)
@@ -848,5 +850,30 @@ func TestResolveDoesNotTrustALogSettledToOneSide(t *testing.T) {
 	c.git("add", ".roady/events.jsonl")
 	if out, err := c.run(builtRoady, "git", "resolve"); err == nil || !strings.Contains(out, `base-one, state: ours "in_progress", theirs "done"`) {
 		t.Errorf("%v\n%s", err, out)
+	}
+}
+
+// A tasks.json git does not know has no copy anywhere else.
+func TestResolveLeavesAnUntrackedFile(t *testing.T) {
+	c := newCheckout(t)
+	c.git("rm", "-q", "--cached", ".roady/tasks.json")
+	c.git("commit", "-q", "-m", "without tasks.json")
+	c.git("switch", "-qc", "topic")
+	c.roady("edit", "base-one", "--title", "Topic")
+	c.git("commit", "-qam", "topic")
+	c.git("switch", "-q", "main")
+	c.roady("edit", "base-one", "--title", "Main")
+	c.git("commit", "-qam", "main")
+	c.stops("merge", "topic")
+	path := filepath.Join(c.dir, ".roady", "tasks.json")
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out, err := c.run(builtRoady, "git", "resolve", "--prefer", "ours"); err == nil || !strings.Contains(out, "tasks.json has changes that are neither committed nor staged") {
+		t.Errorf("%v\n%s", err, out)
+	}
+	if now, err := os.ReadFile(path); err != nil || string(now) != string(before) {
+		t.Errorf("it was written: %v", err)
 	}
 }
