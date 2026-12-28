@@ -22,8 +22,7 @@ func (r *FilesystemRepository) RecordEvent(event domain.Event) (err error) {
 
 	data = append(data, '\n')
 
-	// #nosec G304 -- Path is resolved and validated via resolvePath
-	f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
+	f, err := openOwn(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY)
 	if err != nil {
 		return fmt.Errorf("failed to open events file: %w", err)
 	}

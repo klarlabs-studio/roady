@@ -48,7 +48,7 @@ func withFileLock(path string, fn func() error) error {
 // acquire tries once to lock the file at lock. It reports held=false, with no
 // error, when another process holds it.
 func acquire(lock string) (*os.File, bool, error) {
-	f, err := os.OpenFile(lock, os.O_CREATE|os.O_RDWR, 0o600) // #nosec G304 -- path is resolved by the repository
+	f, err := openOwn(lock, os.O_CREATE|os.O_RDWR)
 	if err != nil {
 		return nil, false, err
 	}
@@ -65,9 +65,16 @@ func acquire(lock string) (*os.File, bool, error) {
 		_ = f.Close()
 		return nil, false, nil
 	}
-	_ = f.Truncate(0)
-	_, _ = fmt.Fprintf(f, "%d\n", os.Getpid())
 	return f, true, nil
+}
+
+// openOwn opens a file of roady's. Anything else in its place, such as a link,
+// is refused.
+func openOwn(path string, flag int) (*os.File, error) {
+	if info, err := os.Lstat(path); err == nil && !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not an ordinary file", path)
+	}
+	return os.OpenFile(path, flag, 0o600) // #nosec G304 -- path is resolved by the repository
 }
 
 // release removes the lock file, then lets go of the lock. Removing first
@@ -84,7 +91,7 @@ func samePath(f *os.File, path string) bool {
 	if err != nil {
 		return false
 	}
-	onDisk, err := os.Stat(path)
+	onDisk, err := os.Lstat(path)
 	return err == nil && os.SameFile(held, onDisk)
 }
 
