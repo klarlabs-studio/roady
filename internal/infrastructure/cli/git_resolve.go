@@ -81,6 +81,9 @@ func printResolved(w io.Writer, res *application.ResolveResult) {
 	if len(res.FromLog) > 0 {
 		say("Both sides worked on %s: their state follows the audit log.", strings.Join(res.FromLog, ", "))
 	}
+	if len(res.Reopened) > 0 {
+		say("Open again, because their check changed: %s", strings.Join(res.Reopened, ", "))
+	}
 	if res.PlanApproval != "" && !planning.ApprovalStatus(res.PlanApproval).IsApproved() {
 		say("The merged plan is %s: a person approves it with `roady plan approve`.", res.PlanApproval)
 	}

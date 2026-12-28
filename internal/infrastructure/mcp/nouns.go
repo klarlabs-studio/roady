@@ -336,11 +336,19 @@ func (s *Server) handleGit(ctx context.Context, a GitArgs) (any, error) {
 			if err != nil {
 				return mcpErr(err.Error()), nil
 			}
-			res, err := svc.Git.Resolve(application.ResolveOptions{Prefer: side, DryRun: a.DryRun, Actor: actor})
-			if err != nil {
-				return mcpErr(err.Error()), nil
+			resolve := func() (any, error) {
+				res, err := svc.Git.Resolve(application.ResolveOptions{Prefer: side, DryRun: a.DryRun, Actor: actor})
+				if err != nil {
+					return mcpErr(err.Error()), nil
+				}
+				return res, nil
 			}
-			return res, nil
+			if side == "" || a.DryRun {
+				return resolve()
+			}
+			// Which side is right is a decision, and only a person makes it.
+			return s.gated(ctx, a.scope, "git resolve --prefer "+string(side),
+				fmt.Sprintf("Take %q wherever both sides of the merge changed the same thing in roady's files?", side), resolve)
 		}
 		hash, linked, err := svc.Git.Link(a.Commit, a.TaskID, actor)
 		if err != nil {

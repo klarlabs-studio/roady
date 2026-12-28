@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/felixgeelhaar/roady/pkg/domain"
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"github.com/felixgeelhaar/roady/pkg/storage"
 )
@@ -30,6 +31,8 @@ type ResolveResult struct {
 	// FromLog are the tasks both sides worked on; their state is what the
 	// audit log of both sides says.
 	FromLog []string `json:"from_log,omitempty"`
+	// Reopened are tasks one side had finished with a check that lost.
+	Reopened []string `json:"reopened,omitempty"`
 	// Others are unmerged files a person has to look at.
 	Others       []string `json:"others,omitempty"`
 	PlanApproval string   `json:"plan_approval,omitempty"`
@@ -38,13 +41,14 @@ type ResolveResult struct {
 // mergeRepo is a repository in git whose files a merge can stop on.
 type mergeRepo interface {
 	ReadUnmerged() (*storage.Unmerged, error)
-	WriteMergedPlan(*planning.Plan) error
-	WriteMergedEvents([]byte) error
-	StageMerged([]string) error
+	WriteMergedPlan(*planning.Plan) (undo func() error, err error)
+	WriteMergedLog([]byte) error
+	StageMerged() error
 }
 
 // Resolve merges the project's files after a git merge stopped on them: by
-// task and field, not by line. It writes all of them or none.
+// task and field, not by line. Everything is worked out before the first file
+// is written.
 func (s *GitService) Resolve(opts ResolveOptions) (*ResolveResult, error) {
 	repo, ok := s.repo.(mergeRepo)
 	if !ok {
@@ -52,112 +56,163 @@ func (s *GitService) Resolve(opts ResolveOptions) (*ResolveResult, error) {
 	}
 	var result *ResolveResult
 	err := withIntentLock(s.repo, func() error {
-		var err error
-		result, err = s.resolve(repo, opts)
-		return err
+		m := merge{repo: repo, files: s.repo, prefer: opts.Prefer}
+		if err := m.read(); err != nil {
+			return err
+		}
+		result = &m.result
+		if len(m.un.Files) == 0 || opts.DryRun || (len(m.result.Conflicts) > 0 && opts.Prefer == "") {
+			return nil
+		}
+		if err := m.write(s.taskSvc.audit, opts.Actor); err != nil {
+			return err
+		}
+		m.result.Applied = true
+		return nil
 	})
-	return result, err
-}
-
-func (s *GitService) resolve(repo mergeRepo, opts ResolveOptions) (*ResolveResult, error) {
-	un, err := repo.ReadUnmerged()
 	if err != nil {
 		return nil, err
 	}
-	slices.Sort(un.Files)
-	slices.Sort(un.Others)
-	result := &ResolveResult{Resolved: un.Files, Others: un.Others}
-	if len(un.Files) == 0 {
-		return result, nil
-	}
-
-	var plan *planning.Plan
-	if un.Plan != nil {
-		var conflicts []planning.MergeConflict
-		if plan, conflicts, err = planning.MergePlans(un.Plan.Base, un.Plan.Ours, un.Plan.Theirs, opts.Prefer); err != nil {
-			return nil, fmt.Errorf("the merged plan would not hold: %w; settle it on one of the branches and merge again", err)
-		}
-		result.Conflicts = append(result.Conflicts, conflicts...)
-		result.PlanApproval = string(plan.ApprovalStatus)
-	}
-	var state *planning.ExecutionState
-	if un.State != nil {
-		var conflicts []planning.MergeConflict
-		if state, conflicts, err = s.mergeStates(un, opts.Prefer); err != nil {
-			return nil, err
-		}
-		for _, c := range conflicts {
-			if c.Field == fromLog {
-				result.FromLog = append(result.FromLog, c.Item)
-			} else {
-				result.Conflicts = append(result.Conflicts, c)
-			}
-		}
-	}
-	if opts.DryRun || (len(result.Conflicts) > 0 && opts.Prefer == "") {
-		return result, nil
-	}
-
-	if un.Events != nil {
-		if err := repo.WriteMergedEvents(un.Events); err != nil {
-			return nil, err
-		}
-	}
-	if plan != nil {
-		if err := repo.WriteMergedPlan(plan); err != nil {
-			return nil, err
-		}
-	}
-	// The decisions that came with the plan need their markers in the state.
-	merged, err := s.repo.LoadPlan()
-	if err != nil {
-		return nil, err
-	}
-	if state != nil {
-		state.MarkUndecided(merged)
-		if err := s.repo.SaveState(state); err != nil {
-			return nil, fmt.Errorf("the plan is merged, the state is not: %w", err)
-		}
-	} else if err := markUndecided(s.repo, merged); err != nil {
-		return nil, err
-	}
-	if err := s.taskSvc.audit.Log("git.merge_resolved", opts.Actor, map[string]any{
-		"files": un.Files, "prefer": string(opts.Prefer), "conflicts": len(result.Conflicts),
-	}); err != nil {
-		return nil, fmt.Errorf("write audit log: %w", err)
-	}
-	if err := repo.StageMerged(append(slices.Clone(un.Files), storage.EventsFile)); err != nil {
-		return nil, fmt.Errorf("the files are merged but not staged: %w", err)
-	}
-	result.Applied = true
 	return result, nil
 }
 
-// fromLog is the field of a conflict the audit log settled.
-const fromLog = "log"
+// merge is one run of Resolve.
+type merge struct {
+	repo   mergeRepo
+	files  domain.WorkspaceRepository
+	prefer planning.MergeSide
+	un     *storage.Unmerged
+	// plan is the merged one, or the project's when the merge did not stop on
+	// it; state likewise.
+	plan   *planning.Plan
+	state  *planning.ExecutionState
+	result ResolveResult
+}
+
+// read works out the merged plan and state, and what is in dispute.
+func (m *merge) read() (err error) {
+	if m.un, err = m.repo.ReadUnmerged(); err != nil {
+		return err
+	}
+	slices.Sort(m.un.Files)
+	slices.Sort(m.un.Others)
+	m.result = ResolveResult{Resolved: m.un.Files, Others: m.un.Others}
+	if len(m.un.Files) == 0 {
+		return nil
+	}
+	var conflicts []planning.MergeConflict
+	if m.un.Plan == nil {
+		m.plan, err = m.files.LoadPlan()
+	} else if m.plan, conflicts, err = planning.MergePlans(m.un.Plan.Base, m.un.Plan.Ours, m.un.Plan.Theirs, m.prefer); err != nil {
+		err = fmt.Errorf("the merged plan would not hold: %w; settle it on one of the branches and merge again", err)
+	}
+	if err != nil {
+		return err
+	}
+	m.result.Conflicts = append(m.result.Conflicts, conflicts...)
+	if m.plan != nil {
+		m.result.PlanApproval = string(m.plan.ApprovalStatus)
+	}
+	if m.un.State == nil {
+		var missing *planning.StateMissingError
+		if m.state, err = m.files.LoadState(); errors.As(err, &missing) {
+			m.state = nil // for `roady state rebuild` to bring back
+		} else if err != nil {
+			return err
+		}
+	} else {
+		m.mergeStates()
+	}
+	m.finishedWork()
+	return nil
+}
 
 // mergeStates merges the state. A task both sides worked on gets the state
 // the log of both sides leads to, as `roady state rebuild` would give it.
-func (s *GitService) mergeStates(un *storage.Unmerged, prefer planning.MergeSide) (*planning.ExecutionState, []planning.MergeConflict, error) {
-	state, conflicts := planning.MergeStates(un.State.Base, un.State.Ours, un.State.Theirs, prefer)
+func (m *merge) mergeStates() {
+	sides := m.un.State
+	state, conflicts := planning.MergeStates(sides.Base, sides.Ours, sides.Theirs, m.prefer)
 	// SaveState compares with the file it replaces, which is ours.
-	state.Version = un.State.Ours.Version
+	state.Version = sides.Ours.Version
+	m.state = state
 	if len(conflicts) == 0 {
-		return state, nil, nil
-	}
-	// Lines git put between the versions of a conflict are no events, and are
-	// skipped when the log is read.
-	events, err := s.repo.LoadEvents()
-	if err != nil {
-		return nil, nil, fmt.Errorf("load events: %w", err)
+		return
 	}
 	logged := planning.NewExecutionState("")
-	replay(logged, events)
-	for i, c := range conflicts {
+	replay(logged, storage.ParseEvents(m.un.Log, true))
+	for _, c := range conflicts {
 		if result, ok := logged.TaskStates[c.Item]; ok && c.Field == "state" {
 			state.TaskStates[c.Item] = result
-			conflicts[i].Field = fromLog
+			m.result.FromLog = append(m.result.FromLog, c.Item)
+			continue
+		}
+		m.result.Conflicts = append(m.result.Conflicts, c)
+	}
+}
+
+// finishedWork keeps "done" honest: a task one side finished is not done with a
+// check the other side changed. With a side preferred its check counts, and a
+// task that did not pass it is open again.
+func (m *merge) finishedWork() {
+	if m.un.Plan == nil || m.state == nil {
+		return
+	}
+	ours, theirs := planning.MergedSide{Plan: m.un.Plan.Ours, State: m.state}, planning.MergedSide{Plan: m.un.Plan.Theirs}
+	if m.un.State != nil {
+		ours.State, theirs.State = m.un.State.Ours, m.un.State.Theirs
+	}
+	conflicts := planning.FinishedWithAnotherCheck(m.plan, m.state, ours, theirs)
+	m.result.Conflicts = append(m.result.Conflicts, conflicts...)
+	if len(conflicts) == 0 || m.prefer == "" {
+		return
+	}
+	side := ours
+	if m.prefer == planning.MergeTheirs {
+		side = theirs
+	}
+	for _, c := range conflicts {
+		i, from := taskIndex(m.plan, c.Item), taskIndex(side.Plan, c.Item)
+		if from >= 0 {
+			m.plan.Tasks[i].Check = side.Plan.Tasks[from].Check
 		}
 	}
-	return state, conflicts, nil
+	for _, c := range planning.FinishedWithAnotherCheck(m.plan, m.state, ours, theirs) {
+		m.state.SetTaskStatus(c.Item, planning.StatusPending)
+		m.result.Reopened = append(m.result.Reopened, c.Item)
+	}
+}
+
+// write saves the result and stages it. The state goes first: it is the one
+// write that can lose against another process, and then nothing has changed.
+func (m *merge) write(audit domain.AuditLogger, actor string) error {
+	if m.state != nil {
+		// The decisions that came with the plan need their markers.
+		marked := m.state.MarkUndecided(m.plan)
+		if marked || m.un.State != nil || len(m.result.Reopened) > 0 {
+			if err := m.files.SaveState(m.state); err != nil {
+				return fmt.Errorf("save state: %w; nothing was written", err)
+			}
+		}
+	}
+	if err := m.repo.WriteMergedLog(m.un.Log); err != nil {
+		return fmt.Errorf("write %s: %w", storage.EventsFile, err)
+	}
+	undo := func() error { return nil }
+	if m.un.Plan != nil {
+		var err error
+		if undo, err = m.repo.WriteMergedPlan(m.plan); err != nil {
+			return fmt.Errorf("write the plan: %w", err)
+		}
+	}
+	err := audit.Log("git.merge_resolved", actor, map[string]any{
+		"files": m.un.Files, "prefer": string(m.prefer), "conflicts": len(m.result.Conflicts), "reopened": m.result.Reopened,
+	})
+	if err == nil {
+		err = m.repo.StageMerged()
+	}
+	if err != nil {
+		// With its conflict back in place the plan can be merged again.
+		return errors.Join(fmt.Errorf("the merge is not finished, run it again: %w", err), undo())
+	}
+	return nil
 }

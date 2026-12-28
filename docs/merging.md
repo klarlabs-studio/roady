@@ -12,7 +12,7 @@ git commit
 
 It works the same for a rebase and a cherry-pick. In a rebase git swaps the
 sides: `theirs` is your own commit. Agents call `roady_git` with
-`action: resolve`.
+`action: resolve`; which side is right they have to ask you.
 
 ## What it does
 
@@ -25,8 +25,10 @@ sides: `theirs` is your own commit. Agents call `roady_git` with
 | change the same field, or two labels of one group | a conflict |
 | one removes a task, the other changes it | a conflict |
 | accept the same task | the earlier decision |
-| accept and decline the same task | a conflict |
+| accept and decline the same task, or decline it for two reasons | a conflict |
 | work on the same task | its state follows the audit log of both sides |
+| one finishes a task, the other changes its check | a conflict; unless the check it passed stays, the task is open again |
+| one deletes a file, the other changes it | yours to settle with `git add` or `git rm` |
 
 Conflicts are listed with both values. Nothing is written until you settle them
 with `--prefer ours` or `--prefer theirs`, which applies to all of them. To mix,
@@ -35,6 +37,9 @@ shows what would happen.
 
 The merged plan is approved when both sides were, or when one side is approved
 and the other did not change anything. Otherwise it is pending.
+
+Everything is worked out before the first file is written. If writing fails, run
+it again. Events recorded since git stopped stay in the log.
 
 It refuses a result that does not hold: tasks that wait for each other, or for a
 task the other side removed.

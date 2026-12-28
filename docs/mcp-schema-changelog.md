@@ -10,7 +10,7 @@
 
 **New**: action `resolve` of `roady_git`, with `prefer` (`ours` or `theirs`)
 and `dry_run`. It returns `resolved`, `applied`, `conflicts`, `from_log`,
-`others` and `plan_approval`.
+`reopened`, `others` and `plan_approval`. With `prefer` it asks the user first.
 
 ## v6.0.0 — Triage and fixed statuses
 

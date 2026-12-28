@@ -183,12 +183,16 @@ func mergeApproval(base, ours, theirs *Plan) ApprovalStatus {
 	switch {
 	case ours.ApprovalStatus == theirs.ApprovalStatus:
 		return ours.ApprovalStatus
-	case sameValue(theirs.Tasks, base.Tasks) && theirs.ApprovalStatus == base.ApprovalStatus:
+	case unchanged(theirs, base):
 		return ours.ApprovalStatus
-	case sameValue(ours.Tasks, base.Tasks) && ours.ApprovalStatus == base.ApprovalStatus:
+	case unchanged(ours, base):
 		return theirs.ApprovalStatus
 	}
 	return ApprovalPending
+}
+
+func unchanged(p, base *Plan) bool {
+	return p.ID == base.ID && p.SpecID == base.SpecID && p.ApprovalStatus == base.ApprovalStatus && sameValue(p.Tasks, base.Tasks)
 }
 
 func later(a, b time.Time) time.Time {
@@ -266,11 +270,11 @@ func (m *merger) labels(item string, groups *LabelSet, base, ours, theirs []stri
 	return out
 }
 
-// decisions takes the earlier of two that say the same. A task that waits says
-// more than its status: what it needs, and until when it is snoozed.
+// decisions takes the earlier of two that say the same: accepted by two people,
+// canceled for one reason, or waiting with the same needs.
 func (m *merger) decisions(item string, base, ours, theirs *Triage) *Triage {
 	if ours != nil && theirs != nil && ours.Status == theirs.Status && ours.Planned == theirs.Planned &&
-		!sameValue(ours, base) && !sameValue(theirs, base) && (ours.Status != TriageWaiting || sameButSince(*ours, *theirs)) {
+		!sameValue(ours, base) && !sameValue(theirs, base) && sameDecision(*ours, *theirs) {
 		if theirs.Since.Before(ours.Since) {
 			return theirs
 		}
@@ -279,9 +283,58 @@ func (m *merger) decisions(item string, base, ours, theirs *Triage) *Triage {
 	return mergeValue(m, item, "triage", base, ours, theirs)
 }
 
-func sameButSince(a, b Triage) bool {
-	a.Since = b.Since
-	return sameValue(a, b)
+func sameDecision(a, b Triage) bool {
+	switch a.Status {
+	case TriageWaiting:
+		a.Since = b.Since
+		return sameValue(a, b)
+	case TriageCanceled:
+		return a.Reason == b.Reason
+	}
+	return true
+}
+
+// FinishedWithAnotherCheck lists the tasks that are done in the merged state
+// with a check the merged plan no longer has: one side finished the task, the
+// other changed what done means. A side is a plan with the state that goes with
+// it; a nil state is not looked at.
+func FinishedWithAnotherCheck(merged *Plan, state *ExecutionState, ours, theirs MergedSide) []MergeConflict {
+	var out []MergeConflict
+	for _, t := range merged.Tasks {
+		if !state.GetTaskStatus(t.ID).IsComplete() || ours.finished(t) || theirs.finished(t) {
+			continue
+		}
+		out = append(out, MergeConflict{Item: t.ID, Field: "check of finished work", Ours: ours.check(t.ID), Theirs: theirs.check(t.ID)})
+	}
+	return out
+}
+
+// MergedSide is what one side of a merge says about the work.
+type MergedSide struct {
+	Plan  *Plan
+	State *ExecutionState
+}
+
+func (s MergedSide) task(id string) (Task, bool) {
+	i := slices.IndexFunc(s.Plan.Tasks, func(t Task) bool { return t.ID == id })
+	if i < 0 {
+		return Task{}, false
+	}
+	return s.Plan.Tasks[i], true
+}
+
+// finished reports whether this side finished the task with the check it has.
+func (s MergedSide) finished(merged Task) bool {
+	if s.State == nil || !s.State.GetTaskStatus(merged.ID).IsComplete() {
+		return false
+	}
+	t, ok := s.task(merged.ID)
+	return !ok || sameValue(t.Check, merged.Check) // not in its plan: nothing to compare
+}
+
+func (s MergedSide) check(id string) string {
+	t, _ := s.task(id)
+	return mergeText(t.Check)
 }
 
 // MergeStates merges two versions of the execution state. What happened to

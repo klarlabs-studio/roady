@@ -197,3 +197,29 @@ func TestMergeTakesEveryField(t *testing.T) {
 		t.Errorf("%v %v\n%+v", err, conflicts, got.Tasks[0])
 	}
 }
+
+func TestMergeApprovalLooksAtTheWholePlan(t *testing.T) {
+	base := &Plan{ID: "p", SpecID: "s", ApprovalStatus: ApprovalPending}
+	approved, moved := *base, *base
+	approved.ApprovalStatus = ApprovalApproved
+	moved.SpecID = "another"
+	for _, sides := range [][2]*Plan{{&approved, &moved}, {&moved, &approved}} {
+		got, _, err := MergePlans(base, sides[0], sides[1], "")
+		if err != nil || got.ApprovalStatus != ApprovalPending {
+			t.Errorf("approved for a spec nobody approved it for: %+v %v", got, err)
+		}
+	}
+}
+
+func TestMergeKeepsTwoReasonsApart(t *testing.T) {
+	plan := func(reason string, at time.Time) *Plan {
+		return mergePlan(Task{ID: "a", Triage: &Triage{Status: TriageCanceled, Since: at, CanceledBy: "ana", Reason: reason}})
+	}
+	base := mergePlan(Task{ID: "a", Triage: inTriage()})
+	if _, conflicts, _ := MergePlans(base, plan("out of scope", triageDay), plan("done elsewhere", triageDay.Add(time.Hour)), ""); len(conflicts) != 1 {
+		t.Errorf("%v", conflicts)
+	}
+	if got, conflicts, _ := MergePlans(base, plan("no", triageDay.Add(time.Hour)), plan("no", triageDay), ""); len(conflicts) != 0 || !got.Tasks[0].Triage.Since.Equal(triageDay) {
+		t.Errorf("%v %+v", conflicts, got.Tasks[0].Triage)
+	}
+}

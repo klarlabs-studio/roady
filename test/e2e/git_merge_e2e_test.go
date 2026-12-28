@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,6 +20,7 @@ type checkout struct {
 
 func newCheckout(t *testing.T) checkout {
 	t.Helper()
+	t.Parallel() // each has a repository of its own
 	c := checkout{t, filepath.Join(t.TempDir(), "repo"), "ana"}
 	if err := os.MkdirAll(c.dir, 0o700); err != nil {
 		t.Fatal(err)
@@ -286,4 +288,152 @@ func TestRebaseStopsAndResolves(t *testing.T) {
 	c.roady("git", "resolve")
 	c.git("rebase", "--continue")
 	c.has("topic-task", "main-task")
+}
+
+// settled expects nothing of roady's left to commit but the merge itself.
+func (c checkout) settled(files ...string) {
+	c.t.Helper()
+	if out := c.git("diff", "--name-only"); out != "" {
+		c.t.Errorf("written but not staged:\n%s", out)
+	}
+	for _, f := range files {
+		raw, err := os.ReadFile(filepath.Join(c.dir, ".roady", f))
+		if err != nil || strings.Contains(string(raw), "<<<<<<<") {
+			c.t.Errorf("%s: %v\n%s", f, err, raw)
+		}
+	}
+}
+
+// A file one side deleted looks resolved, as git leaves no marker in it.
+func TestResolveAsksAboutADeletedFile(t *testing.T) {
+	c := newCheckout(t)
+	c.git("switch", "-qc", "topic")
+	c.git("rm", "-q", ".roady/tasks.json")
+	c.git("commit", "-qm", "delete")
+	c.git("switch", "-q", "main")
+	c.roady("edit", "base-one", "--priority", "high", "--label", "feature")
+	c.commit("change")
+	c.stops("merge", "topic")
+	if out, err := c.run(builtRoady, "git", "resolve"); err == nil || !strings.Contains(out, "tasks.json was deleted on one side") {
+		t.Errorf("%v\n%s", err, out)
+	}
+	if left := c.git("diff", "--name-only", "--diff-filter=U"); !strings.Contains(left, "tasks.json") {
+		t.Error("the deletion was settled without a word")
+	}
+}
+
+// Only the labels disagree, so only tasks.json stops. plan.json is written all
+// the same, and both are in the merge.
+func TestResolveStagesEverythingItWrites(t *testing.T) {
+	c := newCheckout(t)
+	c.git("switch", "-qc", "topic")
+	c.roady("edit", "base-one", "--label", "feature")
+	c.commit("feature")
+	c.git("switch", "-q", "main")
+	c.roady("edit", "base-one", "--label", "security")
+	c.commit("security")
+	c.stops("merge", "topic")
+	c.roady("git", "resolve", "--prefer", "theirs")
+	c.settled("plan.json", "tasks.json", "state.json", "events.jsonl")
+	if out := c.roady("task", "list"); !strings.Contains(out, "{Feature}") {
+		t.Errorf("%s", out)
+	}
+}
+
+// What is recorded between the stop and the resolve stays, and so does a line
+// that was there twice before: the audit has to report it.
+func TestResolveLosesNoEvent(t *testing.T) {
+	c := newCheckout(t)
+	log := filepath.Join(c.dir, ".roady", "events.jsonl")
+	c.git("rm", "-q", "--cached", "--ignore-unmatch", ".gitattributes")
+	if err := os.WriteFile(filepath.Join(c.dir, ".gitattributes"), []byte(".roady/events.jsonl merge=text\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c.commit("merge the log by line")
+	c.git("switch", "-qc", "topic")
+	c.add("Topic", "topic-work")
+	c.commit("topic")
+	c.git("switch", "-q", "main")
+	c.add("Main", "main-work")
+	c.commit("main")
+	c.stops("merge", "topic")
+	late := `{"id":"late-event","type":"note","action":"note","actor":"ben","timestamp":"2026-12-28T00:00:00Z"}`
+	f, err := os.OpenFile(log, os.O_APPEND|os.O_WRONLY, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString(late + "\n"); err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close()
+	c.roady("git", "resolve")
+	c.settled("plan.json", "events.jsonl")
+	raw, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{late, "topic-work", "main-work"} {
+		if !strings.Contains(string(raw), want) {
+			t.Errorf("%s is not in the log", want)
+		}
+	}
+}
+
+// Done means the check passed. A check the other side changed did not.
+func TestResolveReopensWorkWhoseCheckChanged(t *testing.T) {
+	c := newCheckout(t)
+	other := checkout{t, filepath.Join(filepath.Dir(c.dir), "clone"), "ben"}
+	c.git("clone", "-q", c.dir, other.dir)
+	other.roady("edit", "base-one", "--check-run", "false")
+	other.add("Ben", "ben-work")
+	other.commit("another check")
+	c.roady("task", "start", "base-one")
+	c.roady("task", "complete", "base-one")
+	c.add("Ana", "ana-work")
+	c.commit("done")
+	c.git("fetch", "-q", other.dir, "main")
+	c.stops("merge", "FETCH_HEAD")
+	if out, err := c.run(builtRoady, "git", "resolve"); err == nil || !strings.Contains(out, "check of finished work") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if out := c.roady("git", "resolve", "--prefer", "theirs"); !strings.Contains(out, "Open again, because their check changed: base-one") {
+		t.Errorf("%s", out)
+	}
+	c.settled("plan.json", "state.json")
+	if out := c.roady("task", "list", "--status", "done"); strings.Contains(out, "base-one") {
+		t.Errorf("done with a check it never passed:\n%s", out)
+	}
+}
+
+// One side removed the task, the other changed only its labels: git merges
+// tasks.json by itself, and the change must not vanish with the task.
+func TestResolveSeesAChangeInTheOtherFile(t *testing.T) {
+	c := newCheckout(t)
+	path := filepath.Join(c.dir, ".roady", "plan.json")
+	c.git("switch", "-qc", "topic")
+	c.roady("edit", "base-one", "--label", "feature")
+	c.commit("label")
+	c.git("switch", "-q", "main")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var plan map[string]any
+	if err := json.Unmarshal(raw, &plan); err != nil {
+		t.Fatal(err)
+	}
+	plan["tasks"] = plan["tasks"].([]any)[1:]
+	plan["version"] = plan["version"].(float64) + 5
+	if raw, err = json.MarshalIndent(plan, "", "  "); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c.commit("remove a task")
+	c.stops("merge", "topic")
+	out, err := c.run(builtRoady, "git", "resolve")
+	if err == nil || !strings.Contains(out, "base-one, removed") {
+		t.Errorf("%v\n%s", err, out)
+	}
 }

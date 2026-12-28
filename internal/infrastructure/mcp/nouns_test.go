@@ -92,6 +92,20 @@ func TestEveryNounActionDispatches(t *testing.T) {
 
 // A gated operation changes nothing unless the user confirms, and says what
 // to do instead.
+// Which side of a merge is right is the user's decision; only looking is not.
+func TestPreferringASideNeedsTheUser(t *testing.T) {
+	server := setupCoordinatorTestServer(t)
+	res, _ := server.handleGit(context.Background(), GitArgs{Action: "resolve", Prefer: "theirs"})
+	if text := resultText(res); !isToolError(res) || !strings.Contains(text, "roady git resolve --prefer theirs") || !strings.Contains(text, "Nothing was changed") {
+		t.Errorf("without a way to ask: %s", text)
+	}
+	for _, args := range []GitArgs{{Action: "resolve"}, {Action: "resolve", Prefer: "ours", DryRun: true}} {
+		if res, _ := server.handleGit(context.Background(), args); isToolError(res) && strings.Contains(resultText(res), "needs your approval") {
+			t.Errorf("%+v: %s", args, resultText(res))
+		}
+	}
+}
+
 func TestGatedActionsNeedTheUser(t *testing.T) {
 	server := setupCoordinatorTestServer(t)
 	repo := storage.NewFilesystemRepository(server.root)
