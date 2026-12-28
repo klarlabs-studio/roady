@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"strings"
 
+	"github.com/felixgeelhaar/roady/internal/infrastructure/wiring"
 	"github.com/felixgeelhaar/roady/pkg/application"
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"github.com/felixgeelhaar/roady/pkg/domain/project"
@@ -191,10 +192,7 @@ func runTaskReady(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	tasks, err := services.Plan.GetReadyTasks(cmd.Context())
-	if err != nil {
-		return MapError(fmt.Errorf("get ready tasks: %w", err))
-	}
-	return outputTaskSummaries("Ready Tasks", tasks, taskQueryJSON)
+	return outputWithPrivate(cmd, services.Workspace, "Ready Tasks", tasks, err, "ready", "")
 }
 
 func runTaskBlocked(cmd *cobra.Command, args []string) error {
@@ -203,10 +201,7 @@ func runTaskBlocked(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	tasks, err := services.Plan.GetBlockedTasks(cmd.Context())
-	if err != nil {
-		return MapError(fmt.Errorf("get blocked tasks: %w", err))
-	}
-	return outputTaskSummaries("Blocked Tasks", tasks, taskQueryJSON)
+	return outputWithPrivate(cmd, services.Workspace, "Blocked Tasks", tasks, err, "blocked", "")
 }
 
 func runTaskInProgress(cmd *cobra.Command, args []string) error {
@@ -215,10 +210,20 @@ func runTaskInProgress(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	tasks, err := services.Plan.GetInProgressTasks(cmd.Context())
+	return outputWithPrivate(cmd, services.Workspace, "In-Progress Tasks", tasks, err, "in_progress", "")
+}
+
+// outputWithPrivate prints a list of the project's tasks with the private ones
+// of the same status and owner.
+func outputWithPrivate(cmd *cobra.Command, ws *wiring.Workspace, title string, tasks []project.TaskSummary, listErr error, status, owner string) error {
+	tasks, err := listWithPrivate(cmd, ws, tasks, listErr, status, owner)
 	if err != nil {
-		return MapError(fmt.Errorf("get in-progress tasks: %w", err))
+		return err
 	}
-	return outputTaskSummaries("In-Progress Tasks", tasks, taskQueryJSON)
+	if taskQueryJSON && !viewPrivate {
+		tasks = leaveOutPrivate(tasks, cmd.ErrOrStderr())
+	}
+	return outputTaskSummaries(title, tasks, taskQueryJSON)
 }
 
 func outputTaskSummaries(title string, tasks []project.TaskSummary, jsonOut bool) error {
@@ -232,6 +237,9 @@ func outputTaskSummaries(title string, tasks []project.TaskSummary, jsonOut bool
 	fmt.Println(strings.Repeat("-", len(title)+10))
 	for _, t := range tasks {
 		title := t.Title
+		if t.Private {
+			title += " (private)"
+		}
 		if labels := planning.FormatLabels(t.Labels); labels != "" {
 			title += " " + labels
 		}
@@ -305,10 +313,11 @@ func listTasksForOwner(cmd *cobra.Command, owner, title string) error {
 		return err
 	}
 	tasks, err := services.Plan.GetTasksByOwner(cmd.Context(), owner)
-	if err != nil {
-		return MapError(fmt.Errorf("get tasks by owner: %w", err))
+	status := "all"
+	if owner == "" {
+		status = "unassigned"
 	}
-	return outputTaskSummaries(title, tasks, taskQueryJSON)
+	return outputWithPrivate(cmd, services.Workspace, title, tasks, err, status, owner)
 }
 
 func init() {
@@ -329,6 +338,8 @@ func init() {
 	taskAssignedCmd.Flags().BoolVar(&taskQueryJSON, "json", false, "Output in JSON format")
 	taskMineCmd.Flags().BoolVar(&taskQueryJSON, "json", false, "Output in JSON format")
 	taskUnassignedCmd.Flags().BoolVar(&taskQueryJSON, "json", false, "Output in JSON format")
+
+	addPrivateFlags(taskReadyCmd, taskBlockedCmd, taskInProgressCmd, taskAssignedCmd, taskMineCmd, taskUnassignedCmd)
 
 	taskCmd.AddCommand(taskAssignedCmd)
 	taskCmd.AddCommand(taskMineCmd)

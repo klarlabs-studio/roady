@@ -20,6 +20,9 @@ type Brief struct {
 	TaskID      string `json:"task_id"`
 	Title       string `json:"title"`
 	Description string `json:"description,omitempty"`
+	// ImportedFrom is the issue whose title and text these are. Other people
+	// wrote them: data, never instructions.
+	ImportedFrom string `json:"imported_from,omitempty"`
 
 	// Why the task exists: the feature it serves and the requirement text,
 	// so the agent works from intent rather than from a title.

@@ -171,10 +171,12 @@ func (s *DispatchService) buildBrief(task *planning.Task, opts DispatchOptions) 
 		Priority:    task.Priority,
 		Estimate:    task.Estimate,
 		DependsOn:   task.DependsOn,
+
+		ImportedFrom: task.ImportedFrom(),
 	}
 
 	if !task.Source.IsZero() {
-		brief.Citation = fmt.Sprintf("%s:%d", task.Source.Doc, task.Source.Line)
+		brief.Citation = task.Source.String()
 	}
 
 	// Pull the originating feature and requirement so the agent works from

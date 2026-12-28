@@ -235,30 +235,35 @@ func hookHeartbeat(root string) {
 	if err != nil {
 		return
 	}
-	svc := application.NewTaskService(ws.Repo, ws.Audit, application.NewPolicyService(ws.Repo))
 	owner := resolveCurrentOwner(gitConfigUserName)
-	svc.Heartbeat(owner)
-	if !sameIdentity(owner, "ai-agent") {
-		svc.Heartbeat("ai-agent")
+	renew := func(ws *wiring.Workspace) error {
+		svc := taskServiceFor(ws)
+		svc.Heartbeat(owner)
+		if !sameIdentity(owner, "ai-agent") {
+			svc.Heartbeat("ai-agent")
+		}
+		return nil
 	}
+	_ = renew(ws)
+	_ = readPrivate(ws, io.Discard, renew)
 }
 
 // hookBrief is the brief for whoever is working: the git identity the CLI
 // records, or ai-agent (what MCP transitions record) when that identity has
-// nothing in progress but the agent does.
+// nothing in progress but the agent does. Nobody asked for it, so it names a
+// private task only when it is in progress and never suggests one.
 func hookBrief(cmd *cobra.Command, root string) string {
 	ws, err := workspaceFor(root)
 	if err != nil {
 		return ""
 	}
-	svc := application.NewTaskService(ws.Repo, ws.Audit, application.NewPolicyService(ws.Repo))
 	owner := resolveCurrentOwner(gitConfigUserName)
-	brief, err := svc.Brief(cmd.Context(), owner)
+	brief, err := briefWithPrivate(cmd, ws, owner, false, startedPrivate)
 	if err != nil {
 		return ""
 	}
 	if brief.Mode != "active" && !sameIdentity(owner, "ai-agent") {
-		if agent, err := svc.Brief(cmd.Context(), "ai-agent"); err == nil && agent.Mode == "active" {
+		if agent, err := briefWithPrivate(cmd, ws, "ai-agent", false, startedPrivate); err == nil && agent.Mode == "active" {
 			brief = agent
 		}
 	}

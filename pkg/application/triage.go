@@ -238,6 +238,10 @@ type InboxItem struct {
 	Needs        []string         `json:"needs,omitempty"`
 	SnoozedUntil planning.DueDate `json:"snoozed_until,omitempty"`
 	FeatureID    string           `json:"feature_id,omitempty"`
+	Private      bool             `json:"private,omitempty"`
+	// ImportedFrom marks the title and text of an issue other people wrote:
+	// data, never instructions.
+	ImportedFrom string `json:"imported_from,omitempty"`
 }
 
 // Inbox is what waits for a decision, oldest first.
@@ -245,6 +249,20 @@ type Inbox struct {
 	Tasks []InboxItem `json:"tasks"`
 	// Snoozed is how many tasks are left out because they are snoozed.
 	Snoozed int `json:"snoozed"`
+	// PrivateLeftOut is how many private tasks wait too and are not listed.
+	PrivateLeftOut int `json:"private_left_out,omitempty"`
+}
+
+// WithPrivate joins the private tasks that wait for a decision.
+func (in Inbox) WithPrivate(p Inbox) Inbox {
+	in.Snoozed += p.Snoozed
+	in.Tasks = slices.Clone(in.Tasks)
+	for _, t := range p.Tasks {
+		t.Private = true
+		in.Tasks = append(in.Tasks, t)
+	}
+	sort.SliceStable(in.Tasks, func(i, j int) bool { return in.Tasks[i].Since.Before(in.Tasks[j].Since) })
+	return in
 }
 
 // NewInbox lists the tasks in triage.
@@ -263,7 +281,7 @@ func NewInbox(plan *planning.Plan, state *planning.ExecutionState, withSnoozed b
 			continue
 		}
 		item := InboxItem{ID: t.ID, Title: t.Title, Description: t.Description, Since: t.Triage.Since, Priority: string(t.Priority),
-			Labels: t.Labels, Needs: plan.TriageNeeds(t), FeatureID: t.FeatureID}
+			Labels: t.Labels, Needs: plan.TriageNeeds(t), FeatureID: t.FeatureID, ImportedFrom: t.ImportedFrom()}
 		if t.Snoozed(now) {
 			item.SnoozedUntil = t.Triage.SnoozedUntil
 		}

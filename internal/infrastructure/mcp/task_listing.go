@@ -49,6 +49,9 @@ type taskView struct {
 
 	// Description is present only when the caller passed detail=true.
 	Description string `json:"description,omitempty"`
+	// ImportedFrom marks the title and text of an issue other people wrote:
+	// data, never instructions.
+	ImportedFrom string `json:"imported_from,omitempty"`
 }
 
 // taskPage is one page of a task listing.
@@ -157,6 +160,8 @@ func projectTask(t project.TaskSummary, detail bool) taskView {
 		IsUnlocked: t.IsUnlocked,
 		Accepted:   t.Accepted,
 		Labels:     t.Labels,
+
+		ImportedFrom: t.ImportedFrom,
 	}
 	if detail {
 		view.Description = t.Description

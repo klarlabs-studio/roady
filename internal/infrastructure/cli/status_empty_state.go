@@ -103,10 +103,11 @@ func writeEmptyStateText(cmd *cobra.Command, step emptyStateStep) {
 	}
 }
 
-func writeEmptyStateJSON(cmd *cobra.Command, step emptyStateStep) error {
+func writeEmptyStateJSON(cmd *cobra.Command, step emptyStateStep, private privateJSONOutput) error {
 	enc := json.NewEncoder(cmd.OutOrStdout())
 	enc.SetIndent("", "  ")
 	return enc.Encode(struct {
 		EmptyState emptyStateStep `json:"empty_state"`
-	}{EmptyState: step})
+		privateJSONOutput
+	}{step, private})
 }

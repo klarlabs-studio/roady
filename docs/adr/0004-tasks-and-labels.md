@@ -134,7 +134,11 @@ merge that understands both files are step 3 of the work.
 - Other labels the project defines are kept. Unknown ones are left out and
   reported, or defined standing alone when asked for.
 - The task keeps the issue's number and link. A second run finds the task by
-  them and changes nothing when the issue has not changed.
+  its link and leaves it as it is. When the issue's title or text changed, it
+  says so, and `--update` takes over those two; priority, labels and decision
+  stay the project's.
+- Nothing in an issue becomes a check, a dependency or anything else roady runs
+  or waits for.
 
 ## Amendment: triage and statuses
 

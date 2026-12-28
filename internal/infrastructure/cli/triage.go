@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/felixgeelhaar/roady/internal/infrastructure/wiring"
 	"github.com/felixgeelhaar/roady/pkg/application"
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"github.com/spf13/cobra"
@@ -53,6 +54,21 @@ func runTriageList(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return MapError(err)
 	}
+	err = readPrivate(services.Workspace, cmd.ErrOrStderr(), func(private *wiring.Workspace) error {
+		theirs, err := taskServiceFor(private).Inbox(triageSnoozed)
+		if err != nil {
+			return err
+		}
+		if triageJSON && !viewPrivate {
+			inbox.PrivateLeftOut = len(theirs.Tasks)
+			return nil
+		}
+		inbox = inbox.WithPrivate(theirs)
+		return nil
+	})
+	if err != nil {
+		return err
+	}
 	if triageJSON {
 		enc := json.NewEncoder(cmd.OutOrStdout())
 		enc.SetIndent("", "  ")
@@ -66,6 +82,9 @@ func printInbox(w io.Writer, inbox application.Inbox) {
 	_, _ = fmt.Fprintf(w, "Triage: %d waiting for a decision\n", len(inbox.Tasks))
 	for _, t := range inbox.Tasks {
 		title := t.Title
+		if t.Private {
+			title += " (private)"
+		}
 		if labels := planning.FormatLabels(t.Labels); labels != "" {
 			title += " " + labels
 		}
@@ -139,6 +158,7 @@ func init() {
 		c.Flags().BoolVar(&triageJSON, "json", false, "Print the list as JSON")
 		c.Flags().BoolVar(&triageSnoozed, "snoozed", false, "Include snoozed tasks")
 	}
+	addPrivateFlags(triageCmd, triageListCmd)
 	triageCmd.AddCommand(triageListCmd)
 	RootCmd.AddCommand(triageCmd)
 }

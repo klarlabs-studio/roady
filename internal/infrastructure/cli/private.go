@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"io"
@@ -40,6 +39,19 @@ func taskServiceFor(ws *wiring.Workspace) *application.TaskService {
 
 var errProjectLabels = errors.New("a private task takes the labels the project has: define a new one with `roady label`, where everybody can see it")
 
+// privateForAdding opens the private tasks to add some, and makes the place for
+// them when there is none.
+func privateForAdding(ws *wiring.Workspace, dryRun bool) (*wiring.Workspace, error) {
+	if !dryRun {
+		return ws.CreatePrivate()
+	}
+	private, err := ws.Private()
+	if err == nil && private == nil {
+		err = errors.New("this would be the first private task of this project, and a dry run does not make the place for it: nothing was checked or written")
+	}
+	return private, err
+}
+
 // addPrivateTask adds a task to the project's private ones.
 func addPrivateTask(cmd *cobra.Command, ws *wiring.Workspace, a application.AddTask) error {
 	if a.ID != "" || a.Requirement != "" || a.Feature != "" || a.Goal != "" {
@@ -56,16 +68,9 @@ func addPrivateTask(cmd *cobra.Command, ws *wiring.Workspace, a application.AddT
 	if _, err := ws.Repo.LoadSpec(); err != nil {
 		return MapError(err)
 	}
-	open := ws.CreatePrivate
-	if editDryRun {
-		open = ws.Private
-	}
-	private, err := open()
+	private, err := privateForAdding(ws, editDryRun)
 	if err != nil {
 		return err
-	}
-	if private == nil {
-		return errors.New("this would be the first private task of this project, and a dry run does not make the place for it: nothing was checked or written")
 	}
 	actor := resolveCurrentOwner(gitConfigUserName)
 	if actor == "" {
@@ -103,24 +108,62 @@ func leaveOutPrivate(tasks []project.TaskSummary, note io.Writer) []project.Task
 	return public
 }
 
-// privateTasks are the project's private tasks, marked as such. When they
-// cannot be read, public work goes on and one line says so, unless they were
-// asked for.
-func privateTasks(ctx context.Context, ws *wiring.Workspace, warn io.Writer, askedFor bool) ([]project.TaskSummary, error) {
-	private, err := ws.Private()
-	var tasks []project.TaskSummary
-	if err == nil && private != nil {
-		tasks, err = application.NewProjectCoordinator(private.Repo, nil).GetTaskSummaries(ctx)
+// viewPublic and viewPrivate are the flags of every command that lists tasks.
+var viewPublic, viewPrivate bool
+
+func addPrivateFlags(cmds ...*cobra.Command) {
+	for _, c := range cmds {
+		c.Flags().BoolVar(&viewPublic, "public", false, "Leave out private tasks")
+		c.Flags().BoolVar(&viewPrivate, "private", false, "With --json: include private tasks (the text always has them)")
+		c.MarkFlagsMutuallyExclusive("public", "private")
 	}
-	if err != nil && askedFor {
-		return nil, fmt.Errorf("read the private tasks: %w", err)
+}
+
+// readPrivate reads something from the project's private tasks, if it has any
+// and they are wanted. When that fails, public work goes on and one line says
+// so, unless private tasks were asked for.
+func readPrivate(ws *wiring.Workspace, warn io.Writer, read func(*wiring.Workspace) error) error {
+	if viewPublic {
+		return nil
+	}
+	private, err := ws.Private()
+	if err == nil && private != nil {
+		err = read(private)
+	}
+	if err != nil && viewPrivate {
+		return fmt.Errorf("read the private tasks: %w", err)
 	}
 	if err != nil {
 		_, _ = fmt.Fprintf(warn, "Private tasks are left out: %v\n", err)
-		return nil, nil
 	}
-	for i := range tasks {
-		tasks[i].Private = true
+	return nil
+}
+
+// privateTasks are the project's private tasks, marked as such.
+func privateTasks(cmd *cobra.Command, ws *wiring.Workspace) (tasks []project.TaskSummary, err error) {
+	err = readPrivate(ws, cmd.ErrOrStderr(), func(private *wiring.Workspace) (err error) {
+		tasks, err = application.NewProjectCoordinator(private.Repo, nil).GetTaskSummaries(cmd.Context())
+		for i := range tasks {
+			tasks[i].Private = true
+		}
+		return err
+	})
+	return tasks, err
+}
+
+// listWithPrivate adds the private tasks of a status and an owner to a list of
+// the project's tasks. A project may have private tasks and no plan yet.
+func listWithPrivate(cmd *cobra.Command, ws *wiring.Workspace, tasks []project.TaskSummary, listErr error, status, owner string) ([]project.TaskSummary, error) {
+	private, err := privateTasks(cmd, ws)
+	if err != nil {
+		return nil, err
 	}
-	return tasks, nil
+	hidden := taskQueryJSON && !viewPrivate
+	if listErr != nil && (len(private) == 0 || hidden || !errors.Is(listErr, project.ErrNoPlan)) {
+		return nil, MapError(fmt.Errorf("list tasks: %w", listErr))
+	}
+	if private, err = project.SelectTasks(private, status, owner); err != nil {
+		return nil, err
+	}
+	return append(tasks, private...), nil
 }
