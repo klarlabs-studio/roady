@@ -90,7 +90,7 @@ func ReadNotes(root string, paths []string) ([]NoteFile, error) {
 }
 
 func displayPath(root, p string) string {
-	if rel, err := filepath.Rel(root, p); err == nil && !strings.HasPrefix(rel, "..") {
+	if rel, err := filepath.Rel(root, p); err == nil && filepath.IsLocal(rel) {
 		return rel
 	}
 	return p

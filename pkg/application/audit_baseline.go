@@ -30,7 +30,7 @@ func CommittedFile(dir, absPath, ref string) (data []byte, ok bool, reason strin
 		return nil, false, "no baseline requested"
 	}
 	rel, err := filepath.Rel(dir, absPath)
-	if err != nil || strings.HasPrefix(rel, "..") {
+	if err != nil || !filepath.IsLocal(rel) {
 		return nil, false, fmt.Sprintf("%s is outside %s", absPath, dir)
 	}
 

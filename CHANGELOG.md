@@ -100,6 +100,8 @@ add "Crash" --priority high --label bug --accept`.
 
 ### Fixed
 
+- **A project in a folder whose name starts with two dots** shares its state with
+  the other worktrees, like every other project.
 - **With `-C`, drift and dependencies on another project look around the
   project**, no longer around the current folder. The same holds for MCP. In the
   Go package `storage.NewCodebaseInspector` takes the project's folder.
