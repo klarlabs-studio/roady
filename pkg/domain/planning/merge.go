@@ -2,6 +2,7 @@ package planning
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"maps"
@@ -413,7 +414,15 @@ func MergeStates(base, ours, theirs *ExecutionState, prefer MergeSide) (*Executi
 			return o
 		case sameValue(o, b):
 			return t
-		case m.conflict(item, "state", string(o.Result.Status), string(t.Result.Status)):
+		}
+		ourText, theirText := string(o.Result.Status), string(t.Result.Status)
+		if ourText == theirText {
+			ourText, theirText = ourText+" by "+cmp.Or(o.Result.Owner, "nobody"), theirText+" by "+cmp.Or(t.Result.Owner, "nobody")
+		}
+		if ourText == theirText { // then the difference is in the details
+			ourText, theirText = mergeText(o.Result), mergeText(t.Result)
+		}
+		if m.conflict(item, "state", ourText, theirText) {
 			return t
 		}
 		return o

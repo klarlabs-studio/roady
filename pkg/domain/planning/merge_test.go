@@ -288,3 +288,25 @@ func TestMergeTwoIssuesWithOneNumber(t *testing.T) {
 		t.Errorf("the same issue: %v", err)
 	}
 }
+
+// Whoever has to choose needs to see what the difference is.
+func TestAStateConflictShowsTheDifference(t *testing.T) {
+	state := func(r TaskResult) *ExecutionState {
+		s := NewExecutionState("p")
+		s.TaskStates["a"] = r
+		return s
+	}
+	for name, tc := range map[string]struct {
+		ours, theirs TaskResult
+		shows        string
+	}{
+		"status":  {TaskResult{Status: StatusInProgress, Owner: "ana"}, TaskResult{Status: StatusDone, Owner: "ben"}, "in_progress|done"},
+		"owner":   {TaskResult{Status: StatusInProgress, Owner: "ana"}, TaskResult{Status: StatusInProgress}, "in_progress by ana|in_progress by nobody"},
+		"details": {TaskResult{Status: StatusDone, Evidence: []string{"x"}}, TaskResult{Status: StatusDone, Evidence: []string{"y"}}, ""},
+	} {
+		_, conflicts := MergeStates(nil, state(tc.ours), state(tc.theirs), "")
+		if len(conflicts) != 1 || conflicts[0].Ours == conflicts[0].Theirs || (tc.shows != "" && conflicts[0].Ours+"|"+conflicts[0].Theirs != tc.shows) {
+			t.Errorf("%s: %v", name, conflicts)
+		}
+	}
+}

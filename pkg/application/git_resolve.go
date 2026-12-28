@@ -54,8 +54,13 @@ func (s *GitService) Resolve(opts ResolveOptions) (*ResolveResult, error) {
 	if !ok {
 		return nil, errors.New("this project is not stored in files")
 	}
+	side, err := planning.ParseMergeSide(string(opts.Prefer))
+	if err != nil {
+		return nil, err
+	}
+	opts.Prefer = side
 	var result *ResolveResult
-	err := withIntentLock(s.repo, func() error {
+	err = withIntentLock(s.repo, func() error {
 		m := merge{repo: repo, files: s.repo, prefer: opts.Prefer}
 		if err := m.read(); err != nil {
 			return err
@@ -124,7 +129,8 @@ func (m *merge) read() (err error) {
 		m.plan, conflicts = planning.MergePlans(m.un.Plan.Base, m.un.Plan.Ours, m.un.Plan.Theirs, m.prefer)
 		m.writePlan = m.writePlan || !samePlan(there, m.plan)
 	}
-	if m.plan != nil {
+	// With a conflict open this is not the plan it will be.
+	if m.plan != nil && (len(conflicts) == 0 || m.prefer != "") {
 		if err := m.plan.CheckMerged(); err != nil {
 			return fmt.Errorf("the merged plan would not hold: %w; settle it on one of the branches and merge again", err)
 		}

@@ -47,7 +47,8 @@ func TestUndoAMerge(t *testing.T) {
 	for _, own := range []bool{true, false} {
 		write(PlanFile, "conflict")
 		write(StateFile, "conflict")
-		write(EventsFile, "")
+		log := "a\n<<<<<<< HEAD\nb\n||||||| base\na\n=======\nc\n>>>>>>> topic\n"
+		write(EventsFile, log)
 		undo, err := repo.Snapshot()
 		if err != nil {
 			t.Fatal(err)
@@ -61,6 +62,9 @@ func TestUndoAMerge(t *testing.T) {
 		state := "later" // of another process
 		if own {
 			state = "conflict"
+		}
+		if got := read(EventsFile); got != log {
+			t.Errorf("a log nobody touched: %q", got)
 		}
 		if read(PlanFile) != "conflict" || read(TasksFile) != "none" || read(StateFile) != state {
 			t.Errorf("own state %v: %q %q %q", own, read(PlanFile), read(TasksFile), read(StateFile))

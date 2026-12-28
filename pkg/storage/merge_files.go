@@ -501,6 +501,9 @@ func (r *FilesystemRepository) Snapshot() (undo func(ownState bool) error, err e
 			}
 			path, err := r.ResolvePath(name)
 			if err == nil && name == EventsFile {
+				if now, readErr := r.readProjectFile(name); readErr == nil && bytes.Equal(now, data) {
+					continue
+				}
 				err = r.WriteMergedLog(data) // keeps what was recorded since
 			} else if err == nil {
 				err = r.write(path, data)

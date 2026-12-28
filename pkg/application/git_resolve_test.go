@@ -1,6 +1,7 @@
 package application
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
@@ -23,5 +24,12 @@ func TestAPlanSettledByHandProvesNothing(t *testing.T) {
 		if len(m.result.Reopened) != reopened || state.GetTaskStatus("a").IsComplete() == (reopened > 0) || m.plan.Tasks[0].Check.Run != "new" {
 			t.Errorf("passed %q: %+v", passed, m.result)
 		}
+	}
+}
+
+func TestResolveTakesOnlyASide(t *testing.T) {
+	s := NewGitService(storage.NewFilesystemRepository(t.TempDir()), nil)
+	if _, err := s.Resolve(ResolveOptions{Prefer: "their"}); err == nil || !strings.Contains(err.Error(), "their") {
+		t.Errorf("%v", err)
 	}
 }

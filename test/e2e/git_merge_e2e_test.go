@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -879,4 +880,42 @@ func TestResolveLeavesAnUntrackedFile(t *testing.T) {
 	if now, err := os.ReadFile(path); err != nil || string(now) != string(before) {
 		t.Errorf("it was written: %v", err)
 	}
+}
+
+// Ours removes a task, theirs builds on it. Only one of the two answers holds,
+// so the question comes before the check.
+func TestResolveAsksBeforeItChecks(t *testing.T) {
+	c := newCheckout(t)
+	c.git("switch", "-qc", "topic")
+	c.roady("edit", "base-one", "--title", "Changed")
+	c.roady("add", "Built on it", "--id", "on-top", "--after", "base-one", "-p", "medium", "--label", "bug", "--accept")
+	c.commit("topic")
+	c.git("switch", "-q", "main")
+	path := filepath.Join(c.dir, ".roady", "plan.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var plan map[string]any
+	if err := json.Unmarshal(raw, &plan); err != nil {
+		t.Fatal(err)
+	}
+	tasks, _ := plan["tasks"].([]any)
+	plan["tasks"] = slices.DeleteFunc(tasks, func(t any) bool { return t.(map[string]any)["id"] == "base-one" })
+	if raw, err = json.MarshalIndent(plan, "", "  "); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c.commit("main")
+	c.stops("merge", "topic")
+	if out, err := c.run(builtRoady, "git", "resolve"); err == nil || !strings.Contains(out, `ours "removed", theirs "changed"`) {
+		t.Errorf("%v\n%s", err, out)
+	}
+	if out, err := c.run(builtRoady, "git", "resolve", "--prefer", "ours"); err == nil || !strings.Contains(out, "would not hold") {
+		t.Errorf("%v\n%s", err, out)
+	}
+	c.roady("git", "resolve", "--prefer", "theirs")
+	c.has("base-one", "on-top")
 }
