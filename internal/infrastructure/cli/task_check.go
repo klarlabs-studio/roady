@@ -20,7 +20,7 @@ var taskCheckCmd = &cobra.Command{
 	Use:   "check <task-id>",
 	Short: "Run a task's acceptance check and record the result as evidence",
 	Long: `Run the acceptance check defined for a task (its requirement's "check" in
-spec.yaml) and record the result — pass or fail, exit code, commit, and the tail
+spec.yaml, or its own from --check-run or --check-manual) and record the result — pass or fail, exit code, commit, and the tail
 of the output — on the task and in the audit log.
 
 A "run" check executes its command in the project root; exit status 0 passes.

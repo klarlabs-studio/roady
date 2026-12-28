@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 
@@ -51,19 +52,28 @@ func TestOnePrivateTaskPerTitle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer func() { // as when the first add was cut off: looking makes nothing
-		path := filepath.Join(ws.Repo.ProjectBase(), "plan.json")
-		if err := os.Remove(path); err != nil {
-			t.Fatal(err)
-		}
-		if ws, err := NewWorkspace(root).Private(); ws != nil || err != nil {
-			t.Errorf("without a plan: %v %v", ws, err)
-		}
-		if _, err := os.Stat(path); !os.IsNotExist(err) {
-			t.Errorf("made by looking: %v", err)
-		}
-	}()
 	if plan, err := ws.Repo.LoadPlan(); err != nil || len(plan.Tasks) != 1 {
 		t.Errorf("%+v %v", plan, err)
+	}
+
+	// A plan that is gone is a loss when there was work, and otherwise a first
+	// add that was cut off. Looking makes nothing in either case.
+	dir := ws.Repo.ProjectBase()
+	if err := os.Remove(filepath.Join(dir, "plan.json")); err != nil {
+		t.Fatal(err)
+	}
+	if ws, err := NewWorkspace(root).Private(); err == nil || !strings.Contains(err.Error(), dir) {
+		t.Errorf("a lost plan: %v %v", ws, err)
+	}
+	for _, name := range []string{"events.jsonl", "tasks.json"} {
+		if err := os.Remove(filepath.Join(dir, name)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if ws, err := NewWorkspace(root).Private(); ws != nil || err != nil {
+		t.Errorf("a cut off add: %v %v", ws, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "plan.json")); !os.IsNotExist(err) {
+		t.Errorf("made by looking: %v", err)
 	}
 }

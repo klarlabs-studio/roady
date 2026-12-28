@@ -213,8 +213,14 @@ func (s *CaptureService) AddPrivate(a AddTask, opts CaptureOptions) (*CaptureRes
 		if err != nil {
 			return CaptureDoc{}, "", fmt.Errorf("load plan: %w", err)
 		}
+		plan = orEmptyPlan(plan)
 		a.ID = planning.NewPrivateID()
-		for _, t := range orEmptyPlan(plan).Tasks {
+		for taken := true; taken; {
+			if _, taken = findTask(plan, a.ID); taken {
+				a.ID = planning.NewPrivateID()
+			}
+		}
+		for _, t := range plan.Tasks {
 			if strings.EqualFold(strings.TrimSpace(t.Title), strings.TrimSpace(a.Title)) {
 				a.ID = t.ID
 			}

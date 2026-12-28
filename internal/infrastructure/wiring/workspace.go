@@ -2,6 +2,7 @@ package wiring
 
 import (
 	"errors"
+	"fmt"
 
 	"github.com/felixgeelhaar/roady/pkg/application"
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
@@ -55,8 +56,16 @@ func (w *Workspace) Private() (*Workspace, error) {
 	if repo == nil || err != nil {
 		return nil, err
 	}
-	if plan, err := repo.LoadPlan(); plan == nil || err != nil {
-		return nil, err // without a plan nothing was ever added
+	plan, err := repo.LoadPlan()
+	if err != nil {
+		return nil, err
+	}
+	if plan == nil {
+		// The first add was cut off, or there was work and the file is lost.
+		if history, err := repo.LoadEvents(); err != nil || len(history) > 0 {
+			return nil, errors.Join(fmt.Errorf("the plan of the private tasks is missing in %s: restore plan.json there", repo.ProjectBase()), err)
+		}
+		return nil, nil
 	}
 	return workspaceOf(repo), nil
 }
