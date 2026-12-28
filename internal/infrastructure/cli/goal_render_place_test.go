@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/felixgeelhaar/roady/pkg/domain"
@@ -64,6 +65,20 @@ func TestTheRoadmapStaysInTheProject(t *testing.T) {
 	}
 	if _, err := os.Lstat(outside); !os.IsNotExist(err) {
 		t.Fatalf("made outside: %v", err)
+	}
+	// What is checked is what is written: here .. follows the link or the name.
+	real, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := render(real + "/folder/../other.md"); err != nil {
+		t.Errorf("in the project: %v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(filepath.Dir(filepath.Dir(outside)), "other.md")); !os.IsNotExist(err) {
+		t.Errorf("made next to the link's target: %v", err)
+	}
+	if err := render("docs"); err == nil || !strings.Contains(err.Error(), "ordinary file") {
+		t.Errorf("a folder: %v", err)
 	}
 	if err := render("", "--out", outside); err != nil {
 		t.Errorf("--out: %v", err)

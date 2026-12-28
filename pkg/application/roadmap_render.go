@@ -207,8 +207,14 @@ func RoadmapInProject(root, path string) error {
 		return err
 	}
 	defer func() { _ = dir.Close() }()
-	if _, err := dir.Stat(rel); err != nil && !os.IsNotExist(err) {
+	info, err := dir.Stat(rel)
+	switch {
+	case os.IsNotExist(err):
+		return nil
+	case err != nil:
 		return fmt.Errorf("the roadmap has to be in the project: %w", err)
+	case !info.Mode().IsRegular():
+		return fmt.Errorf("the roadmap %s is not an ordinary file", path)
 	}
 	return nil
 }
@@ -222,7 +228,7 @@ func RoadmapPath(root string, pol *domain.PolicyConfig, subProject bool) (path s
 		if !filepath.IsAbs(p) {
 			p = filepath.Join(root, p)
 		}
-		return p, true
+		return filepath.Clean(p), true
 	}
 	if subProject {
 		return "", false
