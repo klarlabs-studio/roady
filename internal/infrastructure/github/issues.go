@@ -43,7 +43,7 @@ func CheckRepo(repo string) error {
 	return nil
 }
 
-var remoteName = regexp.MustCompile(`^(?:https://(?:[^/@?#]+@)?|ssh://git@|git@)github\.com(?::|/)([^/]+/[^/]+?)(?:\.git)?/?$`)
+var remoteName = regexp.MustCompile(`^(?:(?:https://(?:[^/@?#]+@)?|ssh://git@)github\.com/|git@github\.com:)([^/]+/[^/]+?)(?:\.git)?/?$`)
 
 // RepoOfRemote is OWNER/REPO of a remote address on github.com, or "".
 func RepoOfRemote(address string) string {
@@ -65,6 +65,46 @@ func OpenIssues(ctx context.Context, repo string) ([]application.Issue, error) {
 		return withGH(ctx, gh, repo)
 	}
 	return withHTTP(ctx, repo, token())
+}
+
+// host is named in every call of gh, which else asks the server in GH_HOST.
+const host = "github.com"
+
+// Visibility is who can read a repository.
+type Visibility string
+
+const (
+	Public   Visibility = "public"
+	Private  Visibility = "private"
+	Internal Visibility = "internal" // to an organisation
+	// Unknown is every other answer, and none. It never counts as public.
+	Unknown Visibility = "unknown"
+)
+
+// VisibilityOf asks GitHub who can read a repository.
+func VisibilityOf(ctx context.Context, repo string) Visibility {
+	if CheckRepo(repo) != nil {
+		return Unknown
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	var answer struct {
+		Visibility string `json:"visibility"`
+	}
+	if gh, err := exec.LookPath("gh"); err == nil {
+		// #nosec G204 -- repo has the form OWNER/REPO, and no shell is involved
+		raw, err := exec.CommandContext(ctx, gh, "repo", "view", host+"/"+repo, "--json", "visibility").Output()
+		if err != nil || json.Unmarshal(raw, &answer) != nil {
+			return Unknown
+		}
+	} else if get(ctx, apiURL+"/repos/"+repo, token(), &answer) != nil {
+		return Unknown
+	}
+	switch v := Visibility(strings.ToLower(answer.Visibility)); v {
+	case Public, Private, Internal:
+		return v
+	}
+	return Unknown
 }
 
 func token() string {
@@ -90,7 +130,7 @@ func names(labels []ghLabel) []string {
 
 func withGH(ctx context.Context, gh, repo string) ([]application.Issue, error) {
 	// #nosec G204 -- repo has the form OWNER/REPO, and no shell is involved
-	cmd := exec.CommandContext(ctx, gh, "issue", "list", "--repo", repo, "--state", "open",
+	cmd := exec.CommandContext(ctx, gh, "issue", "list", "--repo", host+"/"+repo, "--state", "open",
 		"--limit", strconv.Itoa(MaxIssues+1), "--json", "number,title,body,labels,url")
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

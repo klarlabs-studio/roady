@@ -18,7 +18,9 @@ commands:
   # -race matches the correctness bar; CI runs the suite with coverage gating.
   gotest: go test -race ./...
   gobuild: go build ./...
-  security-scan: nox scan . -severity-threshold high
+  # The scan alone passes with a check that did not run or a nox:ignore that no
+  # longer matches anything. ci-gate reads its report and the baseline, and does not.
+  security-scan: nox scan . -severity-threshold high && nox ci-gate
 steps:
   pre_commit: [gofmt, govet]
   pre_push: [rebase, gofmt, govet, golangcilint, security-scan, gotest, gobuild]

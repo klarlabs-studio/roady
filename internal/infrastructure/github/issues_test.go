@@ -16,7 +16,7 @@ func TestRepoNames(t *testing.T) {
 	for address, want := range map[string]string{
 		"git@github.com:acme/app.git": "acme/app", "https://github.com/acme/app": "acme/app", "https://github.com/acme/app.git\n": "acme/app",
 		"ssh://git@github.com/acme/my.app.git": "acme/my.app", "https://user:secret@github.com/acme/app.git": "acme/app",
-		"https://example.com/github.com/acme/app": "", "git@example.com:acme/app.git": "", "https://github.com.example.com/a/b": "", "https://example.com?@github.com/a/b": "", "https://example.com#@github.com/a/b": "", "../app": "", "": "",
+		"https://example.com/github.com/acme/app": "", "git@example.com:acme/app.git": "", "https://github.com.example.com/a/b": "", "https://example.com?@github.com/a/b": "", "https://example.com#@github.com/a/b": "", "git@github.com/acme/app.git": "", "https://github.com:acme/app": "", "../app": "", "": "",
 	} {
 		if got := RepoOfRemote(address); got != want {
 			t.Errorf("%q: %q, want %q", address, got, want)
@@ -82,6 +82,49 @@ func TestARefusalSaysWhatHelps(t *testing.T) {
 	}
 }
 
+func TestVisibility(t *testing.T) {
+	for answer, want := range map[string]Visibility{
+		`{"visibility":"public"}`: Public, `{"visibility":"PRIVATE"}`: Private, `{"visibility":"internal"}`: Internal,
+		`{"visibility":"new"}`: Unknown, `{"private":false}`: Unknown, `{}`: Unknown, `no JSON`: Unknown, "": Unknown,
+	} {
+		t.Run(answer, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/repos/a/b" || answer == "" {
+					w.WriteHeader(http.StatusNotFound)
+					return
+				}
+				_, _ = fmt.Fprint(w, answer)
+			}))
+			defer srv.Close()
+			defer func(old string) { apiURL = old }(apiURL)
+			apiURL = srv.URL
+			t.Setenv("PATH", t.TempDir()) // no gh
+			if got := VisibilityOf(t.Context(), "a/b"); got != want {
+				t.Errorf("%s, want %s", got, want)
+			}
+		})
+	}
+	if got := VisibilityOf(t.Context(), "--web"); got != Unknown {
+		t.Errorf("%s", got)
+	}
+}
+
+func TestVisibilityThroughGH(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in for gh is a shell script")
+	}
+	dir := t.TempDir()
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	for script, want := range map[string]Visibility{`[ "$3" = github.com/a/b ] && echo '{"visibility":"PUBLIC"}'`: Public, `echo '{"visibility":"PRIVATE"}'`: Private, "exit 1": Unknown} {
+		if err := os.WriteFile(filepath.Join(dir, "gh"), []byte("#!/bin/sh\n"+script+"\n"), 0o700); err != nil { // #nosec G306 -- it has to run
+			t.Fatal(err)
+		}
+		if got := VisibilityOf(t.Context(), "a/b"); got != want {
+			t.Errorf("%s: %s, want %s", script, got, want)
+		}
+	}
+}
+
 func TestIssuesThroughGH(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the stand-in for gh is a shell script")
@@ -98,7 +141,7 @@ func TestIssuesThroughGH(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 	args, _ := os.ReadFile(filepath.Join(dir, "args")) // #nosec G304 -- the test's own file
-	if !strings.HasPrefix(string(args), "issue list --repo a/b --state open") {
+	if !strings.HasPrefix(string(args), "issue list --repo github.com/a/b --state open") {
 		t.Errorf("%s", args)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "gh"), []byte("#!/bin/sh\nprintf 'not \\033[31mlogged in\\a\\n' >&2\nexit 4\n"), 0o700); err != nil { // #nosec G306 -- it has to run

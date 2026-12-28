@@ -69,8 +69,9 @@ var issuePriorities = map[string]string{"p1": "high", "p2": "medium", "p3": "low
 
 // ImportIssues adds issues as tasks. An issue is known by its link: one that is
 // a task already stays as it is, so a second import changes nothing. One with
-// a priority and a type counts as accepted, because only maintainers can set
-// labels; every other one waits in triage.
+// a priority and a type counts as accepted; every other one waits in triage.
+// People outside a project cannot set labels, but an issue template that sets
+// both accepts issues by itself.
 func (s *CaptureService) ImportIssues(issues []Issue, opts IssueImportOptions) (*IssueImport, error) {
 	var out *IssueImport
 	result, err := s.captureFrom(func() (CaptureDoc, string, error) {

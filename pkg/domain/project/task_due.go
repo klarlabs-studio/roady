@@ -18,8 +18,11 @@ func SelectByDue(tasks []TaskSummary, filter string, sortDue bool, loc *time.Loc
 			return task.DueStatus != filter
 		})
 	}
+	tasks = slices.Clone(tasks)
+	slices.SortStableFunc(tasks, func(a, b TaskSummary) int {
+		return planning.CompareWork(a.View(), a.Priority, b.View(), b.Priority)
+	})
 	if sortDue {
-		tasks = slices.Clone(tasks)
 		SortByDue(tasks, loc)
 	}
 	return tasks, nil

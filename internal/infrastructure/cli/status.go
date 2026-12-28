@@ -6,8 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path"
-	"slices"
-	"sort"
 	"strings"
 	"time"
 
@@ -209,7 +207,7 @@ func outputStatusJSON(productSpec *spec.ProductSpec, plan *planning.Plan, state 
 
 		// Filter and include tasks
 		now := time.Now()
-		filteredTasks := limitTasks(filterTasks(plan.Tasks, board, statuses, labels))
+		filteredTasks := limitTasks(board.SortTasks(filterTasks(plan.Tasks, board, statuses, labels)))
 		for _, t := range filteredTasks {
 			planOutput.Items = append(planOutput.Items, statusItem(t, board, now))
 		}
@@ -298,7 +296,7 @@ func outputStatusText(cmd *cobra.Command, productSpec *spec.ProductSpec, plan *p
 	}
 
 	// Filter tasks
-	filteredTasks := limitTasks(filterTasks(plan.Tasks, board, statuses, labels))
+	filteredTasks := filterTasks(plan.Tasks, board, statuses, labels)
 
 	// Show filter info if any filter is active
 	if hasActiveFilters() {
@@ -308,10 +306,7 @@ func outputStatusText(cmd *cobra.Command, productSpec *spec.ProductSpec, plan *p
 	}
 	fmt.Println("----------------")
 
-	// Sort filtered tasks
-	sortedTasks := sortTasks(filteredTasks, board)
-
-	printStatusTasks(sortedTasks, board, "")
+	printStatusTasks(limitTasks(board.SortTasks(filteredTasks)), board, "")
 
 	if len(filteredTasks) == 0 && len(private.tasks) == 0 && hasActiveFilters() {
 		fmt.Println("  No tasks match the current filters.")
@@ -398,35 +393,12 @@ func filterTasks(tasks []planning.Task, board *planning.Board, statuses planning
 	return filtered
 }
 
-// limitTasks applies --limit.
+// limitTasks applies --limit to sorted tasks.
 func limitTasks(tasks []planning.Task) []planning.Task {
 	if statusLimit > 0 && len(tasks) > statusLimit {
 		return tasks[:statusLimit]
 	}
 	return tasks
-}
-
-// sortTasks sorts tasks in the order of their statuses, then by priority.
-func sortTasks(tasks []planning.Task, board *planning.Board) []planning.Task {
-	rank := func(t planning.Task) int {
-		v := board.View(t)
-		r := 3 * slices.Index(planning.BoardStatuses(), v.Status)
-		if v.Blocked {
-			r++
-		}
-		if v.Verified {
-			r += 2
-		}
-		return r
-	}
-	sorted := slices.Clone(tasks)
-	sort.SliceStable(sorted, func(i, j int) bool {
-		if a, b := rank(sorted[i]), rank(sorted[j]); a != b {
-			return a < b
-		}
-		return sorted[i].Priority.Rank() < sorted[j].Priority.Rank()
-	})
-	return sorted
 }
 
 // getStatusPrefix returns the display prefix for a status

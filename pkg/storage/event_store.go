@@ -230,7 +230,7 @@ func (s *FileEventStore) VerifyIntegrity() ([]string, error) {
 
 // loadEvents reads all events from the file.
 func (s *FileEventStore) loadEvents() ([]*events.BaseEvent, error) {
-	f, err := os.Open(s.path)
+	f, err := openOwn(s.path, os.O_RDONLY)
 	if os.IsNotExist(err) {
 		return nil, nil
 	}

@@ -33,7 +33,7 @@ jobs:
       - name: Scan
         uses: nox-hq/nox@c6ceecea118fe2bc749870ae476864ab30d414d7 # v1.75.2
         with:
-          version: '1.70.0'
+          version: '1.75.2'
           format: json,sarif
           output: nox-results
           fail-on-findings: 'false'
@@ -91,7 +91,7 @@ jobs:
         if: github.event_name == 'pull_request'
         uses: nox-hq/nox@c6ceecea118fe2bc749870ae476864ab30d414d7 # v1.75.2
         with:
-          version: '1.70.0'
+          version: '1.75.2'
           changed-since: origin/${{ github.base_ref }}
           severity-threshold: high
           fail-on-findings: 'true'

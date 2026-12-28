@@ -74,7 +74,12 @@ func (s *Server) gated(ctx context.Context, sc scope, operation, question string
 		return mcpErr(fmt.Sprintf("roady %s needs your approval and did not get it: %v. Nothing was changed. "+
 			"Run `roady %s` yourself, or approve it when your client asks.", operation, err, operation)), nil
 	}
-	if svc, err := s.servicesForPath(sc.ProjectPath, sc.Project); err == nil && svc.Audit != nil {
+	// Asking takes time, and the project may have changed meanwhile.
+	svc, err := s.servicesForPath(sc.ProjectPath, sc.Project)
+	if err != nil {
+		return mcpErrCause("Nothing was changed: the project can no longer be opened.", err), nil
+	}
+	if svc.Audit != nil {
 		_ = svc.Audit.Log("approval.confirmed", "user", map[string]any{
 			"operation": operation,
 			"via":       "mcp-elicitation",

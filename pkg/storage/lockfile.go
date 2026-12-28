@@ -2,6 +2,7 @@ package storage
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -73,10 +74,53 @@ func acquire(lock string) (*os.File, bool, error) {
 // openOwn opens a file of roady's. Anything else in its place, such as a link,
 // is refused.
 func openOwn(path string, flag int) (*os.File, error) {
-	if info, err := os.Lstat(path); err == nil && !info.Mode().IsRegular() {
-		return nil, fmt.Errorf("%s is not an ordinary file", path)
+	if err := ordinary(path); err != nil {
+		return nil, err
 	}
 	return os.OpenFile(path, flag, 0o600) // #nosec G304 -- path is resolved by the repository
+}
+
+// ordinary refuses anything but a file, or nothing yet.
+func ordinary(path string) error {
+	info, err := os.Lstat(path)
+	switch {
+	case os.IsNotExist(err):
+		return nil
+	case err != nil:
+		return err
+	case !info.Mode().IsRegular():
+		return fmt.Errorf("%s is not an ordinary file", path)
+	}
+	return nil
+}
+
+// projectFiles are the files of a project in its folder.
+var projectFiles = []string{SpecFile, SpecLockFile, PlanFile, TasksFile, StateFile, PolicyFile, EventsFile}
+
+// CheckFiles refuses a project with anything but ordinary files. Whoever opens
+// a project asks this once, so that no command has to.
+func (r *FilesystemRepository) CheckFiles() error {
+	for _, name := range projectFiles {
+		path, err := r.ResolvePath(name)
+		if err != nil {
+			return err
+		}
+		if err := ordinary(path); err != nil {
+			return err
+		}
+	}
+	state, _ := r.StateLocation() // the one the worktrees share
+	return ordinary(state)
+}
+
+// readOwn reads a file of roady's.
+func readOwn(path string) ([]byte, error) {
+	f, err := openOwn(path, os.O_RDONLY)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	return io.ReadAll(f)
 }
 
 // release removes the lock file, then lets go of the lock. Removing first
@@ -108,6 +152,9 @@ func writeFileAtomic(path string, data []byte, perm os.FileMode) error {
 
 // write replaces a file of this repository.
 func (r *FilesystemRepository) write(path string, data []byte) error {
+	if err := ordinary(path); err != nil {
+		return err
+	}
 	if r.IsPrivate() {
 		return replaceFile(path, data, 0o600)
 	}

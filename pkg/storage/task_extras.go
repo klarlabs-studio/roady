@@ -38,16 +38,20 @@ type taskExtra struct {
 
 // readTaskExtras returns the stored extras, nil when there are none.
 func readTaskExtras(path string) (*taskExtras, error) {
-	data, err := os.ReadFile(path) // #nosec G304 -- Path is resolved and validated via ResolvePath
+	data, err := readOwn(path)
 	if os.IsNotExist(err) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("read %s: %w", TasksFile, err)
 	}
+	return parseTaskExtras(data)
+}
+
+func parseTaskExtras(data []byte) (*taskExtras, error) {
 	var x taskExtras
 	if err := json.Unmarshal(data, &x); err != nil {
-		return nil, fmt.Errorf("%s is not valid (an unresolved merge?): %w", TasksFile, err)
+		return nil, fmt.Errorf("%s is not valid (after a merge that stopped, run `roady git resolve`): %w", TasksFile, err)
 	}
 	if x.Format > tasksFormat {
 		return nil, fmt.Errorf("%s has format %d and this roady reads up to %d: a newer roady wrote it, update this one", TasksFile, x.Format, tasksFormat)
@@ -185,7 +189,7 @@ func writeTaskExtras(path string, x *taskExtras, write func(string, []byte) erro
 	if err != nil {
 		return nil, fmt.Errorf("marshal %s: %w", TasksFile, err)
 	}
-	previous, readErr := os.ReadFile(path) // #nosec G304 -- as above
+	previous, readErr := readOwn(path)
 	if readErr != nil && !os.IsNotExist(readErr) {
 		return nil, fmt.Errorf("read %s: %w", TasksFile, readErr)
 	}
@@ -201,4 +205,10 @@ func writeTaskExtras(path string, x *taskExtras, write func(string, []byte) erro
 		}
 		return write(path, previous)
 	}, nil
+}
+
+// HasTaskExtras reports whether a plan needs a tasks.json beside plan.json.
+func HasTaskExtras(p *planning.Plan) bool {
+	_, extras := detachTaskExtras(p, nil)
+	return extras != nil
 }

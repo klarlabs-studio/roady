@@ -1,7 +1,9 @@
 package planning
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -278,4 +280,30 @@ func (f StatusFilter) Match(v TaskView) bool {
 		}
 	}
 	return len(f.words) == 0
+}
+
+// SortTasks puts tasks in the order people work through them: by status, then
+// the important ones first. A list that is cut keeps its beginning, so this
+// comes before the cut.
+func (b *Board) SortTasks(tasks []Task) []Task {
+	sorted := slices.Clone(tasks)
+	slices.SortStableFunc(sorted, func(x, y Task) int {
+		return CompareWork(b.View(x), x.Priority, b.View(y), y.Priority)
+	})
+	return sorted
+}
+
+// CompareWork compares two tasks for SortTasks.
+func CompareWork(a TaskView, aPriority TaskPriority, b TaskView, bPriority TaskPriority) int {
+	rank := func(v TaskView) int {
+		r := 3 * slices.Index(BoardStatuses(), v.Status)
+		if v.Blocked {
+			r++
+		}
+		if v.Verified {
+			r += 2
+		}
+		return r
+	}
+	return cmp.Or(cmp.Compare(rank(a), rank(b)), cmp.Compare(aPriority.Rank(), bPriority.Rank()))
 }

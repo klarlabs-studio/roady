@@ -159,6 +159,18 @@ func requirePrompt(svc *wiring.AppServices) *mcpserver.StructuredResult {
 // Cross-project services are cached to avoid rebuilding the full stack
 // (event replay, AI config loading, etc.) on every request.
 func (s *Server) servicesForPath(pathOverride, project string) (*wiring.AppServices, error) {
+	svc, err := s.openServices(pathOverride, project)
+	if err != nil || svc.Workspace == nil {
+		return svc, err
+	}
+	// The services stay open between calls, and the files can change.
+	if err := svc.Workspace.Repo.CheckFiles(); err != nil {
+		return nil, err
+	}
+	return svc, nil
+}
+
+func (s *Server) openServices(pathOverride, project string) (*wiring.AppServices, error) {
 	usingDefault := (pathOverride == "" || pathOverride == s.root) && project == ""
 	if usingDefault {
 		if s.services != nil {
@@ -287,7 +299,7 @@ func (s *Server) registerTools() {
 		Handler(s.handleCapture)
 
 	s.tool("roady_goal").
-		Description("roady goal: list (the roadmap: goals by horizon with their features and progress), add, edit (move between now/next/later, ship, link features), render (write ROADMAP.md; replacing hand edits needs the user). A goal can be only an idea.").
+		Description("roady goal: list (the roadmap: goals by horizon with their features and progress), add, edit (move between now/next/later, ship, link features), render (write ROADMAP.md; replacing hand edits needs the user), import (goals from a hand-kept roadmap). A goal can be only an idea.").
 		Handler(s.handleGoal)
 
 	s.tool("roady_triage").
@@ -299,7 +311,7 @@ func (s *Server) registerTools() {
 		Handler(s.handleLabel)
 
 	s.tool("roady_task").
-		Description("roady task: start, complete, block, unblock, stop, reopen, verify (re-runs the acceptance check), check (run it and record the result), dispatch (hand to a subagent), list, renew. start claims the task with a lease that roady_next renews; an unrenewed claim lapses and frees the task.").
+		Description("roady task: start, complete, block, unblock, stop, reopen, verify (re-runs the acceptance check), check (run it and record the result), dispatch (hand to a subagent), list, renew, history (what happened to it), accept (finished tasks without verification; needs the user). start claims the task with a lease that roady_next renews; an unrenewed claim lapses and frees the task.").
 		Handler(s.handleTask)
 
 	s.tool("roady_plan").
@@ -335,7 +347,7 @@ func (s *Server) registerTools() {
 		Handler(s.handlePolicy)
 
 	s.tool("roady_git").
-		Description("roady git: sync moves tasks forward from [roady:<task-id>] commit markers; suggest lists commits no task claims with the task each likely served; link records a commit as a task's evidence.").
+		Description("roady git: sync moves tasks forward from [roady:<task-id>] commit markers; suggest lists commits no task claims with the task each likely served; link records a commit as a task's evidence; resolve merges roady's files after a git merge stopped on them, and stages them.").
 		Handler(s.handleGit)
 
 	s.tool("roady_init").
@@ -618,6 +630,8 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 	if limit <= 0 {
 		limit = maxResponseItems
 	}
+	matching := len(filtered)
+	filtered = board.SortTasks(filtered)
 	if len(filtered) > limit {
 		filtered = filtered[:limit]
 	}
@@ -641,6 +655,8 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 			Verified  bool             `json:"verified,omitempty"`
 			Accepted  bool             `json:"accepted,omitempty"`
 			Labels    []string         `json:"labels,omitempty"`
+			// ImportedFrom marks the title of an issue other people wrote.
+			ImportedFrom string `json:"imported_from,omitempty"`
 		}
 
 		tasks := make([]taskOutput, 0, len(filtered))
@@ -660,12 +676,14 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 				Verified:  view.Verified,
 				Accepted:  view.Accepted,
 				Labels:    t.Labels,
+
+				ImportedFrom: t.ImportedFrom(),
 			})
 		}
 
 		output := map[string]any{
 			"total_tasks":    len(plan.Tasks),
-			"filtered_count": len(filtered),
+			"filtered_count": matching,
 			"counts":         counts.Map(),
 			"tasks":          tasks,
 		}
@@ -700,9 +718,9 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 	}
 
 	if labels.Active() || args.Due != "" || statusFilters.Active() || len(priorityFilters) > 0 || bool(args.Ready) || bool(args.Blocked) || bool(args.Active) {
-		statusStr += fmt.Sprintf("\n\nFiltered Tasks: %d", len(filtered))
+		statusStr += fmt.Sprintf("\n\nFiltered Tasks: %d", matching)
 		for _, t := range filtered {
-			statusStr += fmt.Sprintf("\n- [%s] %s (%s)", board.View(t).Word(), t.Title, t.Priority)
+			statusStr += fmt.Sprintf("\n- [%s] %s (%s)", board.View(t).Word(), t.QuotedTitle(), t.Priority)
 			if l := planning.FormatLabels(t.Labels); l != "" {
 				statusStr += " " + l
 			}
@@ -714,7 +732,7 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 		var deadlines []string
 		for _, t := range filtered {
 			if due := board.DueStatus(t, now); due != "" {
-				deadlines = append(deadlines, fmt.Sprintf("- %s (%s) — %s", t.Title, t.ID, t.DueDate.Label(due)))
+				deadlines = append(deadlines, fmt.Sprintf("- %s (%s) — %s", t.QuotedTitle(), t.ID, t.DueDate.Label(due)))
 			}
 		}
 		if len(deadlines) > 0 {

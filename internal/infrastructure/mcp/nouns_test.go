@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"testing"
@@ -92,6 +93,20 @@ func TestEveryNounActionDispatches(t *testing.T) {
 
 // A gated operation changes nothing unless the user confirms, and says what
 // to do instead.
+// Which side of a merge is right is the user's decision; only looking is not.
+func TestPreferringASideNeedsTheUser(t *testing.T) {
+	server := setupCoordinatorTestServer(t)
+	res, _ := server.handleGit(context.Background(), GitArgs{Action: "resolve", Prefer: "theirs"})
+	if text := resultText(res); !isToolError(res) || !strings.Contains(text, "roady git resolve --prefer theirs") || !strings.Contains(text, "Nothing was changed") {
+		t.Errorf("without a way to ask: %s", text)
+	}
+	for _, args := range []GitArgs{{Action: "resolve"}, {Action: "resolve", Prefer: "ours", DryRun: true}} {
+		if res, _ := server.handleGit(context.Background(), args); isToolError(res) && strings.Contains(resultText(res), "needs your approval") {
+			t.Errorf("%+v: %s", args, resultText(res))
+		}
+	}
+}
+
 func TestGatedActionsNeedTheUser(t *testing.T) {
 	server := setupCoordinatorTestServer(t)
 	repo := storage.NewFilesystemRepository(server.root)
@@ -497,5 +512,16 @@ func TestTheRoadmapOverMCPStaysInTheProject(t *testing.T) {
 	}
 	if _, err := os.Lstat(outside); !os.IsNotExist(err) {
 		t.Errorf("made outside: %v", err)
+	}
+}
+
+// Agents find an action through the description of its tool.
+func TestDescriptionsNameEveryAction(t *testing.T) {
+	for _, tool := range setupCoordinatorTestServer(t).mcpServer.Tools() {
+		for _, action := range NounActions[tool.Name] {
+			if !regexp.MustCompile(`\b` + action + `\b`).MatchString(tool.Description) {
+				t.Errorf("%s does not name %s", tool.Name, action)
+			}
+		}
 	}
 }

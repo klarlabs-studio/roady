@@ -33,6 +33,9 @@ func (r *FilesystemRepository) saveState(s *planning.ExecutionState, restore boo
 		return err
 	}
 	path, shared := r.StateLocation()
+	if err := ordinary(local); err != nil {
+		return err // the copy in the checkout is written last, and quietly
+	}
 	if shared {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			return fmt.Errorf("create shared state dir: %w", err)
@@ -53,12 +56,13 @@ func (r *FilesystemRepository) saveState(s *planning.ExecutionState, restore boo
 				return missing
 			}
 		}
-		// #nosec G304 -- Paths are resolved by the repository
-		if existing, err := os.ReadFile(current); err == nil {
+		if existing, err := readOwn(current); err == nil {
 			var disk planning.ExecutionState
 			if jsonErr := json.Unmarshal(existing, &disk); jsonErr == nil && disk.Version != s.Version {
 				return &planning.ConflictError{Expected: s.Version, Actual: disk.Version}
 			}
+		} else if !os.IsNotExist(err) {
+			return fmt.Errorf("failed to read state file: %w", err)
 		}
 		s.Version++
 		var mErr error
@@ -91,10 +95,9 @@ func (r *FilesystemRepository) LoadState() (*planning.ExecutionState, error) {
 		return nil, err
 	}
 	path, shared := r.StateLocation()
-	// #nosec G304 -- Paths are resolved by the repository
-	data, err := os.ReadFile(path)
+	data, err := readOwn(path)
 	if shared && os.IsNotExist(err) {
-		data, err = os.ReadFile(local) // #nosec G304
+		data, err = readOwn(local)
 	}
 	if err != nil {
 		if os.IsNotExist(err) {
@@ -113,7 +116,7 @@ func (r *FilesystemRepository) LoadState() (*planning.ExecutionState, error) {
 
 	var s planning.ExecutionState
 	if err := json.Unmarshal(data, &s); err != nil {
-		return nil, fmt.Errorf("failed to unmarshal state: %w", err)
+		return nil, fmt.Errorf("failed to unmarshal state (after a merge that stopped, run `roady git resolve`): %w", err)
 	}
 
 	return &s, nil
@@ -124,7 +127,7 @@ func (r *FilesystemRepository) LoadState() (*planning.ExecutionState, error) {
 func (r *FilesystemRepository) stateMissing() error {
 	events, err := r.LoadEvents()
 	if err != nil {
-		return nil //nolint:nilerr // an unreadable log is reported by the commands that read it
+		return err // it may tell of work, so an empty state would hide that
 	}
 	n := 0
 	for _, e := range events {

@@ -212,8 +212,8 @@ func TestServerHandleStatusFiltering(t *testing.T) {
 			t.Fatalf("handleStatus failed: %v", err)
 		}
 		status := result.(string)
-		if !strings.Contains(status, "Filtered Tasks: 1") {
-			t.Errorf("expected 1 task with limit, got:\n%s", status)
+		if !strings.Contains(status, "Filtered Tasks: 2") || strings.Count(status, "\n- [") != 1 {
+			t.Errorf("expected 1 of 2 tasks with limit, got:\n%s", status)
 		}
 	})
 

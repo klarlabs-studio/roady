@@ -56,7 +56,7 @@ func (p privateStatus) print() {
 	}
 	fmt.Printf("\nPrivate tasks (%d, not in the figures above)\n", len(p.tasks))
 	fmt.Println("----------------")
-	printStatusTasks(sortTasks(limitTasks(p.tasks), p.board), p.board, " (private)")
+	printStatusTasks(limitTasks(p.board.SortTasks(p.tasks)), p.board, " (private)")
 	if nd := application.RenderNeedsDecisions(application.NeedsDecisions(p.state)); nd != "" {
 		fmt.Print("\n" + nd)
 	}
@@ -68,7 +68,7 @@ func (p privateStatus) json() privateJSONOutput {
 	}
 	var out privateJSONOutput
 	now := time.Now()
-	for _, t := range limitTasks(p.tasks) {
+	for _, t := range limitTasks(p.board.SortTasks(p.tasks)) {
 		item := statusItem(t, p.board, now)
 		item.Private = true
 		out.Private = append(out.Private, item)

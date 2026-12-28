@@ -20,11 +20,15 @@ import (
 
 var (
 	importPrivate, importUpdate, importCreateLabels, importDryRun, importJSON bool
+	importPublish                                                             bool
 	importOnly                                                                []int
 )
 
-// openIssues is replaced by tests.
-var openIssues = github.OpenIssues
+// Replaced by tests.
+var (
+	openIssues   = github.OpenIssues
+	visibilityOf = github.VisibilityOf
+)
 
 var importCmd = &cobra.Command{
 	Use:   "import",
@@ -45,13 +49,18 @@ A task gets the issue's title, text, labels and link. P1, P2 and P3 become the
 priority high, medium and low; bug, enhancement and documentation become the
 types Bug, Feature and Maintenance. Labels the project does not have are left
 out and named, or defined with --create-labels. An issue with a priority and a
-type counts as accepted; every other one waits in triage.
+type counts as accepted, also when an issue template set them; every other one
+waits in triage.
 
 Running it again adds what is new and leaves every task that is there alone.
 --update takes over the title and text where the issue differs.
 
 Anybody can write an issue. Its text never becomes an acceptance check, a
 dependency or anything else that roady runs, and agents get it as a quotation.
+
+Issues of a private repository are not for everybody who can read this one.
+roady asks GitHub first, and takes them only into the repository they are from,
+or with --private. When GitHub does not say, it counts as private.
 
 roady reads through gh when it is installed, otherwise with GH_TOKEN or
 GITHUB_TOKEN from the environment. It stores no token and changes nothing on
@@ -74,6 +83,13 @@ func runImportGitHub(cmd *cobra.Command, args []string) error {
 	repo, err := repoToImport(ws, args)
 	if err != nil {
 		return err
+	}
+	source, err := maySource(repo, visibilityOf(cmd.Context(), repo), isOrigin(ws, repo))
+	if err != nil {
+		return err
+	}
+	if importDryRun || !source.usual {
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), source.line)
 	}
 	issues, err := openIssues(cmd.Context(), repo)
 	if err != nil {
@@ -146,13 +162,68 @@ func repoToImport(ws *wiring.Workspace, args []string) (string, error) {
 	if len(args) == 1 {
 		return args[0], github.CheckRepo(args[0])
 	}
-	cmd := exec.Command("git", "remote", "get-url", "origin")
-	cmd.Dir = ws.Repo.Root()
-	out, err := cmd.Output()
-	if repo := github.RepoOfRemote(string(out)); err == nil && repo != "" {
+	if repo := originRepo(ws); repo != "" {
 		return repo, nil
 	}
 	return "", errors.New("the remote origin is not on github.com: name the repository as OWNER/REPO")
+}
+
+// originRepo is the project's own repository on GitHub, or "".
+func originRepo(ws *wiring.Workspace) string {
+	cmd := exec.Command("git", "remote", "get-url", "origin")
+	cmd.Dir = ws.Repo.Root()
+	out, err := cmd.Output()
+	if err != nil {
+		return ""
+	}
+	return github.RepoOfRemote(string(out))
+}
+
+// isOrigin reports whether the project lies in a repository on GitHub: origin
+// reads from there and pushes to there, and nowhere else.
+func isOrigin(ws *wiring.Workspace, repo string) bool {
+	for _, args := range [][]string{{"--all"}, {"--push", "--all"}} {
+		cmd := exec.Command("git", append(append([]string{"remote", "get-url"}, args...), "origin")...) // #nosec G204 -- fixed options
+		cmd.Dir = ws.Repo.Root()
+		out, err := cmd.Output()
+		if err != nil {
+			return false
+		}
+		for line := range strings.Lines(string(out)) {
+			if !strings.EqualFold(github.RepoOfRemote(line), repo) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// sourceDecision says why issues of a repository may be taken over. usual is
+// set when there is nothing to tell outside a dry run.
+type sourceDecision struct {
+	line  string
+	usual bool
+}
+
+// maySource decides whether issues may go into this project: those of a
+// repository that is not public only stay among the same readers.
+func maySource(repo string, seen github.Visibility, isOrigin bool) (sourceDecision, error) {
+	is := repo + " is " + string(seen)
+	if seen == github.Unknown {
+		is = "GitHub does not say whether " + repo + " is public"
+	}
+	switch {
+	case seen == github.Public:
+		return sourceDecision{is + ": its issues may go anywhere.", true}, nil
+	case importPrivate:
+		return sourceDecision{is + ": its issues stay outside the repository, as --private says.", true}, nil
+	case isOrigin:
+		return sourceDecision{is + ": its issues go into .roady, which lies in the same repository.", false}, nil
+	case importPublish:
+		return sourceDecision{is + ": whoever can read this repository will be able to read its issues, as --publish-private-issues says.", false}, nil
+	}
+	return sourceDecision{}, fmt.Errorf("%s, and this project is another repository or pushes to one: whoever can read this one could read those issues. "+
+		"Use --private to keep them outside, or --publish-private-issues if everybody may read them", is)
 }
 
 // onlyIssues picks issues by number. One that is not open is an error, so a
@@ -223,11 +294,13 @@ func issueNumbers(numbers []int) string {
 func init() {
 	f := importGitHubCmd.Flags()
 	f.BoolVar(&importPrivate, "private", false, "Keep the tasks outside the repository, where git never sees them")
+	f.BoolVar(&importPublish, "publish-private-issues", false, "Take over issues of another repository that is not public: whoever can read this one can then read them")
 	f.IntSliceVar(&importOnly, "issue", nil, "Only the issue with this number (repeatable)")
 	f.BoolVar(&importUpdate, "update", false, "Take over title and text of issues that differ from their task")
 	f.BoolVar(&importCreateLabels, "create-labels", false, "Define labels the project does not have instead of leaving them out")
 	f.BoolVar(&importDryRun, "dry-run", false, "Report what would change without writing")
 	f.BoolVar(&importJSON, "json", false, "Print the result as JSON")
+	importGitHubCmd.MarkFlagsMutuallyExclusive("private", "publish-private-issues")
 	importCmd.AddCommand(importGitHubCmd)
 	RootCmd.AddCommand(importCmd)
 }

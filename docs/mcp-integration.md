@@ -76,6 +76,10 @@ sequence. The file is roady's and is rewritten when it changes.
 
 `roady setup <target> --no-instructions` skips both.
 
+The files setup writes for an agent, such as `.mcp.json`, `AGENTS.md` and
+`.claude/settings.json`, may be links to a file you keep elsewhere: setup then
+changes that file. roady's own files in `.roady/` have to be ordinary files.
+
 ### Hooks
 
 Agents rarely ask for their plan, and they write plans into whatever markdown

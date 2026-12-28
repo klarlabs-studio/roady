@@ -42,7 +42,7 @@ var NounActions = map[string][]string{
 	"roady_audit":  {"verify", "trail"},
 	"roady_state":  {"get", "rebuild"},
 	"roady_policy": {"check"},
-	"roady_git":    {"sync", "suggest", "link"},
+	"roady_git":    {"sync", "suggest", "link", "resolve"},
 	"roady_goal":   {"list", "add", "edit", "render", "import"},
 	"roady_label":  {"list", "add", "edit", "remove"},
 	"roady_triage": {"list", "accept", "decline", "snooze"},
@@ -297,11 +297,13 @@ func (s *Server) handlePolicy(ctx context.Context, a VerbArgs) (any, error) {
 
 // GitArgs is `roady git <action>`.
 type GitArgs struct {
-	Action string `json:"action,omitempty" jsonschema:"description=sync (default: move tasks forward from [roady:<task>] markers)|suggest (commits no task claims, with the task each most likely served)|link (record commit as task_id's evidence)"`
+	Action string `json:"action,omitempty" jsonschema:"description=sync (default: move tasks forward from [roady:<task>] markers)|suggest (commits no task claims, with the task each most likely served)|link (record commit as task_id's evidence)|resolve (merge plan.json, tasks.json, state.json and events.jsonl after a git merge stopped on them)"`
 	Commit string `json:"commit,omitempty" jsonschema:"description=link: the commit (hash or ref)"`
 	TaskID string `json:"task_id,omitempty" jsonschema:"description=link: the task the commit served"`
 	Limit  int    `json:"limit,omitempty" jsonschema:"description=suggest: at most this many commits (default 50)"`
-	Agent  string `json:"agent,omitempty" jsonschema:"description=link: acting agent, recorded in the audit trail"`
+	Agent  string `json:"agent,omitempty" jsonschema:"description=link and resolve: acting agent, recorded in the audit trail"`
+	Prefer string `json:"prefer,omitempty" jsonschema:"description=resolve: ours or theirs, for what both sides changed differently. Without it such conflicts are listed and nothing is written; ask the user which side is right."`
+	DryRun bool   `json:"dry_run,omitempty" jsonschema:"description=resolve: only say what would happen"`
 	scope
 }
 
@@ -309,7 +311,7 @@ func (s *Server) handleGit(ctx context.Context, a GitArgs) (any, error) {
 	switch a.Action {
 	case "", "sync":
 		return s.handleGitSync(ctx, GitSyncArgs{ProjectPath: a.ProjectPath, Project: a.Project})
-	case "suggest", "link":
+	case "suggest", "link", "resolve":
 		svc, err := s.servicesForPath(a.ProjectPath, a.Project)
 		if err != nil {
 			return mcpErrCause("Failed to load project at the given path.", err), nil
@@ -328,6 +330,25 @@ func (s *Server) handleGit(ctx context.Context, a GitArgs) (any, error) {
 		actor := a.Agent
 		if actor == "" {
 			actor = "ai-agent"
+		}
+		if a.Action == "resolve" {
+			side, err := planning.ParseMergeSide(a.Prefer)
+			if err != nil {
+				return mcpErr(err.Error()), nil
+			}
+			resolve := func() (any, error) {
+				res, err := svc.Git.Resolve(application.ResolveOptions{Prefer: side, DryRun: a.DryRun, Actor: actor})
+				if err != nil {
+					return mcpErr(err.Error()), nil
+				}
+				return res, nil
+			}
+			if side == "" || a.DryRun {
+				return resolve()
+			}
+			// Which side is right is a decision, and only a person makes it.
+			return s.gated(ctx, a.scope, "git resolve --prefer "+string(side),
+				fmt.Sprintf("Take %q wherever both sides of the merge changed the same thing in roady's files?", side), resolve)
 		}
 		hash, linked, err := svc.Git.Link(a.Commit, a.TaskID, actor)
 		if err != nil {

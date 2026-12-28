@@ -25,8 +25,10 @@ changes nothing on GitHub.
 An issue with two priorities, or two labels of one group, gets neither: which
 one is meant is for a person to say.
 
-**An issue with a priority and a type counts as accepted,** because only
-maintainers can set labels. Every other one waits in triage.
+**An issue with a priority and a type counts as accepted.** Every other one waits
+in triage. People outside a project cannot set labels, but an issue template
+can: one that sets a priority and a type accepts every issue made from it. Leave
+the priority out of your templates.
 
 ## Running it again
 
@@ -50,5 +52,18 @@ Anybody can write an issue, so its text is data.
 - **Invisible characters are dropped.** An issue roady cannot take over is left out
   with the reason and does not stop the others.
 
-`.roady/` is committed. Importing issues of a private repository into a public one
-publishes them; use `--private` for those.
+## Issues of a private repository
+
+`.roady/` is committed, so whoever can read this repository can read the tasks.
+roady asks GitHub who can read the source, before it reads an issue. An answer it
+does not get counts as private. `--dry-run` shows the decision.
+
+Its own repository is the one `origin` reads from and pushes to.
+
+| Source | Into its own repository | Into another one |
+|---|---|---|
+| public | yes | yes |
+| private, internal or unknown | yes, and roady says so | no |
+
+For the last case there is `--private`, which keeps the tasks outside the
+repository, and `--publish-private-issues` when everybody may read them.
