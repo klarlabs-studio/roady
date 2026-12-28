@@ -43,7 +43,7 @@ func CheckRepo(repo string) error {
 	return nil
 }
 
-var remoteName = regexp.MustCompile(`^(?:https://(?:[^/@?#]+@)?|ssh://git@|git@)github\.com(?::|/)([^/]+/[^/]+?)(?:\.git)?/?$`)
+var remoteName = regexp.MustCompile(`^(?:(?:https://(?:[^/@?#]+@)?|ssh://git@)github\.com/|git@github\.com:)([^/]+/[^/]+?)(?:\.git)?/?$`)
 
 // RepoOfRemote is OWNER/REPO of a remote address on github.com, or "".
 func RepoOfRemote(address string) string {

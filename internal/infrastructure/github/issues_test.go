@@ -16,7 +16,7 @@ func TestRepoNames(t *testing.T) {
 	for address, want := range map[string]string{
 		"git@github.com:acme/app.git": "acme/app", "https://github.com/acme/app": "acme/app", "https://github.com/acme/app.git\n": "acme/app",
 		"ssh://git@github.com/acme/my.app.git": "acme/my.app", "https://user:secret@github.com/acme/app.git": "acme/app",
-		"https://example.com/github.com/acme/app": "", "git@example.com:acme/app.git": "", "https://github.com.example.com/a/b": "", "https://example.com?@github.com/a/b": "", "https://example.com#@github.com/a/b": "", "../app": "", "": "",
+		"https://example.com/github.com/acme/app": "", "git@example.com:acme/app.git": "", "https://github.com.example.com/a/b": "", "https://example.com?@github.com/a/b": "", "https://example.com#@github.com/a/b": "", "git@github.com/acme/app.git": "", "https://github.com:acme/app": "", "../app": "", "": "",
 	} {
 		if got := RepoOfRemote(address); got != want {
 			t.Errorf("%q: %q, want %q", address, got, want)

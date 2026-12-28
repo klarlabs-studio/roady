@@ -199,11 +199,11 @@ func (r *FilesystemRepository) leftByGit(now []byte, s MergeSides[[]byte]) (bool
 	return false, nil
 }
 
-// withoutNames cuts what git writes behind its conflict markers: the names of
-// the versions.
+// withoutNames cuts what git writes behind its conflict markers, the names of
+// the versions, and the line ends a checkout on Windows has.
 func withoutNames(data []byte) []byte {
 	var out bytes.Buffer
-	for line := range bytes.Lines(data) {
+	for line := range bytes.Lines(bytes.ReplaceAll(data, []byte("\r\n"), []byte("\n"))) {
 		for _, m := range []string{"<<<<<<<", "|||||||", ">>>>>>>"} {
 			if bytes.HasPrefix(line, []byte(m)) {
 				line = []byte(m + "\n")
@@ -609,7 +609,8 @@ func (r *FilesystemRepository) copyState() error {
 }
 
 // StageMerged tells git that these files of the project are resolved. It leaves
-// alone what git does not track, and refuses a file that still has a conflict.
+// alone what git does not track, except a new tasks.json, and refuses a file
+// that still has a conflict.
 func (r *FilesystemRepository) StageMerged(names []string) error {
 	var paths []string
 	for _, name := range names {
@@ -620,6 +621,13 @@ func (r *FilesystemRepository) StageMerged(names []string) error {
 		tracked, err := r.git("ls-files", "--", path)
 		if err != nil {
 			return err
+		}
+		if len(tracked) == 0 && name == TasksFile {
+			// The merge has moved labels there out of plan.json. Nobody else's
+			// file: Unstaged has refused one that was there before.
+			if tracked, err = r.git("ls-files", "--others", "--exclude-standard", "--", path); err != nil {
+				return err
+			}
 		}
 		if len(tracked) == 0 {
 			continue

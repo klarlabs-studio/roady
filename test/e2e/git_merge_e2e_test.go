@@ -695,7 +695,14 @@ func TestResolveAfterWorkWentOn(t *testing.T) {
 // Git merges the approval of one side with new work of the other line by line.
 // Nobody has approved the two together.
 func TestResolveDoesNotApproveUnseenWork(t *testing.T) {
+	for _, crlf := range []string{"false", "true"} { // as git checks out on Windows
+		t.Run("autocrlf="+crlf, func(t *testing.T) { doesNotApproveUnseenWork(t, crlf) })
+	}
+}
+
+func doesNotApproveUnseenWork(t *testing.T, crlf string) {
 	c := newCheckout(t)
+	c.git("config", "core.autocrlf", crlf)
 	if out := c.roady("status"); !strings.Contains(out, "Plan status: pending") {
 		t.Fatalf("approved from the start, so this proves nothing:\n%s", out)
 	}
@@ -968,5 +975,36 @@ func TestResolveNeedsThePlanOfATasksFile(t *testing.T) {
 	c.stops("merge", "topic")
 	if out, err := c.run(builtRoady, "git", "resolve"); err == nil || !strings.Contains(out, "plan.json is missing on") {
 		t.Errorf("%v\n%s", err, out)
+	}
+}
+
+// An older roady kept the labels in plan.json. The merge moves them, and the
+// commit needs the file they go to.
+func TestResolveStagesANewTasksFile(t *testing.T) {
+	c := newCheckout(t)
+	path := filepath.Join(c.dir, ".roady", "plan.json")
+	change := func(message, from, to string) {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Count(string(raw), from) != 1 {
+			t.Fatalf("%q is not in the plan once:\n%s", from, raw)
+		}
+		if err := os.WriteFile(path, []byte(strings.Replace(string(raw), from, to, 1)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		c.commit(message)
+	}
+	c.git("rm", "-q", ".roady/tasks.json")
+	change("older", `"title": "Base one",`, `"title": "Base one", "labels": ["bug"],`)
+	c.git("switch", "-qc", "topic")
+	change("topic", `"title": "Base one",`, `"title": "Topic",`)
+	c.git("switch", "-q", "main")
+	change("main", `"title": "Base one",`, `"title": "Main",`)
+	c.stops("merge", "topic")
+	c.roady("git", "resolve", "--prefer", "ours")
+	if staged := c.git("show", ":.roady/tasks.json"); !strings.Contains(staged, `"bug"`) {
+		t.Errorf("the commit has no labels:\n%s", staged)
 	}
 }
