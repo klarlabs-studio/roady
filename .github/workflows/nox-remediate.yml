@@ -1,6 +1,6 @@
 # Dependabot replacement. Weekly (and on-demand) OSV dependency upgrades plus
 # GitHub Actions pin bumps, opened as one PR and auto-merged when CI is green.
-# Delegates to the central felixgeelhaar/.github reusable workflow.
+# Delegates to the central klarlabs-studio/.github reusable workflow.
 name: Nox Remediate
 
 on:
@@ -14,18 +14,6 @@ permissions:
 
 jobs:
   remediate:
-    uses: felixgeelhaar/.github/.github/workflows/nox-remediate.yml@main
-    # NOT `secrets: inherit`. That only passes secrets to reusable workflows in
-    # the same organisation or enterprise, and this one lives under the
-    # felixgeelhaar user account while this repo is in klarlabs-studio. Across
-    # that boundary inherit silently passes nothing, so the called workflow saw
-    # an empty NOX_TOKEN, fell back to GITHUB_TOKEN, and every remediation from
-    # 2026-07-27 onward died on "GitHub Actions is not permitted to create or
-    # approve pull requests".
-    #
-    # Naming the secret explicitly works because the expression is evaluated in
-    # this repo's context, where the klarlabs-studio organisation secret (ALL
-    # visibility) is available — the same way release.yml already consumes
-    # HOMEBREW_TAP_TOKEN directly.
+    uses: klarlabs-studio/.github/.github/workflows/nox-remediate.yml@bc55e4935e9e5822fef33f1a783fd5d4785cf75b # main
     secrets:
       NOX_TOKEN: ${{ secrets.NOX_TOKEN }}
