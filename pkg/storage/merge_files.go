@@ -20,35 +20,31 @@ type MergeSides[T any] struct{ Base, Ours, Theirs T }
 
 // Unmerged is what a stopped git merge left in this project's directory.
 type Unmerged struct {
-	// Plan holds plan.json with tasks.json, when either needs merging.
+	// Plan holds plan.json with tasks.json, State the execution state. They are
+	// nil when git merged the files itself and does not say from what.
 	Plan  *MergeSides[*planning.Plan]
 	State *MergeSides[*planning.ExecutionState]
 	// Log is the audit log with the events of both sides.
 	Log []byte
-	// Files are the ones to resolve, Others the ones that need a person, both
-	// by name.
+	// Files are the ones git stopped on, Others those of them that need a
+	// person, both by name.
 	Files  []string
 	Others []string
 }
 
-// ReadUnmerged reads both sides of a stopped merge from git. A file somebody
-// already resolved by hand is taken as it is; one that a side deleted is for a
-// person to decide.
+// ReadUnmerged reads both sides of a stopped merge from git, also of the files
+// git merged by itself: a task is in several files.
 func (r *FilesystemRepository) ReadUnmerged() (*Unmerged, error) {
-	stages, err := r.unmergedStages()
+	stages, err := r.stagesOf("--unmerged")
 	if err != nil {
 		return nil, err
 	}
 	u := &Unmerged{}
-	open := map[string]bool{}
 	for name, blobs := range stages {
 		switch name {
 		case PlanFile, TasksFile, StateFile, EventsFile:
 			u.Files = append(u.Files, name)
-			if blobs[1] == "" || blobs[2] == "" {
-				return nil, fmt.Errorf("%s was deleted on one side and changed on the other: keep or remove it yourself, then `git add` or `git rm` it", name)
-			}
-			if open[name], err = r.hasMarkers(name); err != nil {
+			if err := r.checkOpen(name, blobs); err != nil {
 				return nil, err
 			}
 		default:
@@ -58,40 +54,179 @@ func (r *FilesystemRepository) ReadUnmerged() (*Unmerged, error) {
 	if len(u.Files) == 0 {
 		return u, nil
 	}
-	if open[PlanFile] || open[TasksFile] {
-		if u.Plan, err = r.planSides(stages, open); err != nil {
+	resolved, err := r.stagesOf("--resolve-undo")
+	if err != nil {
+		return nil, err
+	}
+	src := mergeSource{r: r, stages: stages, resolved: resolved}
+	src.commits, src.known = r.mergedCommits()
+	if u.Plan, err = src.plan(); err != nil {
+		return nil, err
+	}
+	if u.State, err = src.state(); err != nil {
+		return nil, err
+	}
+	u.Log, err = src.log()
+	return u, err
+}
+
+// checkOpen refuses a conflict that is not for roady to settle: a file one side
+// deleted, and one somebody is settling by hand.
+func (r *FilesystemRepository) checkOpen(name string, blobs [3]string) error {
+	if blobs[1] == "" || blobs[2] == "" {
+		return fmt.Errorf("%s was deleted on one side and changed on the other: keep or remove it yourself, then `git add` or `git rm` it", name)
+	}
+	data, err := r.readProjectFile(name)
+	if err != nil {
+		return err
+	}
+	if hasMarkers(data) {
+		return nil
+	}
+	// Git leaves one version when it may not merge the text (`binary`).
+	for _, blob := range blobs[1:] {
+		version, err := r.git("cat-file", "blob", blob)
+		if err != nil {
+			return err
+		}
+		if bytes.Equal(data, version) {
+			return nil
+		}
+	}
+	return fmt.Errorf("%s is in conflict, but there is none in the file: if you settled it, `git add` it", name)
+}
+
+// mergeSource knows where the versions of a file are.
+type mergeSource struct {
+	r        *FilesystemRepository
+	stages   map[string][3]string // open conflicts
+	resolved map[string][3]string // conflicts settled with `git add`
+	commits  [3]string
+	known    bool // the commits
+}
+
+// sides are the versions of one file. A file somebody settled counts the same
+// on every side. known is false when git does not say.
+func (m mergeSource) sides(name string) (s MergeSides[[]byte], known bool, err error) {
+	if blobs, open := m.stages[name]; open {
+		s, err = m.r.readBlobs(name, blobs)
+		return s, true, err
+	}
+	// Roady may write this file too, and must not take unsaved work with it.
+	path, err := m.r.gitPath(name)
+	if err != nil {
+		return s, false, err
+	}
+	changed, err := m.r.git("diff", "--name-only", "--", path)
+	if err != nil {
+		return s, false, err
+	}
+	if len(changed) > 0 && name != StateFile {
+		return s, false, fmt.Errorf("%s has changes that are neither committed nor staged: `git add` it first", name)
+	}
+	if _, byHand := m.resolved[name]; !byHand && m.known {
+		var blobs [3]string
+		for i, c := range m.commits {
+			if blobs[i], err = m.r.blobAt(c, name); err != nil {
+				return s, false, err
+			}
+		}
+		s, err = m.r.readBlobs(name, blobs)
+		return s, true, err
+	}
+	data, err := m.r.readProjectFile(name)
+	if err != nil && !os.IsNotExist(err) {
+		return s, false, err
+	}
+	return MergeSides[[]byte]{data, data, data}, false, nil
+}
+
+// plan reads plan.json and tasks.json together, because a task is in both.
+func (m mergeSource) plan() (*MergeSides[*planning.Plan], error) {
+	plans, plansKnown, err := m.sides(PlanFile)
+	if err != nil {
+		return nil, err
+	}
+	extras, extrasKnown, err := m.sides(TasksFile)
+	if err != nil {
+		return nil, err
+	}
+	if (!plansKnown && !extrasKnown) || plans.Ours == nil || plans.Theirs == nil {
+		return nil, nil
+	}
+	out := &MergeSides[*planning.Plan]{}
+	if plans.Base != nil {
+		if out.Base, err = decodePlan(plans.Base, extras.Base); err != nil {
+			return nil, fmt.Errorf("the common version: %w", err)
+		}
+	}
+	if out.Ours, err = decodePlan(plans.Ours, extras.Ours); err != nil {
+		return nil, fmt.Errorf("our version: %w", err)
+	}
+	if out.Theirs, err = decodePlan(plans.Theirs, extras.Theirs); err != nil {
+		return nil, fmt.Errorf("their version: %w", err)
+	}
+	return out, nil
+}
+
+// state takes the state every worktree shares for ours: the file in the
+// checkout is only its mirror.
+func (m mergeSource) state() (*MergeSides[*planning.ExecutionState], error) {
+	raw, known, err := m.sides(StateFile)
+	if err != nil {
+		return nil, err
+	}
+	if path, shared := m.r.StateLocation(); shared && known {
+		data, err := os.ReadFile(path) // #nosec G304 -- resolved by the repository
+		if err == nil {
+			raw.Ours = data
+		} else if !os.IsNotExist(err) {
 			return nil, err
 		}
 	}
-	if open[StateFile] {
-		if u.State, err = r.stateSides(stages[StateFile]); err != nil {
-			return nil, err
-		}
+	if !known || raw.Ours == nil || raw.Theirs == nil {
+		return nil, nil
 	}
-	log, err := r.readProjectFile(EventsFile)
+	out := &MergeSides[*planning.ExecutionState]{}
+	for _, side := range []struct {
+		data []byte
+		to   **planning.ExecutionState
+	}{{raw.Base, &out.Base}, {raw.Ours, &out.Ours}, {raw.Theirs, &out.Theirs}} {
+		if side.data == nil {
+			continue
+		}
+		var s planning.ExecutionState
+		if err := json.Unmarshal(side.data, &s); err != nil {
+			return nil, fmt.Errorf("%s: %w", StateFile, err)
+		}
+		*side.to = &s
+	}
+	return out, nil
+}
+
+func (m mergeSource) log() ([]byte, error) {
+	now, err := m.r.readProjectFile(EventsFile)
 	if err != nil && !os.IsNotExist(err) {
 		return nil, err
 	}
-	if open[EventsFile] {
-		sides, err := r.readBlobs(EventsFile, stages[EventsFile])
-		if err != nil {
-			return nil, err
-		}
-		// The file in the checkout has what was recorded since git stopped.
-		log = unionLines(sides.Ours, sides.Theirs, withoutMarkers(log))
+	blobs, open := m.stages[EventsFile]
+	if !open {
+		return now, nil
 	}
-	u.Log = log
-	return u, nil
+	s, err := m.r.readBlobs(EventsFile, blobs)
+	// The file in the checkout has what was recorded since git stopped.
+	return unionLines(s.Ours, s.Theirs, withoutMarkers(now)), err
 }
 
-// unmergedStages maps the project's unmerged files to their blobs: common
-// version, ours, theirs.
-func (r *FilesystemRepository) unmergedStages() (map[string][3]string, error) {
+// stagesOf maps the project's files in conflict to their blobs: common version,
+// ours, theirs. which is --unmerged for those still open, or --resolve-undo
+// for those settled with `git add`.
+func (r *FilesystemRepository) stagesOf(which string) (map[string][3]string, error) {
 	base, err := filepath.Rel(r.root, r.ProjectBase())
 	if err != nil {
 		return nil, err
 	}
-	out, err := r.git("ls-files", "--unmerged", "-z", "--", base)
+	out, err := r.git("ls-files", which, "-z", "--", base)
 	if err != nil {
 		return nil, fmt.Errorf("read the merge from git: %w", err)
 	}
@@ -124,9 +259,8 @@ func (r *FilesystemRepository) git(args ...string) ([]byte, error) {
 	return out, err
 }
 
-func (r *FilesystemRepository) hasMarkers(name string) (bool, error) {
-	data, err := r.readProjectFile(name)
-	return bytes.HasPrefix(data, []byte("<<<<<<< ")) || bytes.Contains(data, []byte("\n<<<<<<< ")), err
+func hasMarkers(data []byte) bool {
+	return bytes.HasPrefix(data, []byte("<<<<<<< ")) || bytes.Contains(data, []byte("\n<<<<<<< "))
 }
 
 func (r *FilesystemRepository) readProjectFile(name string) ([]byte, error) {
@@ -202,55 +336,6 @@ func (r *FilesystemRepository) gitPath(name string) (string, error) {
 	return filepath.Rel(r.root, path)
 }
 
-// planSides reads plan.json and tasks.json together, because a task is in both.
-// Git may have merged one of them by itself; its versions are then in the
-// commits.
-func (r *FilesystemRepository) planSides(stages map[string][3]string, open map[string]bool) (*MergeSides[*planning.Plan], error) {
-	read := func(name string) (MergeSides[[]byte], error) {
-		if open[name] {
-			return r.readBlobs(name, stages[name])
-		}
-		if _, byHand := stages[name]; !byHand {
-			if commits, ok := r.mergedCommits(); ok {
-				var blobs [3]string
-				var err error
-				for i, c := range commits {
-					if blobs[i], err = r.blobAt(c, name); err != nil {
-						return MergeSides[[]byte]{}, err
-					}
-				}
-				return r.readBlobs(name, blobs)
-			}
-		}
-		data, err := r.readProjectFile(name)
-		if err != nil && !os.IsNotExist(err) {
-			return MergeSides[[]byte]{}, err
-		}
-		return MergeSides[[]byte]{data, data, data}, nil
-	}
-	plans, err := read(PlanFile)
-	if err != nil {
-		return nil, err
-	}
-	extras, err := read(TasksFile)
-	if err != nil {
-		return nil, err
-	}
-	out := &MergeSides[*planning.Plan]{}
-	if plans.Base != nil {
-		if out.Base, err = decodePlan(plans.Base, extras.Base); err != nil {
-			return nil, fmt.Errorf("the common version: %w", err)
-		}
-	}
-	if out.Ours, err = decodePlan(plans.Ours, extras.Ours); err != nil {
-		return nil, fmt.Errorf("our version: %w", err)
-	}
-	if out.Theirs, err = decodePlan(plans.Theirs, extras.Theirs); err != nil {
-		return nil, fmt.Errorf("their version: %w", err)
-	}
-	return out, nil
-}
-
 func decodePlan(data, extras []byte) (*planning.Plan, error) {
 	var p planning.Plan
 	if err := json.Unmarshal(data, &p); err != nil {
@@ -264,38 +349,6 @@ func decodePlan(data, extras []byte) (*planning.Plan, error) {
 		}
 	}
 	return &p, attachTaskExtras(&p, x)
-}
-
-// stateSides takes the state every worktree shares for ours: the file in the
-// checkout is only its mirror.
-func (r *FilesystemRepository) stateSides(blobs [3]string) (*MergeSides[*planning.ExecutionState], error) {
-	raw, err := r.readBlobs(StateFile, blobs)
-	if err != nil {
-		return nil, err
-	}
-	if path, shared := r.StateLocation(); shared {
-		data, err := os.ReadFile(path) // #nosec G304 -- resolved by the repository
-		if err == nil {
-			raw.Ours = data
-		} else if !os.IsNotExist(err) {
-			return nil, err
-		}
-	}
-	out := &MergeSides[*planning.ExecutionState]{}
-	for _, side := range []struct {
-		data []byte
-		to   **planning.ExecutionState
-	}{{raw.Base, &out.Base}, {raw.Ours, &out.Ours}, {raw.Theirs, &out.Theirs}} {
-		if side.data == nil {
-			continue
-		}
-		var s planning.ExecutionState
-		if err := json.Unmarshal(side.data, &s); err != nil {
-			return nil, fmt.Errorf("%s: %w", StateFile, err)
-		}
-		*side.to = &s
-	}
-	return out, nil
 }
 
 // unionLines joins logs: every line as often as the log that has it most. A
@@ -404,11 +457,11 @@ func (r *FilesystemRepository) WriteMergedLog(log []byte) error {
 	})
 }
 
-// StageMerged tells git that the project's files are resolved. It leaves alone
-// what git does not track, and refuses a file that still has a conflict.
-func (r *FilesystemRepository) StageMerged() error {
+// StageMerged tells git that these files of the project are resolved. It leaves
+// alone what git does not track, and refuses a file that still has a conflict.
+func (r *FilesystemRepository) StageMerged(names []string) error {
 	args := []string{"add", "--all", "--"}
-	for _, name := range []string{PlanFile, TasksFile, StateFile, EventsFile} {
+	for _, name := range names {
 		path, err := r.gitPath(name)
 		if err != nil {
 			return err
@@ -420,11 +473,11 @@ func (r *FilesystemRepository) StageMerged() error {
 		if len(tracked) == 0 {
 			continue
 		}
-		open, err := r.hasMarkers(name)
+		data, err := r.readProjectFile(name)
 		if err != nil && !os.IsNotExist(err) {
 			return err
 		}
-		if open {
+		if hasMarkers(data) {
 			return fmt.Errorf("%s still has a conflict: it could not be written", name)
 		}
 		args = append(args, path)

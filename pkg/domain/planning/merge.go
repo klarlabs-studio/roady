@@ -296,8 +296,7 @@ func sameDecision(a, b Triage) bool {
 
 // FinishedWithAnotherCheck lists the tasks that are done in the merged state
 // with a check the merged plan no longer has: one side finished the task, the
-// other changed what done means. A side is a plan with the state that goes with
-// it; a nil state is not looked at.
+// other changed what done means.
 func FinishedWithAnotherCheck(merged *Plan, state *ExecutionState, ours, theirs MergedSide) []MergeConflict {
 	var out []MergeConflict
 	for _, t := range merged.Tasks {
@@ -316,6 +315,9 @@ type MergedSide struct {
 }
 
 func (s MergedSide) task(id string) (Task, bool) {
+	if s.Plan == nil {
+		return Task{}, false
+	}
 	i := slices.IndexFunc(s.Plan.Tasks, func(t Task) bool { return t.ID == id })
 	if i < 0 {
 		return Task{}, false
@@ -328,8 +330,8 @@ func (s MergedSide) finished(merged Task) bool {
 	if s.State == nil || !s.State.GetTaskStatus(merged.ID).IsComplete() {
 		return false
 	}
-	t, ok := s.task(merged.ID)
-	return !ok || sameValue(t.Check, merged.Check) // not in its plan: nothing to compare
+	t, _ := s.task(merged.ID)
+	return sameValue(t.Check, merged.Check)
 }
 
 func (s MergedSide) check(id string) string {

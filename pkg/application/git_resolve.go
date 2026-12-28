@@ -43,7 +43,7 @@ type mergeRepo interface {
 	ReadUnmerged() (*storage.Unmerged, error)
 	WriteMergedPlan(*planning.Plan) (undo func() error, err error)
 	WriteMergedLog([]byte) error
-	StageMerged() error
+	StageMerged(names []string) error
 }
 
 // Resolve merges the project's files after a git merge stopped on them: by
@@ -82,11 +82,16 @@ type merge struct {
 	files  domain.WorkspaceRepository
 	prefer planning.MergeSide
 	un     *storage.Unmerged
-	// plan is the merged one, or the project's when the merge did not stop on
-	// it; state likewise.
-	plan   *planning.Plan
-	state  *planning.ExecutionState
-	result ResolveResult
+	// plan is the merged one, or the project's when git merged it itself;
+	// state likewise. They are written when they are not what the files say.
+	plan                  *planning.Plan
+	state                 *planning.ExecutionState
+	writePlan, writeState bool
+	result                ResolveResult
+}
+
+func (m *merge) stoppedOn(names ...string) bool {
+	return slices.ContainsFunc(names, func(n string) bool { return slices.Contains(m.un.Files, n) })
 }
 
 // read works out the merged plan and state, and what is in dispute.
@@ -101,7 +106,8 @@ func (m *merge) read() (err error) {
 		return nil
 	}
 	var conflicts []planning.MergeConflict
-	if m.un.Plan == nil {
+	m.writePlan, m.writeState = m.stoppedOn(storage.PlanFile, storage.TasksFile), m.stoppedOn(storage.StateFile)
+	if !m.writePlan {
 		m.plan, err = m.files.LoadPlan()
 	} else if m.plan, conflicts, err = planning.MergePlans(m.un.Plan.Base, m.un.Plan.Ours, m.un.Plan.Theirs, m.prefer); err != nil {
 		err = fmt.Errorf("the merged plan would not hold: %w; settle it on one of the branches and merge again", err)
@@ -113,7 +119,7 @@ func (m *merge) read() (err error) {
 	if m.plan != nil {
 		m.result.PlanApproval = string(m.plan.ApprovalStatus)
 	}
-	if m.un.State == nil {
+	if !m.writeState {
 		var missing *planning.StateMissingError
 		if m.state, err = m.files.LoadState(); errors.As(err, &missing) {
 			m.state = nil // for `roady state rebuild` to bring back
@@ -154,13 +160,11 @@ func (m *merge) mergeStates() {
 // check the other side changed. With a side preferred its check counts, and a
 // task that did not pass it is open again.
 func (m *merge) finishedWork() {
-	if m.un.Plan == nil || m.state == nil {
-		return
+	if m.un.Plan == nil || m.un.State == nil || m.plan == nil || m.state == nil {
+		return // git does not say who finished what
 	}
-	ours, theirs := planning.MergedSide{Plan: m.un.Plan.Ours, State: m.state}, planning.MergedSide{Plan: m.un.Plan.Theirs}
-	if m.un.State != nil {
-		ours.State, theirs.State = m.un.State.Ours, m.un.State.Theirs
-	}
+	ours := planning.MergedSide{Plan: m.un.Plan.Ours, State: m.un.State.Ours}
+	theirs := planning.MergedSide{Plan: m.un.Plan.Theirs, State: m.un.State.Theirs}
 	conflicts := planning.FinishedWithAnotherCheck(m.plan, m.state, ours, theirs)
 	m.result.Conflicts = append(m.result.Conflicts, conflicts...)
 	if len(conflicts) == 0 || m.prefer == "" {
@@ -169,6 +173,10 @@ func (m *merge) finishedWork() {
 	side := ours
 	if m.prefer == planning.MergeTheirs {
 		side = theirs
+	}
+	if !m.writePlan {
+		m.writePlan = true
+		m.plan.Version++
 	}
 	for _, c := range conflicts {
 		i, from := taskIndex(m.plan, c.Item), taskIndex(side.Plan, c.Item)
@@ -179,26 +187,31 @@ func (m *merge) finishedWork() {
 	for _, c := range planning.FinishedWithAnotherCheck(m.plan, m.state, ours, theirs) {
 		m.state.SetTaskStatus(c.Item, planning.StatusPending)
 		m.result.Reopened = append(m.result.Reopened, c.Item)
+		m.writeState = true
 	}
 }
 
 // write saves the result and stages it. The state goes first: it is the one
 // write that can lose against another process, and then nothing has changed.
 func (m *merge) write(audit domain.AuditLogger, actor string) error {
+	written := []string{storage.EventsFile} // it gets a line in any case
 	if m.state != nil {
 		// The decisions that came with the plan need their markers.
-		marked := m.state.MarkUndecided(m.plan)
-		if marked || m.un.State != nil || len(m.result.Reopened) > 0 {
+		if m.state.MarkUndecided(m.plan) || m.writeState {
 			if err := m.files.SaveState(m.state); err != nil {
 				return fmt.Errorf("save state: %w; nothing was written", err)
 			}
+			written = append(written, storage.StateFile)
 		}
 	}
-	if err := m.repo.WriteMergedLog(m.un.Log); err != nil {
-		return fmt.Errorf("write %s: %w", storage.EventsFile, err)
+	if m.stoppedOn(storage.EventsFile) {
+		if err := m.repo.WriteMergedLog(m.un.Log); err != nil {
+			return fmt.Errorf("write %s: %w", storage.EventsFile, err)
+		}
 	}
 	undo := func() error { return nil }
-	if m.un.Plan != nil {
+	if m.writePlan {
+		written = append(written, storage.PlanFile, storage.TasksFile)
 		var err error
 		if undo, err = m.repo.WriteMergedPlan(m.plan); err != nil {
 			return fmt.Errorf("write the plan: %w", err)
@@ -208,7 +221,7 @@ func (m *merge) write(audit domain.AuditLogger, actor string) error {
 		"files": m.un.Files, "prefer": string(m.prefer), "conflicts": len(m.result.Conflicts), "reopened": m.result.Reopened,
 	})
 	if err == nil {
-		err = m.repo.StageMerged()
+		err = m.repo.StageMerged(written)
 	}
 	if err != nil {
 		// With its conflict back in place the plan can be merged again.

@@ -41,6 +41,10 @@ and the other did not change anything. Otherwise it is pending.
 Everything is worked out before the first file is written. If writing fails, run
 it again. Events recorded since git stopped stay in the log.
 
+A file you settled yourself counts once you `git add` it, and roady leaves it as
+it is. After `git merge --squash` git does not say what it merged by itself, so
+the check of finished work is not looked at there.
+
 It refuses a result that does not hold: tasks that wait for each other, or for a
 task the other side removed.
 

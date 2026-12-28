@@ -437,3 +437,107 @@ func TestResolveSeesAChangeInTheOtherFile(t *testing.T) {
 		t.Errorf("%v\n%s", err, out)
 	}
 }
+
+// Without markers in the file somebody may have settled it, or git may not
+// merge the text at all. Neither goes through unseen.
+func TestResolveWithoutMarkers(t *testing.T) {
+	sides := func(t *testing.T, attributes string) checkout {
+		t.Helper()
+		c := newCheckout(t)
+		if err := os.WriteFile(filepath.Join(c.dir, ".gitattributes"), []byte(attributes), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		c.commit("attributes")
+		c.git("switch", "-qc", "topic")
+		c.add("Topic", "topic-work")
+		c.commit("topic")
+		c.git("switch", "-q", "main")
+		c.add("Main", "main-work")
+		c.commit("main")
+		c.stops("merge", "topic")
+		return c
+	}
+	t.Run("binary", func(t *testing.T) {
+		c := sides(t, ".roady/plan.json binary\n.roady/tasks.json binary\n.roady/events.jsonl merge=union\n")
+		c.roady("git", "resolve")
+		c.has("topic-work", "main-work")
+	})
+	t.Run("by hand", func(t *testing.T) {
+		c := sides(t, ".roady/events.jsonl merge=union\n")
+		c.git("checkout", "-q", "--ours", ".roady/tasks.json")
+		path := filepath.Join(c.dir, ".roady", "tasks.json")
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		mine := strings.Replace(string(raw), `"labels":["Bug"]`, `"labels":["Security"]`, 1)
+		if err := os.WriteFile(path, []byte(mine), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := c.run(builtRoady, "git", "resolve"); err == nil || !strings.Contains(out, "if you settled it, `git add` it") {
+			t.Errorf("%v\n%s", err, out)
+		}
+		c.git("add", ".roady/tasks.json")
+		c.roady("git", "resolve")
+		c.settled("plan.json", "tasks.json")
+		if out := c.roady("task", "list"); !strings.Contains(out, "{Security}") || !strings.Contains(out, "topic-work") {
+			t.Errorf("the settled file was replaced:\n%s", out)
+		}
+	})
+}
+
+// Git merged the plan by itself and stopped only on the state: the check is
+// another one all the same.
+func TestResolveChecksFinishedWorkAlsoInACleanPlan(t *testing.T) {
+	c := newCheckout(t)
+	other := checkout{t, filepath.Join(filepath.Dir(c.dir), "clone"), "ben"}
+	c.git("clone", "-q", c.dir, other.dir)
+	other.roady("edit", "base-one", "--check-run", "false")
+	other.roady("task", "start", "base-two")
+	other.commit("another check")
+	c.roady("task", "start", "base-one")
+	c.roady("task", "complete", "base-one")
+	c.commit("done")
+	c.git("fetch", "-q", other.dir, "main")
+	c.stops("merge", "FETCH_HEAD")
+	if left := c.git("diff", "--name-only", "--diff-filter=U"); strings.Contains(left, "plan.json") {
+		t.Fatalf("the plan stopped too, so this proves nothing:\n%s", left)
+	}
+	if out, err := c.run(builtRoady, "git", "resolve"); err == nil || !strings.Contains(out, "check of finished work") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if out := c.roady("git", "resolve", "--prefer", "ours"); strings.Contains(out, "Open again") {
+		t.Errorf("the check it passed was kept, so it is still done:\n%s", out)
+	}
+	c.settled("plan.json", "state.json")
+	if out := c.roady("task", "list", "--status", "done"); !strings.Contains(out, "base-one") {
+		t.Errorf("%s", out)
+	}
+}
+
+// What the merge did not touch is not roady's to stage.
+func TestResolveLeavesUnrelatedChangesAlone(t *testing.T) {
+	c := newCheckout(t)
+	other := checkout{t, filepath.Join(filepath.Dir(c.dir), "clone"), "ben"}
+	c.git("clone", "-q", c.dir, other.dir)
+	other.roady("task", "start", "base-two")
+	other.commit("theirs")
+	c.roady("task", "start", "base-one")
+	c.commit("ours")
+	path := filepath.Join(c.dir, ".roady", "plan.json")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, append(raw, '\n'), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c.git("fetch", "-q", other.dir, "main")
+	c.stops("merge", "FETCH_HEAD")
+	if out, err := c.run(builtRoady, "git", "resolve"); err == nil || !strings.Contains(out, "plan.json has changes that are neither committed nor staged") {
+		t.Errorf("%v\n%s", err, out)
+	}
+	if out := c.git("diff", "--name-only"); !strings.Contains(out, "plan.json") {
+		t.Errorf("staged somebody's unfinished change:\n%s", out)
+	}
+}
