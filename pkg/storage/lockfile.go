@@ -88,6 +88,24 @@ func ordinary(path string) error {
 	return nil
 }
 
+// projectFiles are the files of a project in its folder.
+var projectFiles = []string{SpecFile, SpecLockFile, PlanFile, TasksFile, StateFile, PolicyFile, EventsFile}
+
+// CheckFiles refuses a project with anything but ordinary files. Whoever opens
+// a project asks this once, so that no command has to.
+func (r *FilesystemRepository) CheckFiles() error {
+	for _, name := range projectFiles {
+		path, err := r.ResolvePath(name)
+		if err != nil {
+			return err
+		}
+		if err := ordinary(path); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 // readOwn reads a file of roady's.
 func readOwn(path string) ([]byte, error) {
 	f, err := openOwn(path, os.O_RDONLY)

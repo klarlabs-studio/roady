@@ -22,19 +22,21 @@ type Workspace struct {
 // NewWorkspace constructs a workspace scoped to the root project at <root>/.roady/.
 // For a sub-project (<root>/.roady/projects/<name>/) use NewWorkspaceForProject.
 func NewWorkspace(root string) *Workspace {
-	ws, _ := NewWorkspaceForProject(root, "")
-	return ws
+	return workspaceOf(storage.NewFilesystemRepository(root))
 }
 
 // NewWorkspaceForProject constructs a workspace scoped to a named sub-project
 // at <root>/.roady/projects/<project>/. When project is empty, behaves like
-// NewWorkspace. Returns an error if the project name is invalid.
+// NewWorkspace. Returns an error if the project name is invalid, or when one
+// of the project's files is not an ordinary file.
 func NewWorkspaceForProject(root, project string) (*Workspace, error) {
 	repo, err := storage.NewFilesystemRepositoryForProject(root, project)
 	if err != nil {
 		return nil, err
 	}
-
+	if err := repo.CheckFiles(); err != nil {
+		return nil, err
+	}
 	return workspaceOf(repo), nil
 }
 

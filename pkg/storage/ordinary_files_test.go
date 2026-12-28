@@ -3,6 +3,7 @@ package storage
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -39,7 +40,11 @@ func TestProjectFilesAreOrdinaryFiles(t *testing.T) {
 			},
 		},
 	}
-	for name, calls := range load {
+	if len(load) != len(projectFiles) {
+		t.Errorf("projectFiles has %v", projectFiles)
+	}
+	for _, name := range projectFiles {
+		calls := slices.Concat(load[name], []func(*FilesystemRepository) error{(*FilesystemRepository).CheckFiles})
 		t.Run(name, func(t *testing.T) {
 			r := NewFilesystemRepository(t.TempDir())
 			if err := r.Initialize(); err != nil {
@@ -60,17 +65,7 @@ func TestProjectFilesAreOrdinaryFiles(t *testing.T) {
 					t.Fatalf("call %d before: %v", i, err)
 				}
 			}
-			path, err := r.ResolvePath(name)
-			if err != nil {
-				t.Fatal(err)
-			}
-			elsewhere := filepath.Join(t.TempDir(), "copy")
-			if err := os.Rename(path, elsewhere); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.Symlink(elsewhere, path); err != nil {
-				t.Skipf("no links here: %v", err)
-			}
+			link(t, r, name)
 			for i, call := range calls {
 				if err := call(r); err == nil || !strings.Contains(err.Error(), "not an ordinary file") {
 					t.Errorf("call %d: %v", i, err)

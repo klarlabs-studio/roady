@@ -33,6 +33,9 @@ func (r *FilesystemRepository) saveState(s *planning.ExecutionState, restore boo
 		return err
 	}
 	path, shared := r.StateLocation()
+	if err := ordinary(local); err != nil {
+		return err // the copy in the checkout is written last, and quietly
+	}
 	if shared {
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 			return fmt.Errorf("create shared state dir: %w", err)
@@ -124,7 +127,7 @@ func (r *FilesystemRepository) LoadState() (*planning.ExecutionState, error) {
 func (r *FilesystemRepository) stateMissing() error {
 	events, err := r.LoadEvents()
 	if err != nil {
-		return nil //nolint:nilerr // an unreadable log is reported by the commands that read it
+		return err // it may tell of work, so an empty state would hide that
 	}
 	n := 0
 	for _, e := range events {

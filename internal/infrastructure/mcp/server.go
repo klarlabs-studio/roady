@@ -159,6 +159,18 @@ func requirePrompt(svc *wiring.AppServices) *mcpserver.StructuredResult {
 // Cross-project services are cached to avoid rebuilding the full stack
 // (event replay, AI config loading, etc.) on every request.
 func (s *Server) servicesForPath(pathOverride, project string) (*wiring.AppServices, error) {
+	svc, err := s.openServices(pathOverride, project)
+	if err != nil || svc.Workspace == nil {
+		return svc, err
+	}
+	// The services stay open between calls, and the files can change.
+	if err := svc.Workspace.Repo.CheckFiles(); err != nil {
+		return nil, err
+	}
+	return svc, nil
+}
+
+func (s *Server) openServices(pathOverride, project string) (*wiring.AppServices, error) {
 	usingDefault := (pathOverride == "" || pathOverride == s.root) && project == ""
 	if usingDefault {
 		if s.services != nil {

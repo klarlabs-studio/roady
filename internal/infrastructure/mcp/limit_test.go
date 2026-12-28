@@ -3,6 +3,8 @@ package mcp
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -62,5 +64,24 @@ func TestTaskPageStartsWithTheImportant(t *testing.T) {
 	page, ok := raw.(taskPage)
 	if err != nil || !ok || page.Total != 2 || len(page.Tasks) != 1 || page.Tasks[0].ID != "high" {
 		t.Errorf("%v %+v", err, raw)
+	}
+}
+
+// The server keeps a project open, and a file can become a link meanwhile.
+func TestServerStopsAtALink(t *testing.T) {
+	server := setupCoordinatorTestServer(t)
+	path := filepath.Join(server.root, ".roady", "policy.yaml")
+	elsewhere := filepath.Join(t.TempDir(), "policy.yaml")
+	if err := os.WriteFile(elsewhere, []byte("max_wip: 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(elsewhere, path); err != nil {
+		t.Skipf("no links here: %v", err)
+	}
+	if _, err := server.servicesForPath("", ""); err == nil || !strings.Contains(err.Error(), "policy.yaml is not an ordinary file") {
+		t.Errorf("%v", err)
 	}
 }
