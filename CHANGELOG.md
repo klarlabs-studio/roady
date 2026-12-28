@@ -97,6 +97,8 @@ add "Crash" --priority high --label bug --accept`.
 
 ### Fixed
 
+- **A commit named `Revert "…"` completes no task** in `roady git sync`. Its
+  subject repeats the marker of the work it takes back.
 - **`roady git sync`, `suggest` and `link` read the project's commits** with
   `-C`, no longer those of the current folder. The same holds for MCP. In the Go
   package `application.NewGitService` takes the project's folder.

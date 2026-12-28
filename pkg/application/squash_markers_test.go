@@ -153,3 +153,15 @@ func TestSyncReadsTheTitleOfASquashLast(t *testing.T) {
 		t.Errorf("t3 is %s", got)
 	}
 }
+
+// The subject of a revert repeats the marker of the work it takes back.
+func TestARevertCompletesNothing(t *testing.T) {
+	git := branchWithTwoTasks(t)
+	git("checkout", "-q", "work")
+	git("revert", "--no-edit", "HEAD")
+	repo, svc := threeTaskService(t)
+	results, err := svc.SyncMarkers(1)
+	if err != nil || len(results) != 0 || repo.State.GetTaskStatus("t2") != planning.StatusPending {
+		t.Errorf("%v %v, t2 is %s", err, results, repo.State.GetTaskStatus("t2"))
+	}
+}

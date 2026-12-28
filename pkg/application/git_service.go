@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/felixgeelhaar/roady/pkg/domain"
 	"github.com/felixgeelhaar/roady/pkg/domain/drift"
@@ -40,6 +41,9 @@ func (s *GitService) SyncMarkers(n int) ([]string, error) {
 	results := []string{}
 	// Oldest first, so a task is completed before the ones that wait for it.
 	for _, commit := range slices.Backward(drift.ParseCommitLog(out)) {
+		if strings.HasPrefix(commit.Subject, `Revert "`) {
+			continue // it quotes the marker of the work it takes back
+		}
 		// A commit may name several tasks; each is completed.
 		for _, id := range markedTasks(commit) {
 			results = append(results, s.syncTask(id, commit.Hash))
