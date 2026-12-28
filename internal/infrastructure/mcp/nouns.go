@@ -408,6 +408,9 @@ func (s *Server) renderRoadmap(ctx context.Context, repo *storage.FilesystemRepo
 		return application.RenderRoadmapMarkdown(sp), nil
 	}
 	write := func() (any, error) {
+		if err := application.RoadmapInProject(repo.Root(), path); err != nil {
+			return mcpErr(err.Error()), nil
+		}
 		res, err := application.WriteRoadmap(path, sp, a.Force)
 		if err != nil {
 			return mcpErr(err.Error()), nil
