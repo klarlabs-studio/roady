@@ -39,6 +39,19 @@ func taskServiceFor(ws *wiring.Workspace) *application.TaskService {
 
 var errProjectLabels = errors.New("a private task takes the labels the project has: define a new one with `roady label`, where everybody can see it")
 
+// privateForAdding opens the private tasks to add some, and makes the place for
+// them when there is none.
+func privateForAdding(ws *wiring.Workspace, dryRun bool) (*wiring.Workspace, error) {
+	if !dryRun {
+		return ws.CreatePrivate()
+	}
+	private, err := ws.Private()
+	if err == nil && private == nil {
+		err = errors.New("this would be the first private task of this project, and a dry run does not make the place for it: nothing was checked or written")
+	}
+	return private, err
+}
+
 // addPrivateTask adds a task to the project's private ones.
 func addPrivateTask(cmd *cobra.Command, ws *wiring.Workspace, a application.AddTask) error {
 	if a.ID != "" || a.Requirement != "" || a.Feature != "" || a.Goal != "" {
@@ -55,16 +68,9 @@ func addPrivateTask(cmd *cobra.Command, ws *wiring.Workspace, a application.AddT
 	if _, err := ws.Repo.LoadSpec(); err != nil {
 		return MapError(err)
 	}
-	open := ws.CreatePrivate
-	if editDryRun {
-		open = ws.Private
-	}
-	private, err := open()
+	private, err := privateForAdding(ws, editDryRun)
 	if err != nil {
 		return err
-	}
-	if private == nil {
-		return errors.New("this would be the first private task of this project, and a dry run does not make the place for it: nothing was checked or written")
 	}
 	actor := resolveCurrentOwner(gitConfigUserName)
 	if actor == "" {

@@ -1,0 +1,54 @@
+# Import from GitHub issues
+
+`roady import github` adds the open issues of a repository as tasks. It is
+optional: nothing else in roady needs GitHub.
+
+    roady import github --dry-run       # the repository of the remote origin
+    roady import github
+    roady import github acme/app --issue 12 --private
+
+It reads through `gh` when that is installed, otherwise over HTTPS with
+`GH_TOKEN` or `GITHUB_TOKEN` from the environment. It stores no token and
+changes nothing on GitHub.
+
+## What a task gets
+
+| On the issue | On the task |
+|---|---|
+| title, text, link | the same; the link says which issue the task is |
+| number | the id, `task-gh-12` (a private task has a random one) |
+| `P1`, `P2`, `P3` | priority high, medium, low |
+| `bug`, `enhancement`, `documentation` | the type Bug, Feature, Maintenance |
+| a label the project defines | that label |
+| any other label | left out and named; `--create-labels` defines it |
+
+An issue with two priorities, or two labels of one group, gets neither: which
+one is meant is for a person to say.
+
+**An issue with a priority and a type counts as accepted,** because only
+maintainers can set labels. Every other one waits in triage.
+
+## Running it again
+
+New issues are added. A task that is there stays as it is: its priority, labels
+and decision are yours, whatever GitHub says later. Where the title or text of
+the issue differs, roady names the issue, and `--update` takes over those two.
+
+An issue is imported once. One that is a private task is not added as a public
+one, and the other way round.
+
+## What an issue cannot do
+
+Anybody can write an issue, so its text is data.
+
+- **It never becomes something roady runs or waits for:** no acceptance check, no
+  dependency, no feature, no due date, whatever the text or a label says.
+- **Agents get it as a quotation,** with the link and a line that says other people
+  wrote it. In JSON and over MCP `imported_from` marks such a task. A quotation
+  helps, but it does not stop a model from following a text: read an issue before
+  you accept it.
+- **Invisible characters are dropped.** An issue roady cannot take over is left out
+  with the reason and does not stop the others.
+
+`.roady/` is committed. Importing issues of a private repository into a public one
+publishes them; use `--private` for those.

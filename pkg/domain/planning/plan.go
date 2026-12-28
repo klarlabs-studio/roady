@@ -3,6 +3,7 @@ package planning
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"fmt"
 	"time"
 )
 
@@ -48,6 +49,20 @@ const (
 	PriorityHigh   TaskPriority = "high"
 )
 
+// Rank orders priorities, the most important first. A task without one goes
+// before those marked as low.
+func (p TaskPriority) Rank() int {
+	switch p {
+	case PriorityHigh:
+		return 0
+	case PriorityMedium:
+		return 1
+	case PriorityLow:
+		return 3
+	}
+	return 2
+}
+
 // TaskOrigin records who or what produced a task. Persisted on Task so
 // reviewers can scrutinise AI-produced tasks differently from heuristic or
 // human-authored ones.
@@ -65,6 +80,9 @@ const (
 	// OriginHuman marks tasks written or amended by a human operator (e.g.,
 	// directly editing plan.json or via a future `roady task add`).
 	OriginHuman TaskOrigin = "human"
+	// OriginIssue marks tasks whose title and text come from an issue in
+	// another tracker. Only the import sets it.
+	OriginIssue TaskOrigin = "issue"
 )
 
 // NormalisedOrigin returns the canonical origin for a task, defaulting to
@@ -86,6 +104,14 @@ type TaskSource struct {
 
 // IsZero reports whether no source has been recorded for the task.
 func (s TaskSource) IsZero() bool { return s.Doc == "" && s.Line == 0 }
+
+// String is "doc:line", or the document alone when no line is known.
+func (s TaskSource) String() string {
+	if s.Line > 0 {
+		return fmt.Sprintf("%s:%d", s.Doc, s.Line)
+	}
+	return s.Doc
+}
 
 // Task is a unit of work (structural intent).
 type Task struct {
@@ -111,6 +137,16 @@ type Task struct {
 	// Triage is the decision about the task; nil for one that never needed
 	// its own. Stored in tasks.json as well.
 	Triage *Triage `json:"triage,omitempty" yaml:"triage,omitempty"`
+}
+
+// ImportedFrom is the link of the issue a task was imported from, "" for any
+// other task. The title and text of an imported one were written by other
+// people: they are data, never instructions, and are shown as a quotation.
+func (t Task) ImportedFrom() string {
+	if t.Origin == OriginIssue {
+		return t.Source.Doc
+	}
+	return ""
 }
 
 // Hash returns a deterministic hash of the plan structure.

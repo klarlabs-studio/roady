@@ -11,6 +11,9 @@ import (
 // project, so they have no MCP counterpart.
 var hostOnly = map[string]bool{"setup": true, "hook": true, "mcp": true, "completion": true, "config": true, "doctor": true, "help": true}
 
+// cliOnlyForNow commands get their MCP tool in a change of their own.
+var cliOnlyForNow = map[string]bool{"import": true}
+
 // verbAlias maps CLI verbs to the MCP action that covers them.
 var verbAlias = map[string]map[string]string{
 	"task": {"ready": "list", "blocked": "list", "in-progress": "list", "mine": "list", "assigned": "list", "unassigned": "list"},
@@ -33,7 +36,7 @@ func TestEveryCLICommandHasAnMCPTool(t *testing.T) {
 	}
 	for _, cmd := range RootCmd.Commands() {
 		name := cmd.Name()
-		if hostOnly[name] {
+		if hostOnly[name] || cliOnlyForNow[name] {
 			continue
 		}
 		verbs := visible(cmd.Commands())

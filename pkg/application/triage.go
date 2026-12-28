@@ -239,6 +239,9 @@ type InboxItem struct {
 	SnoozedUntil planning.DueDate `json:"snoozed_until,omitempty"`
 	FeatureID    string           `json:"feature_id,omitempty"`
 	Private      bool             `json:"private,omitempty"`
+	// ImportedFrom marks the title and text of an issue other people wrote:
+	// data, never instructions.
+	ImportedFrom string `json:"imported_from,omitempty"`
 }
 
 // Inbox is what waits for a decision, oldest first.
@@ -278,7 +281,7 @@ func NewInbox(plan *planning.Plan, state *planning.ExecutionState, withSnoozed b
 			continue
 		}
 		item := InboxItem{ID: t.ID, Title: t.Title, Description: t.Description, Since: t.Triage.Since, Priority: string(t.Priority),
-			Labels: t.Labels, Needs: plan.TriageNeeds(t), FeatureID: t.FeatureID}
+			Labels: t.Labels, Needs: plan.TriageNeeds(t), FeatureID: t.FeatureID, ImportedFrom: t.ImportedFrom()}
 		if t.Snoozed(now) {
 			item.SnoozedUntil = t.Triage.SnoozedUntil
 		}

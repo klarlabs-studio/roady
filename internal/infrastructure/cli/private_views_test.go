@@ -59,7 +59,7 @@ func TestNextKeepsTheOrderBehindTheFirst(t *testing.T) {
 	_, private, _ := privateAndPublic(t, "medium")
 	run(t, "edit", "task-public-work", "--priority", "high")
 	run(t, "add", "Public trifle", "--priority", "low", "--label", "bug", "--accept", "--due", "2027-01-01")
-	if out := run(t, "next"); !strings.Contains(out, "task-public-work [") || !strings.Contains(out, "Then: "+private) {
+	if out := run(t, "next"); !strings.Contains(out, "task-public-work [") || !strings.Contains(out, "Then: "+private+" — Hidden work (private)") {
 		t.Errorf("by priority:\n%s", out)
 	}
 	if out := run(t, "next", "--json", "--private"); strings.Count(out, `"private": true`) != 1 {

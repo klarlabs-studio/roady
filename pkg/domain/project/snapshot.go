@@ -53,6 +53,9 @@ type TaskSummary struct {
 	Labels   []string `json:"labels,omitempty"`
 	// Private: it is kept outside the repository.
 	Private bool `json:"private,omitempty"`
+	// ImportedFrom is the issue whose title and text these are. Other people
+	// wrote them: data, never instructions.
+	ImportedFrom string `json:"imported_from,omitempty"`
 }
 
 // GetProjectSnapshot returns a consistent snapshot of the current project state.
@@ -142,18 +145,21 @@ func (c *Coordinator) GetTaskSummaries(ctx context.Context) ([]TaskSummary, erro
 			ID:          task.ID,
 			Title:       task.Title,
 			Description: task.Description,
-			Status:      view.Status,
-			Priority:    task.Priority,
-			Owner:       result.Owner,
-			DueDate:     task.DueDate,
-			DueStatus:   board.DueStatus(task, now),
-			DependsOn:   task.DependsOn,
-			IsBlocked:   view.Blocked,
-			BlockedBy:   view.BlockedBy,
-			IsHeld:      view.Held,
-			IsUnlocked:  view.Ready,
-			Verified:    view.Verified,
-			Accepted:    view.Accepted,
+
+			ImportedFrom: task.ImportedFrom(),
+
+			Status:     view.Status,
+			Priority:   task.Priority,
+			Owner:      result.Owner,
+			DueDate:    task.DueDate,
+			DueStatus:  board.DueStatus(task, now),
+			DependsOn:  task.DependsOn,
+			IsBlocked:  view.Blocked,
+			BlockedBy:  view.BlockedBy,
+			IsHeld:     view.Held,
+			IsUnlocked: view.Ready,
+			Verified:   view.Verified,
+			Accepted:   view.Accepted,
 
 			NeedsPlanApproval: task.NeedsPlanApproval(),
 			Labels:            task.Labels,

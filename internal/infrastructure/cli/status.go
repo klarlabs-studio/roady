@@ -104,6 +104,8 @@ type taskJSONOutput struct {
 	Accepted  bool             `json:"accepted,omitempty"`
 	Labels    []string         `json:"labels,omitempty"`
 	Private   bool             `json:"private,omitempty"`
+	// ImportedFrom marks the title of an issue other people wrote.
+	ImportedFrom string `json:"imported_from,omitempty"`
 }
 
 type driftJSONOutput struct {
@@ -244,6 +246,8 @@ func statusItem(t planning.Task, board *planning.Board, now time.Time) taskJSONO
 		Verified:  view.Verified,
 		Accepted:  view.Accepted,
 		Labels:    t.Labels,
+
+		ImportedFrom: t.ImportedFrom(),
 	}
 }
 
@@ -420,7 +424,7 @@ func sortTasks(tasks []planning.Task, board *planning.Board) []planning.Task {
 		if a, b := rank(sorted[i]), rank(sorted[j]); a != b {
 			return a < b
 		}
-		return sorted[i].Priority > sorted[j].Priority
+		return sorted[i].Priority.Rank() < sorted[j].Priority.Rank()
 	})
 	return sorted
 }

@@ -56,6 +56,8 @@ roady plan approve
 roady capture -f plan.yaml        # see docs/capture.md
 roady plan import PLANS.md        # a Claude Code / Kiro / ExecPlan plan → tasks
 roady add "Handle empty file" --after task-pdf-gen   # or edit / split / move
+roady add "Rotate the leaked key" --private          # git never sees it: docs/private-tasks.md
+roady import github               # open issues → tasks, see docs/import-github.md
 
 # 4. Drive execution from inside your AI editor
 roady next                        # the task, why it exists, what done means

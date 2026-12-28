@@ -54,6 +54,11 @@ add "Crash" --priority high --label bug --accept`.
   its id. `roady status`, `next`, `triage` and `task list` show it, marked
   `(private)`; `--json` leaves it out unless `--private` is given
   ([docs/private-tasks.md](docs/private-tasks.md)).
+- **`roady import github`** adds the open issues of a GitHub repository as tasks,
+  with priority, type, labels and link. Running it again changes nothing on
+  tasks that are there. The text of an issue never becomes a check or a
+  dependency, and agents get it as a quotation
+  ([docs/import-github.md](docs/import-github.md)).
 - **`roady task list --status open`** lists everything not done yet.
 - **`roady capture FILE`** reads the file, like `--file FILE`; `-` is stdin.
 
@@ -83,6 +88,8 @@ add "Crash" --priority high --label bug --accept`.
 
 ### Fixed
 
+- **`roady status` lists tasks by priority again**, high before medium before
+  low. It compared the words, so high came last.
 - **`roady capture` no longer waits for ever.** It ignored a file named
   without `--file` and read stdin instead. On a terminal it now says what to
   type, and otherwise it gives up when nothing arrives on stdin within a

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/felixgeelhaar/roady/pkg/application"
@@ -77,7 +78,15 @@ func runTaskDispatch(cmd *cobra.Command, args []string) error {
 }
 
 func printBrief(b *dispatch.Brief, dryRun bool) {
-	fmt.Printf("# %s — %s\n\n", b.TaskID, b.Title)
+	title, text := b.Title, b.Description
+	if b.ImportedFrom != "" {
+		title = strconv.Quote(title)
+		text = application.ImportedNote(b.ImportedFrom)
+		if b.Description != "" {
+			text += "\n\n> " + strings.ReplaceAll(b.Description, "\n", "\n> ")
+		}
+	}
+	fmt.Printf("# %s — %s\n\n", b.TaskID, title)
 
 	if b.Feature != "" {
 		fmt.Printf("Feature: %s\n", b.Feature)
@@ -94,8 +103,8 @@ func printBrief(b *dispatch.Brief, dryRun bool) {
 	}
 	fmt.Println()
 
-	if b.Description != "" {
-		fmt.Printf("%s\n\n", b.Description)
+	if text != "" {
+		fmt.Printf("%s\n\n", text)
 	}
 	if b.Requirement != "" && b.Requirement != b.Description {
 		fmt.Printf("Requirement: %s\n\n", b.Requirement)
