@@ -97,7 +97,7 @@ func TestEveryJSONSaysWhatItLeavesOut(t *testing.T) {
 	for name, tc := range map[string]struct {
 		out int
 		id  string
-	}{"status": {2, private}, "status --ready": {1, private}, "status --limit 1": {2, private}, "next": {2, private}, "triage": {1, waiting}} {
+	}{"status": {2, private}, "status --ready": {1, private}, "status --limit 1": {2, waiting}, "next": {2, private}, "triage": {1, waiting}} {
 		args := append(strings.Fields(name), "--json")
 		var got struct {
 			LeftOut int `json:"private_left_out"`

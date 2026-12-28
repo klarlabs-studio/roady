@@ -618,6 +618,8 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 	if limit <= 0 {
 		limit = maxResponseItems
 	}
+	matching := len(filtered)
+	filtered = board.SortTasks(filtered)
 	if len(filtered) > limit {
 		filtered = filtered[:limit]
 	}
@@ -641,6 +643,8 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 			Verified  bool             `json:"verified,omitempty"`
 			Accepted  bool             `json:"accepted,omitempty"`
 			Labels    []string         `json:"labels,omitempty"`
+			// ImportedFrom marks the title of an issue other people wrote.
+			ImportedFrom string `json:"imported_from,omitempty"`
 		}
 
 		tasks := make([]taskOutput, 0, len(filtered))
@@ -660,12 +664,14 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 				Verified:  view.Verified,
 				Accepted:  view.Accepted,
 				Labels:    t.Labels,
+
+				ImportedFrom: t.ImportedFrom(),
 			})
 		}
 
 		output := map[string]any{
 			"total_tasks":    len(plan.Tasks),
-			"filtered_count": len(filtered),
+			"filtered_count": matching,
 			"counts":         counts.Map(),
 			"tasks":          tasks,
 		}
@@ -700,9 +706,9 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 	}
 
 	if labels.Active() || args.Due != "" || statusFilters.Active() || len(priorityFilters) > 0 || bool(args.Ready) || bool(args.Blocked) || bool(args.Active) {
-		statusStr += fmt.Sprintf("\n\nFiltered Tasks: %d", len(filtered))
+		statusStr += fmt.Sprintf("\n\nFiltered Tasks: %d", matching)
 		for _, t := range filtered {
-			statusStr += fmt.Sprintf("\n- [%s] %s (%s)", board.View(t).Word(), t.Title, t.Priority)
+			statusStr += fmt.Sprintf("\n- [%s] %s (%s)", board.View(t).Word(), t.QuotedTitle(), t.Priority)
 			if l := planning.FormatLabels(t.Labels); l != "" {
 				statusStr += " " + l
 			}
@@ -714,7 +720,7 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 		var deadlines []string
 		for _, t := range filtered {
 			if due := board.DueStatus(t, now); due != "" {
-				deadlines = append(deadlines, fmt.Sprintf("- %s (%s) — %s", t.Title, t.ID, t.DueDate.Label(due)))
+				deadlines = append(deadlines, fmt.Sprintf("- %s (%s) — %s", t.QuotedTitle(), t.ID, t.DueDate.Label(due)))
 			}
 		}
 		if len(deadlines) > 0 {

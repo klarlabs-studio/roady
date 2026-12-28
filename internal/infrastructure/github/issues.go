@@ -67,6 +67,43 @@ func OpenIssues(ctx context.Context, repo string) ([]application.Issue, error) {
 	return withHTTP(ctx, repo, token())
 }
 
+// Visibility is who can read a repository.
+type Visibility string
+
+const (
+	Public   Visibility = "public"
+	Private  Visibility = "private"
+	Internal Visibility = "internal" // to an organisation
+	// Unknown is every other answer, and none. It never counts as public.
+	Unknown Visibility = "unknown"
+)
+
+// VisibilityOf asks GitHub who can read a repository.
+func VisibilityOf(ctx context.Context, repo string) Visibility {
+	if CheckRepo(repo) != nil {
+		return Unknown
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
+	defer cancel()
+	var answer struct {
+		Visibility string `json:"visibility"`
+	}
+	if gh, err := exec.LookPath("gh"); err == nil {
+		// #nosec G204 -- repo has the form OWNER/REPO, and no shell is involved
+		raw, err := exec.CommandContext(ctx, gh, "repo", "view", repo, "--json", "visibility").Output()
+		if err != nil || json.Unmarshal(raw, &answer) != nil {
+			return Unknown
+		}
+	} else if get(ctx, apiURL+"/repos/"+repo, token(), &answer) != nil {
+		return Unknown
+	}
+	switch v := Visibility(strings.ToLower(answer.Visibility)); v {
+	case Public, Private, Internal:
+		return v
+	}
+	return Unknown
+}
+
 func token() string {
 	for _, name := range []string{"GH_TOKEN", "GITHUB_TOKEN"} {
 		if t := strings.TrimSpace(os.Getenv(name)); t != "" {

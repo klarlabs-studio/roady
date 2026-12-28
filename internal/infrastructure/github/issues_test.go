@@ -82,6 +82,49 @@ func TestARefusalSaysWhatHelps(t *testing.T) {
 	}
 }
 
+func TestVisibility(t *testing.T) {
+	for answer, want := range map[string]Visibility{
+		`{"visibility":"public"}`: Public, `{"visibility":"PRIVATE"}`: Private, `{"visibility":"internal"}`: Internal,
+		`{"visibility":"new"}`: Unknown, `{"private":false}`: Unknown, `{}`: Unknown, `no JSON`: Unknown, "": Unknown,
+	} {
+		t.Run(answer, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/repos/a/b" || answer == "" {
+					w.WriteHeader(http.StatusNotFound)
+					return
+				}
+				_, _ = fmt.Fprint(w, answer)
+			}))
+			defer srv.Close()
+			defer func(old string) { apiURL = old }(apiURL)
+			apiURL = srv.URL
+			t.Setenv("PATH", t.TempDir()) // no gh
+			if got := VisibilityOf(t.Context(), "a/b"); got != want {
+				t.Errorf("%s, want %s", got, want)
+			}
+		})
+	}
+	if got := VisibilityOf(t.Context(), "--web"); got != Unknown {
+		t.Errorf("%s", got)
+	}
+}
+
+func TestVisibilityThroughGH(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the stand-in for gh is a shell script")
+	}
+	dir := t.TempDir()
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	for script, want := range map[string]Visibility{`echo '{"visibility":"PUBLIC"}'`: Public, `echo '{"visibility":"PRIVATE"}'`: Private, "exit 1": Unknown} {
+		if err := os.WriteFile(filepath.Join(dir, "gh"), []byte("#!/bin/sh\n"+script+"\n"), 0o700); err != nil { // #nosec G306 -- it has to run
+			t.Fatal(err)
+		}
+		if got := VisibilityOf(t.Context(), "a/b"); got != want {
+			t.Errorf("%s: %s, want %s", script, got, want)
+		}
+	}
+}
+
 func TestIssuesThroughGH(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the stand-in for gh is a shell script")

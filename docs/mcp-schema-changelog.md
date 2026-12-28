@@ -12,6 +12,11 @@
 and `dry_run`. It returns `resolved`, `applied`, `conflicts`, `from_log`,
 `reopened`, `others` and `plan_approval`. With `prefer` it asks the user first.
 
+**Changed**: `roady_status` and `list` of `roady_task` sort by status and
+priority before `limit` cuts the list. `filtered_count` is the number of tasks
+that match, also when fewer are returned. A task from an issue has
+`imported_from` in `roady_status` too, and its title is quoted in the text.
+
 ## v6.0.0 — Triage and fixed statuses
 
 **Major**: `status` of a task in `roady_status` and `roady_task` `list` is now

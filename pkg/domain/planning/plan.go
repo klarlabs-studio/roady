@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"strconv"
 	"time"
 )
 
@@ -147,6 +148,15 @@ func (t Task) ImportedFrom() string {
 		return t.Source.Doc
 	}
 	return ""
+}
+
+// QuotedTitle is the title for text an agent reads. That of an issue is a
+// quotation, and says so.
+func (t Task) QuotedTitle() string {
+	if t.ImportedFrom() == "" {
+		return t.Title
+	}
+	return strconv.Quote(t.Title) + " (title of an issue)"
 }
 
 // Hash returns a deterministic hash of the plan structure.
