@@ -95,7 +95,7 @@ func TestUntaggedCommitSuggestAndLink(t *testing.T) {
 		Policy: &domain.PolicyConfig{MaxWIP: 5},
 	}
 	audit := application.NewAuditService(repo)
-	git := application.NewGitService(repo, application.NewTaskService(repo, audit, application.NewPolicyService(repo)))
+	git := application.NewGitService(repo, "", application.NewTaskService(repo, audit, application.NewPolicyService(repo)))
 
 	sugs, err := git.Suggest(0)
 	if err != nil {

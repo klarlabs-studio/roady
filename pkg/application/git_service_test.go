@@ -27,7 +27,7 @@ func TestGitService_SyncMarkers_BoundsCheck(t *testing.T) {
 	audit := application.NewAuditService(repo)
 	policy := application.NewPolicyService(repo)
 	taskSvc := application.NewTaskService(repo, audit, policy)
-	gitSvc := application.NewGitService(repo, taskSvc)
+	gitSvc := application.NewGitService(repo, "", taskSvc)
 
 	// SyncMarkers requires git — this tests that n bounds are handled
 	// and that the service doesn't panic with small or large n values.
@@ -68,7 +68,7 @@ func TestGitService_SyncLinksCommitToFinishedTask(t *testing.T) {
 		Policy: &domain.PolicyConfig{MaxWIP: 5},
 	}
 	audit := application.NewAuditService(repo)
-	gitSvc := application.NewGitService(repo, application.NewTaskService(repo, audit, application.NewPolicyService(repo)))
+	gitSvc := application.NewGitService(repo, "", application.NewTaskService(repo, audit, application.NewPolicyService(repo)))
 
 	for i := 0; i < 2; i++ {
 		if _, err := gitSvc.SyncMarkers(5); err != nil {
@@ -115,7 +115,7 @@ func TestSyncCompletesUnstartedTask(t *testing.T) {
 		Policy: &domain.PolicyConfig{MaxWIP: 5},
 	}
 	audit := application.NewAuditService(repo)
-	gitSvc := application.NewGitService(repo, application.NewTaskService(repo, audit, application.NewPolicyService(repo)))
+	gitSvc := application.NewGitService(repo, "", application.NewTaskService(repo, audit, application.NewPolicyService(repo)))
 	results, err := gitSvc.SyncMarkers(5)
 	if err != nil {
 		t.Fatal(err)
@@ -162,7 +162,7 @@ func TestGitService_SyncEveryMarker(t *testing.T) {
 		Policy: &domain.PolicyConfig{MaxWIP: 5},
 	}
 	audit := application.NewAuditService(repo)
-	gitSvc := application.NewGitService(repo, application.NewTaskService(repo, audit, application.NewPolicyService(repo)))
+	gitSvc := application.NewGitService(repo, "", application.NewTaskService(repo, audit, application.NewPolicyService(repo)))
 
 	results, err := gitSvc.SyncMarkers(5)
 	if err != nil {

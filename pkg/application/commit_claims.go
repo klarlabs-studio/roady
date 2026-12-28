@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"regexp"
@@ -106,7 +107,7 @@ func (s *GitService) Suggest(limit int) ([]CommitSuggestion, error) {
 		return nil, fmt.Errorf("load plan: %w", err)
 	}
 	state, _ := s.repo.LoadState()
-	commits, err := commitsSince(plan.UpdatedAt)
+	commits, err := commitsSince(s.root, plan.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -162,7 +163,7 @@ func (s *GitService) Suggest(limit int) ([]CommitSuggestion, error) {
 // Link records a commit as evidence on a task, resolving ref to its full
 // hash. linked is false when the task already had it.
 func (s *GitService) Link(ref, taskID, actor string) (hash string, linked bool, err error) {
-	hash, err = resolveCommit(ref)
+	hash, err = resolveCommit(s.root, ref)
 	if err != nil {
 		return "", false, err
 	}
@@ -201,13 +202,13 @@ func (s *GitService) Link(ref, taskID, actor string) (hash string, linked bool, 
 
 // commitsSince lists commits touching anything outside .roady/ since t,
 // newest first — the commits staleness counts.
-func commitsSince(t time.Time) ([]drift.Commit, error) {
+func commitsSince(root string, t time.Time) ([]drift.Commit, error) {
 	args := drift.CommitLogArgs()
 	if !t.IsZero() {
 		args = append(args, "--since="+t.Format(time.RFC3339))
 	}
 	args = append(args, "HEAD", "--", ".", ":(exclude).roady")
-	out, err := runGit(args...)
+	out, err := runGitIn(root, args...)
 	if err != nil {
 		return nil, fmt.Errorf("read git log: %w", err)
 	}
@@ -215,23 +216,29 @@ func commitsSince(t time.Time) ([]drift.Commit, error) {
 }
 
 // resolveCommit turns a ref into the full hash of a commit that exists.
-func resolveCommit(ref string) (string, error) {
+func resolveCommit(root, ref string) (string, error) {
 	ref = strings.TrimSpace(ref)
 	if ref == "" || strings.HasPrefix(ref, "-") {
 		return "", fmt.Errorf("name a commit to link")
 	}
-	out, err := runGit("rev-parse", "--verify", "--quiet", ref+"^{commit}")
+	out, err := runGitIn(root, "rev-parse", "--verify", "--quiet", ref+"^{commit}")
 	if err != nil {
 		return "", fmt.Errorf("%q is not a commit in this repository", ref)
 	}
 	return strings.TrimSpace(out), nil
 }
 
-func runGit(args ...string) (string, error) {
+// runGitIn runs git in a folder, "" for the current one.
+func runGitIn(dir string, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	// #nosec G204 -- fixed subcommands; the only caller-supplied value is a ref, refused if it starts with "-"
-	out, err := exec.CommandContext(ctx, "git", args...).Output()
+	cmd := exec.CommandContext(ctx, "git", args...)
+	cmd.Dir = dir
+	out, err := cmd.Output()
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		err = errors.New("git did not answer within 30 seconds")
+	}
 	return string(out), err
 }
 

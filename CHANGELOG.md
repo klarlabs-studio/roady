@@ -97,6 +97,9 @@ add "Crash" --priority high --label bug --accept`.
 
 ### Fixed
 
+- **`roady git sync`, `suggest` and `link` read the project's commits** with
+  `-C`, no longer those of the current folder. The same holds for MCP. In the Go
+  package `application.NewGitService` takes the project's folder.
 - **`roady status` lists tasks by priority again**, high before medium before
   low. It compared the words, so high came last.
 - **`--limit` keeps the important tasks.** `roady status`, `roady task list` and

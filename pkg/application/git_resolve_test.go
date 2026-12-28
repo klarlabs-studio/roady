@@ -28,7 +28,7 @@ func TestAPlanSettledByHandProvesNothing(t *testing.T) {
 }
 
 func TestResolveTakesOnlyASide(t *testing.T) {
-	s := NewGitService(storage.NewFilesystemRepository(t.TempDir()), nil)
+	s := NewGitService(storage.NewFilesystemRepository(t.TempDir()), "", nil)
 	if _, err := s.Resolve(ResolveOptions{Prefer: "their"}); err == nil || !strings.Contains(err.Error(), "their") {
 		t.Errorf("%v", err)
 	}

@@ -57,7 +57,7 @@ func threeTaskService(t *testing.T) (*MockRepo, *application.GitService) {
 		Policy: &domain.PolicyConfig{MaxWIP: 5},
 	}
 	audit := application.NewAuditService(repo)
-	return repo, application.NewGitService(repo, application.NewTaskService(repo, audit, application.NewPolicyService(repo)))
+	return repo, application.NewGitService(repo, "", application.NewTaskService(repo, audit, application.NewPolicyService(repo)))
 }
 
 // A squash merge keeps the branch's subjects in the body of one commit. Sync

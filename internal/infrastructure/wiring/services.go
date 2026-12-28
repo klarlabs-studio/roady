@@ -86,7 +86,7 @@ func buildServices(workspace *Workspace) (*AppServices, error) {
 		Policy:     policySvc,
 		Task:       taskSvc,
 		Capture:    application.NewCaptureService(workspace.Repo, auditSvc),
-		Git:        application.NewGitService(workspace.Repo, taskSvc),
+		Git:        application.NewGitService(workspace.Repo, workspace.Repo.Root(), taskSvc),
 		Audit:      auditSvc,
 		Prompt:     application.NewPromptService(workspace.Repo),
 		AuditTrail: application.NewAuditTrailService(auditSvc, workspace.Audit, planSvc, workspace.Repo),
