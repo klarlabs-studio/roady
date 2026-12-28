@@ -562,7 +562,9 @@ func stepTitle(raw string) string {
 
 // PlansDir is where plans that arrive as text (an approved Claude Code plan)
 // are kept, so the doc:line their tasks cite resolves in the repository.
-const PlansDir = ".roady/plans"
+const PlansDir = roadyDir + "/plans"
+
+const roadyDir = ".roady"
 
 // SavePlanText stores a plan that arrived as text under root/.roady/plans,
 // named after its title, and returns the path. Saving the same plan again
@@ -579,13 +581,21 @@ func SavePlanText(root, text string) (string, error) {
 	if err := planning.RefusePrivate("the plan", []byte(text)); err != nil {
 		return "", err
 	}
-	dir := filepath.Join(root, filepath.FromSlash(PlansDir))
-	if err := os.MkdirAll(dir, 0o750); err != nil {
-		return "", fmt.Errorf("create %s: %w", PlansDir, err)
+	base := filepath.Join(root, roadyDir)
+	if err := os.MkdirAll(base, 0o750); err != nil {
+		return "", fmt.Errorf("create %s: %w", roadyDir, err)
 	}
-	path := filepath.Join(dir, slug+".md")
-	if err := os.WriteFile(path, []byte(text+"\n"), 0o600); err != nil {
+	dir, err := os.OpenRoot(base) // no link leads out of it
+	if err != nil {
 		return "", fmt.Errorf("save plan: %w", err)
 	}
-	return path, nil
+	defer func() { _ = dir.Close() }()
+	if err := dir.MkdirAll("plans", 0o750); err != nil {
+		return "", fmt.Errorf("create %s: %w", PlansDir, err)
+	}
+	name := filepath.Join("plans", slug+".md")
+	if err := dir.WriteFile(name, []byte(text+"\n"), 0o600); err != nil {
+		return "", fmt.Errorf("save plan: %w", err)
+	}
+	return filepath.Join(base, name), nil
 }

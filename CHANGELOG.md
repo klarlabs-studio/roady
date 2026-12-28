@@ -98,6 +98,8 @@ add "Crash" --priority high --label bug --accept`.
   of one commit, where sync, drift and `roady git suggest` did not look: none
   of the branch's tasks was completed. A marker in the text of an ordinary
   commit still claims nothing.
+- **A lock is not taken through a link**, and the event log and saved plans are
+  not written through one.
 
 ## [0.31.0] - 2026-12-26
 

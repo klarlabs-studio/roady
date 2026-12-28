@@ -80,7 +80,7 @@ func (s *FileEventStore) Append(event *events.BaseEvent) (err error) {
 	}
 
 	// Open file in append mode with restricted permissions
-	f, err := os.OpenFile(s.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0600)
+	f, err := openOwn(s.path, os.O_APPEND|os.O_CREATE|os.O_WRONLY)
 	if err != nil {
 		return fmt.Errorf("open events file: %w", err)
 	}
