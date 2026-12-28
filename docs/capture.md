@@ -94,7 +94,7 @@ roady did not write, without `--force` — move what it says into goals first.
 A project that keeps its roadmap elsewhere sets `roadmap: memory/roadmap.md`
 (relative to the repository root) in `.roady/policy.yaml`: render writes
 there, and drift checks that file instead of ROADMAP.md. The file has to be in
-the project; `--out` writes to any other place.
+the project and not in `.git`; `--out` writes to any other place.
 Task progress is left out of the file, so it changes only when the roadmap
 does.
 
