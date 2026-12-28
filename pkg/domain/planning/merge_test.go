@@ -314,3 +314,24 @@ func TestAStateConflictShowsTheDifference(t *testing.T) {
 		}
 	}
 }
+
+// Ours has a new task with two labels, theirs puts both into one group.
+func TestMergeKeepsOneLabelOfAGroupOnANewTask(t *testing.T) {
+	plan := func(group string, tasks ...Task) *Plan {
+		p := mergePlan(tasks...)
+		p.LabelSet = &LabelSet{Groups: []LabelGroup{{Name: "Area"}}, Labels: []Label{{Name: "api", Group: group}, {Name: "ui", Group: group}}}
+		return p
+	}
+	base, ours, theirs := plan(""), plan("", Task{ID: "a", Labels: []string{"api", "ui"}}), plan("Area")
+	if _, conflicts, _ := mergeBoth(base, ours, theirs, ""); len(conflicts) != 1 || conflicts[0].Item != "a" || conflicts[0].Field != "label of Area" {
+		t.Errorf("%v", conflicts)
+	}
+	for side, want := range map[MergeSide]string{MergeOurs: "api", MergeTheirs: "ui"} {
+		if got, _, err := mergeBoth(base, ours, theirs, side); err != nil || strings.Join(got.Tasks[0].Labels, ",") != want {
+			t.Errorf("%s: %v %v", side, err, got.Tasks)
+		}
+	}
+	if len(ours.Tasks[0].Labels) != 2 {
+		t.Error("the side itself was changed")
+	}
+}

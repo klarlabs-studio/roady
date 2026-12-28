@@ -159,6 +159,13 @@ func MergePlans(base, ours, theirs *Plan, prefer MergeSide) (*Plan, []MergeConfl
 	if out.Tasks == nil {
 		out.Tasks = []Task{}
 	}
+	// One side may have put labels into a group that a new task of the other
+	// has both of.
+	for i, t := range out.Tasks {
+		if labels := m.labels(t.ID, groups, t.Labels, t.Labels, t.Labels); len(labels) != len(t.Labels) {
+			out.Tasks[i].Labels = labels
+		}
+	}
 	return &out, m.conflicts
 }
 
