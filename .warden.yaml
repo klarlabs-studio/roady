@@ -8,11 +8,9 @@
 # .golangci.yml so local and CI verdicts match.
 extends: ''
 agent: auto
-hooks:
-  pre_commit: true
-  pre_push: true
 commands:
-  gofmt: gofmt -l .
+  # gofmt -l ends with 0 whatever it finds, so its list decides.
+  gofmt: 'F=$(gofmt -l .) && test -z "$F" || { echo "not formatted: $F"; exit 1; }'
   govet: go vet ./...
   # .golangci.yml (v2) is committed, so lint is a real gate. CI runs the same
   # linter set (govet, gocritic, errcheck, staticcheck, unused + gofmt/goimports).
@@ -20,9 +18,10 @@ commands:
   # -race matches the correctness bar; CI runs the suite with coverage gating.
   gotest: go test -race ./...
   gobuild: go build ./...
+  security-scan: nox scan . -severity-threshold high
 steps:
   pre_commit: [gofmt, govet]
-  pre_push: [rebase, gofmt, govet, golangcilint, gotest, gobuild]
+  pre_push: [rebase, gofmt, govet, golangcilint, security-scan, gotest, gobuild]
 risk: {diff_lines_high: 400, files_touched_high: 15}
 pr: {enabled: false}
 rules: []

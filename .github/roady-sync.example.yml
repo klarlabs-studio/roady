@@ -1,3 +1,4 @@
+# This does not work with current versions: v0.25.0 removed `roady sync`.
 # Example workflow for syncing Roady with GitHub Issues
 # Copy this to .github/workflows/roady-sync.yml to enable
 
@@ -28,7 +29,7 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
 
       - name: Sync with GitHub Issues
-        uses: felixgeelhaar/roady/.github/actions/roady-sync@main
+        uses: klarlabs-studio/roady/.github/actions/roady-sync@64941a032d73a81b33134315267eed0d7354b899 # v0.24.0
         with:
           plugin: github
           github-token: ${{ secrets.GITHUB_TOKEN }}

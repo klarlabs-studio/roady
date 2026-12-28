@@ -1,5 +1,5 @@
 name: 'Roady Sync'
-description: 'Sync Roady plan with external project management tools'
+description: 'Does not work with current versions: v0.25.0 removed `roady sync`. Sync Roady plan with external project management tools'
 author: 'Felix Geelhaar'
 
 branding:
