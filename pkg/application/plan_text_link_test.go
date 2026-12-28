@@ -27,7 +27,7 @@ func TestAPlanIsNotSavedThroughALink(t *testing.T) {
 	} {
 		root, outside := t.TempDir(), t.TempDir()
 		if err := place(root, outside); err != nil {
-			t.Fatal(err)
+			t.Skip("no links here:", err)
 		}
 		if path, err := application.SavePlanText(root, text); err == nil {
 			t.Errorf("%s: saved to %s", name, path)
@@ -37,6 +37,26 @@ func TestAPlanIsNotSavedThroughALink(t *testing.T) {
 		}
 	}
 	root := t.TempDir()
+	plans := filepath.Join(root, ".roady", "plans")
+	if err := os.MkdirAll(plans, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	policy, link := filepath.Join(root, ".roady", "policy.yaml"), filepath.Join(plans, "ship-it.md")
+	if err := os.WriteFile(policy, []byte("max_wip: 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("..", "policy.yaml"), link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := application.SavePlanText(root, text); err == nil {
+		t.Error("saved in place of the policy")
+	}
+	if raw, err := os.ReadFile(policy); string(raw) != "max_wip: 1\n" { // #nosec G304 -- the test's own file
+		t.Errorf("the policy is %q %v", raw, err)
+	}
+	if err := os.Remove(link); err != nil {
+		t.Fatal(err)
+	}
 	path, err := application.SavePlanText(root, text)
 	if err != nil {
 		t.Fatal(err)
