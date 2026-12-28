@@ -298,7 +298,7 @@ func TestLoadPolicy_Legacy(t *testing.T) {
 // --- Codebase inspector tests ---
 
 func TestCodebaseInspector_FileExists(t *testing.T) {
-	inspector := NewCodebaseInspector()
+	inspector := NewCodebaseInspector("")
 
 	tests := []struct {
 		name   string
@@ -323,7 +323,7 @@ func TestCodebaseInspector_FileExists(t *testing.T) {
 }
 
 func TestCodebaseInspector_FileNotEmpty(t *testing.T) {
-	inspector := NewCodebaseInspector()
+	inspector := NewCodebaseInspector("")
 
 	d := t.TempDir()
 	emptyFile := filepath.Join(d, "empty.txt")
@@ -360,7 +360,7 @@ func TestCodebaseInspector_FileNotEmpty(t *testing.T) {
 }
 
 func TestCodebaseInspector_GitStatus(t *testing.T) {
-	inspector := NewCodebaseInspector()
+	inspector := NewCodebaseInspector("")
 
 	// Test with a nonexistent file in the current repo
 	status, err := inspector.GitStatus("/nonexistent/path/file.txt")

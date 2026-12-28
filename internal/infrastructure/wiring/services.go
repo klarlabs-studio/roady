@@ -63,7 +63,7 @@ func buildServices(workspace *Workspace) (*AppServices, error) {
 	// sub-projects under .roady/projects/.
 	planSvc.GetCoordinator().SetExternalResolver(application.NewSubProjectResolver(workspace.Repo.Root()))
 	taskSvc := application.NewTaskService(workspace.Repo, auditSvc, policySvc)
-	driftSvc := application.NewDriftService(workspace.Repo, auditSvc, storage.NewCodebaseInspector(), policySvc)
+	driftSvc := application.NewDriftService(workspace.Repo, auditSvc, storage.NewCodebaseInspector(workspace.Repo.Root()), policySvc)
 	// Staleness detection needs to know how far the repository has moved.
 	driftSvc.SetActivityInspector(storage.NewGitActivityInspector(workspace.Repo.Root()))
 	// The roadmap is rendered to ROADMAP.md at the repository root, or where

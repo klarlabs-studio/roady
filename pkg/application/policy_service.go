@@ -155,13 +155,17 @@ func (s *PolicyService) ValidateTransitionForOwner(taskID, event, owner string) 
 }
 
 func (s *PolicyService) findExternalProject(name string) (string, bool) {
-	cwd, err := os.Getwd()
+	project := "" // the current folder
+	if r, ok := s.repo.(interface{ Root() string }); ok {
+		project = r.Root()
+	}
+	project, err := filepath.Abs(project)
 	if err != nil {
 		return "", false
 	}
 
-	// Start from parent of current repo to find siblings
-	root := filepath.Dir(cwd)
+	// Other projects lie next to this one, wherever roady was started.
+	root := filepath.Dir(project)
 
 	foundPath := ""
 	walkErr := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {

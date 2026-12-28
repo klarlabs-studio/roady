@@ -173,7 +173,7 @@ func TestDriftService_AcceptDrift_NilAudit(t *testing.T) {
 
 	policy := application.NewPolicyService(repo)
 	// Pass nil audit
-	svc := application.NewDriftService(repo, nil, storage.NewCodebaseInspector(), policy)
+	svc := application.NewDriftService(repo, nil, storage.NewCodebaseInspector(""), policy)
 
 	err := svc.AcceptDrift()
 	if err == nil {
@@ -239,7 +239,7 @@ func TestDriftService_DetectDrift_NilContext(t *testing.T) {
 
 	audit := application.NewAuditService(repo)
 	policy := application.NewPolicyService(repo)
-	svc := application.NewDriftService(repo, audit, storage.NewCodebaseInspector(), policy)
+	svc := application.NewDriftService(repo, audit, storage.NewCodebaseInspector(""), policy)
 
 	// nil context should be handled gracefully
 	report, err := svc.DetectDrift(context.TODO())

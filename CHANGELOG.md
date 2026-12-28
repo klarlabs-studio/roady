@@ -100,6 +100,9 @@ add "Crash" --priority high --label bug --accept`.
 
 ### Fixed
 
+- **With `-C`, drift and dependencies on another project look around the
+  project**, no longer around the current folder. The same holds for MCP. In the
+  Go package `storage.NewCodebaseInspector` takes the project's folder.
 - **A commit named `Revert "…"` completes no task** in `roady git sync`. Its
   subject repeats the marker of the work it takes back.
 - **`roady git sync`, `suggest` and `link` read the project's commits** with

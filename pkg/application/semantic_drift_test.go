@@ -103,7 +103,7 @@ func TestSemanticDriftNeedsSomethingImplemented(t *testing.T) {
 // The judgement is the caller's; Roady records divergence and ignores assent.
 func TestRecordSemanticDriftStoresOnlyDivergence(t *testing.T) {
 	repo := semanticFixture(t)
-	svc := application.NewDriftService(repo, application.NewAuditService(repo), storage.NewCodebaseInspector(), application.NewPolicyService(repo))
+	svc := application.NewDriftService(repo, application.NewAuditService(repo), storage.NewCodebaseInspector(""), application.NewPolicyService(repo))
 
 	_, questions, err := application.NewPromptService(repo).SemanticDrift(context.Background())
 	if err != nil {

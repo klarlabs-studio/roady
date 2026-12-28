@@ -22,7 +22,7 @@ func TestDriftService_Detect(t *testing.T) {
 	_ = repo.Initialize()
 	audit := application.NewAuditService(repo)
 	policy := application.NewPolicyService(repo)
-	service := application.NewDriftService(repo, audit, storage.NewCodebaseInspector(), policy)
+	service := application.NewDriftService(repo, audit, storage.NewCodebaseInspector(""), policy)
 
 	// 1. Spec Drift (Missing Task)
 	s := &spec.ProductSpec{Features: []spec.Feature{{
@@ -138,7 +138,7 @@ func TestDriftService_AcceptDrift(t *testing.T) {
 
 	audit := application.NewAuditService(repo)
 	policy := application.NewPolicyService(repo)
-	service := application.NewDriftService(repo, audit, storage.NewCodebaseInspector(), policy)
+	service := application.NewDriftService(repo, audit, storage.NewCodebaseInspector(""), policy)
 
 	if err := service.AcceptDrift(); err != nil {
 		t.Fatalf("accept drift failed: %v", err)
