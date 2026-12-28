@@ -62,7 +62,7 @@ All or nothing: if any named task is not done, none is accepted.`,
 }
 
 func init() {
-	taskAcceptCmd.Flags().BoolVar(&taskAcceptAllDone, "all-done", false, "Accept every done task that is not verified or accepted")
+	taskAcceptCmd.Flags().BoolVar(&taskAcceptAllDone, "all-done", false, "Accept every done task that is not verified or accepted; private tasks only by their id")
 	taskAcceptCmd.Flags().StringVar(&taskAcceptReason, "reason", "", "Why these are taken as done without verification (required; recorded in the audit trail)")
 	taskCmd.AddCommand(taskAcceptCmd)
 }

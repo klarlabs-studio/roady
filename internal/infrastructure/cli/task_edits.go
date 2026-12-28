@@ -127,8 +127,9 @@ its dependencies; --before tasks come to depend on it. The id is
 task-<title>, or --id. Adding the same title again changes nothing.
 
 A --private task is kept outside the repository, in your data directory, and
-git never sees it (docs/private-tasks.md). It has a random id, and every
-command that takes a task id takes it.`,
+git never sees it (docs/private-tasks.md). It has a random id, which the
+commands of roady task, roady edit and roady triage take; it cannot be split,
+moved or dispatched.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		ws, plan, err := loadEditPlan()
@@ -146,17 +147,15 @@ command that takes a task id takes it.`,
 		if cmd.Flags().Changed("due") {
 			due = &addDue
 		}
-		newID := addID
-		if addPrivate {
-			if ws, plan, newID, err = privateAdd(ws, args[0], cmd.OutOrStdout()); err != nil {
-				return err
-			}
-		}
-		doc, id, err := application.AddTaskDoc(plan, application.AddTask{
-			Title: args[0], ID: newID, Description: addDesc, Requirement: addReq, Feature: addFeature,
+		task := application.AddTask{
+			Title: args[0], ID: addID, Description: addDesc, Requirement: addReq, Feature: addFeature,
 			After: addAfter, Before: addBefore, Priority: addPriority, Estimate: addEstimate, DueDate: due, Check: check, Goal: addGoal, Labels: addLabels,
 			Accept: addAccept, Backlog: addBacklog,
-		})
+		}
+		if addPrivate {
+			return addPrivateTask(cmd, ws, task)
+		}
+		doc, id, err := application.AddTaskDoc(plan, task)
 		if err != nil {
 			return err
 		}

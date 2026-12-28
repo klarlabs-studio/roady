@@ -57,7 +57,7 @@ func resetFlags(cmd *cobra.Command) {
 	}
 }
 
-func addPrivateTask(t *testing.T, args ...string) string {
+func newPrivate(t *testing.T, args ...string) string {
 	t.Helper()
 	out, err := roady(t, append([]string{"add", "--private"}, args...)...)
 	id := privateIDPattern.FindString(out)
@@ -99,7 +99,7 @@ func TestAPrivateTaskFromStartToEnd(t *testing.T) {
 		}
 		return strings.TrimSpace(string(out))
 	}()
-	id := addPrivateTask(t, "Rotate the hidden key", "-d", "Nobody may know", "--priority", "high", "--label", "bug", "--accept", "--check-run", "true")
+	id := newPrivate(t, "Rotate the hidden key", "-d", "Nobody may know", "--priority", "high", "--label", "bug", "--accept", "--check-run", "true")
 	for _, args := range [][]string{
 		{"task", "start", id}, {"task", "renew", id}, {"task", "check", id}, {"edit", id, "--priority", "low"},
 		{"task", "complete", id, "--evidence", commit}, {"task", "verify", id}, {"task", "history", id},
@@ -129,7 +129,7 @@ func TestAPrivateTaskFromStartToEnd(t *testing.T) {
 
 func TestAPrivateTaskIsDecidedInTriage(t *testing.T) {
 	dir := privateProject(t)
-	id := addPrivateTask(t, "Ask the lawyer")
+	id := newPrivate(t, "Ask the lawyer")
 	if _, err := roady(t, "task", "start", id); err == nil {
 		t.Error("started before anyone accepted it")
 	}
@@ -145,7 +145,7 @@ func TestAPrivateTaskIsDecidedInTriage(t *testing.T) {
 // The labels are the project's, also those defined after the first private task.
 func TestAPrivateTaskHasTheProjectsLabels(t *testing.T) {
 	dir := privateProject(t)
-	id := addPrivateTask(t, "Hidden work")
+	id := newPrivate(t, "Hidden work")
 	if out, err := roady(t, "add", "Public work"); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -162,13 +162,34 @@ func TestAPrivateTaskHasTheProjectsLabels(t *testing.T) {
 	nothingNames(t, dir, id, "Hidden work")
 }
 
+func TestADryRunMakesNoPlaceForPrivateTasks(t *testing.T) {
+	dir := privateProject(t)
+	out, err := roady(t, "add", "Hidden work", "--private", "--dry-run")
+	if err != nil || !strings.Contains(out, "first private task") {
+		t.Errorf("%v\n%s", err, out)
+	}
+	if made, _ := filepath.Glob(filepath.Join(os.Getenv("XDG_DATA_HOME"), "roady", "private", "*")); len(made) > 0 {
+		t.Errorf("made %v", made)
+	}
+	if _, err := os.Stat(filepath.Join(dir, ".git", "roady", ".roady", "private")); !os.IsNotExist(err) {
+		t.Errorf("pointer: %v", err)
+	}
+	newPrivate(t, "Hidden work")
+	if out, err = roady(t, "add", "More of it", "--private", "--dry-run"); err != nil {
+		t.Errorf("%v\n%s", err, out)
+	}
+	if out, _ = roady(t, "task", "list"); strings.Contains(out, "More of it") {
+		t.Errorf("a dry run added it:\n%s", out)
+	}
+}
+
 // Adding the same title again changes nothing, as for any task.
 func TestAPrivateTaskIsAddedOnce(t *testing.T) {
 	privateProject(t)
-	if a, b := addPrivateTask(t, "Same thing"), addPrivateTask(t, "Same thing"); a != b {
+	if a, b := newPrivate(t, "Same thing"), newPrivate(t, "Same thing"); a != b {
 		t.Errorf("%s and %s", a, b)
 	}
-	if a, b := addPrivateTask(t, "Same thing"), addPrivateTask(t, "Another"); a == b {
+	if a, b := newPrivate(t, "Same thing"), newPrivate(t, "Another"); a == b {
 		t.Errorf("two titles, one id %s", a)
 	}
 }
@@ -176,7 +197,7 @@ func TestAPrivateTaskIsAddedOnce(t *testing.T) {
 // What would tie it to the public plan, or say something there, is refused.
 func TestWhatAPrivateTaskCannotHave(t *testing.T) {
 	dir := privateProject(t)
-	id := addPrivateTask(t, "Hidden work")
+	id := newPrivate(t, "Hidden work")
 	if out, err := roady(t, "add", "Public work"); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -197,7 +218,7 @@ func TestWhatAPrivateTaskCannotHave(t *testing.T) {
 // A store that cannot be read stops private work only, and says so once.
 func TestPublicWorkGoesOnWithoutTheStore(t *testing.T) {
 	dir := privateProject(t)
-	id := addPrivateTask(t, "Hidden work")
+	id := newPrivate(t, "Hidden work")
 	if err := os.WriteFile(filepath.Join(dir, ".git", "roady", ".roady", "private"), []byte("broken"), 0o600); err != nil {
 		t.Fatal(err)
 	}

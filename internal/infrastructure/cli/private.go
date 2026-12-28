@@ -5,12 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"strings"
 
 	"github.com/felixgeelhaar/roady/internal/infrastructure/wiring"
 	"github.com/felixgeelhaar/roady/pkg/application"
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"github.com/felixgeelhaar/roady/pkg/domain/project"
+	"github.com/spf13/cobra"
 )
 
 // workspaceForTask is where the task with this id is kept: with the project's
@@ -40,40 +40,48 @@ func taskServiceFor(ws *wiring.Workspace) *application.TaskService {
 
 var errProjectLabels = errors.New("a private task takes the labels the project has: define a new one with `roady label`, where everybody can see it")
 
-// privateAdd returns the private workspace and the id for a new private task.
-// The same title again is the same task.
-func privateAdd(ws *wiring.Workspace, title string, out io.Writer) (*wiring.Workspace, *planning.Plan, string, error) {
-	if addID != "" || addReq != "" || addFeature != "" || addGoal != "" {
-		return nil, nil, "", fmt.Errorf("a private task has a random id and belongs to no feature, requirement or goal: leave out --id, --feature, --req and --goal")
+// addPrivateTask adds a task to the project's private ones.
+func addPrivateTask(cmd *cobra.Command, ws *wiring.Workspace, a application.AddTask) error {
+	if a.ID != "" || a.Requirement != "" || a.Feature != "" || a.Goal != "" {
+		return fmt.Errorf("a private task has a random id and belongs to no feature, requirement or goal: leave out --id, --feature, --req and --goal")
 	}
-	for _, id := range append(append([]string{}, addAfter...), addBefore...) {
+	for _, id := range append(append([]string{}, a.After...), a.Before...) {
 		if !planning.IsPrivateID(id) {
-			return nil, nil, "", fmt.Errorf("a private task can only wait for private tasks, or they for it: %s is not one", id)
+			return fmt.Errorf("a private task can only wait for private tasks, or they for it: %s is not one", id)
 		}
-	}
-	if _, err := ws.Repo.LoadSpec(); err != nil {
-		return nil, nil, "", MapError(err)
 	}
 	if editCreate {
-		return nil, nil, "", errProjectLabels
+		return errProjectLabels
 	}
-	private, err := ws.CreatePrivate()
+	if _, err := ws.Repo.LoadSpec(); err != nil {
+		return MapError(err)
+	}
+	open := ws.CreatePrivate
+	if editDryRun {
+		open = ws.Private
+	}
+	private, err := open()
 	if err != nil {
-		return nil, nil, "", err
+		return err
 	}
-	plan, err := private.Repo.LoadPlan()
+	if private == nil {
+		_, _ = fmt.Fprintln(cmd.OutOrStdout(), "This would be the first private task of this project. Nothing was written.")
+		return nil
+	}
+	actor := resolveCurrentOwner(gitConfigUserName)
+	if actor == "" {
+		actor = "unknown-human"
+	}
+	result, id, err := application.NewCaptureService(private.Repo, private.Audit).AddPrivate(a, application.CaptureOptions{
+		Actor: actor, DryRun: editDryRun, Origin: planning.OriginHuman,
+	})
 	if err != nil {
-		return nil, nil, "", err
+		return MapError(err)
 	}
-	for _, t := range plan.Tasks {
-		if strings.EqualFold(strings.TrimSpace(t.Title), strings.TrimSpace(title)) {
-			if !editJSON { // its id is not to be guessed from the title
-				_, _ = fmt.Fprintf(out, "Task %s has this title already.\n", t.ID)
-			}
-			return private, plan, t.ID, nil
-		}
+	if !result.Changed() && len(result.Rejected) == 0 && !editJSON { // the id is not to be guessed from the title
+		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Task %s has this title already.\n", id)
 	}
-	return private, plan, planning.NewPrivateID(), nil
+	return printEdit(cmd, result, "Task "+id)
 }
 
 // privateTasks are the project's private tasks, marked as such. When they

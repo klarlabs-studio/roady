@@ -200,6 +200,32 @@ func (s *CaptureService) Split(id string, parts []string, sequential bool, opts 
 	return result, ids, err
 }
 
+// AddPrivate adds a task to a project's private tasks and returns its id. The
+// id says nothing about the title, so the title is looked up under the lock: a
+// title that is there is the same task.
+func (s *CaptureService) AddPrivate(a AddTask, opts CaptureOptions) (*CaptureResult, string, error) {
+	if !isPrivate(s.repo) {
+		return nil, "", fmt.Errorf("this is not the place for private tasks")
+	}
+	var id string
+	result, err := s.captureFrom(func() (CaptureDoc, string, error) {
+		plan, err := s.repo.LoadPlan()
+		if err != nil {
+			return CaptureDoc{}, "", fmt.Errorf("load plan: %w", err)
+		}
+		a.ID = planning.NewPrivateID()
+		for _, t := range orEmptyPlan(plan).Tasks {
+			if strings.EqualFold(strings.TrimSpace(t.Title), strings.TrimSpace(a.Title)) {
+				a.ID = t.ID
+			}
+		}
+		var doc CaptureDoc
+		doc, id, err = AddTaskDoc(plan, a)
+		return doc, "Task " + id, err
+	}, opts)
+	return result, id, err
+}
+
 // SplitNote says what a split did, for the history and the person who asked.
 func SplitNote(id string, parts []string) string {
 	return fmt.Sprintf("Split %s into %d parts", id, len(parts))

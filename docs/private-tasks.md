@@ -7,9 +7,9 @@ deadline. A private task is kept outside the repository:
     roady triage accept private-1a2b3c4d
     roady task start private-1a2b3c4d
 
-It has a random id, and every command that takes a task id takes it: `roady
-task …`, `roady edit` and `roady triage`. `roady task list` shows it, marked
-`(private)`; `--public` leaves private tasks out.
+It has a random id, which `roady task …`, `roady edit` and `roady triage` take.
+`roady task list` shows it, marked `(private)`; `--public` leaves private tasks
+out. `roady task accept --all-done` leaves them out too: name them.
 
 - **Keep its id, title and text out of commits, branches and pull requests.**
   roady does not ask for a commit marker. Complete it with `--evidence <sha>`
