@@ -5,19 +5,29 @@ import (
 	"context"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
 
 // CodebaseInspector implements CodeInspector using os and exec calls.
-type CodebaseInspector struct{}
+type CodebaseInspector struct{ root string }
 
-func NewCodebaseInspector() *CodebaseInspector {
-	return &CodebaseInspector{}
+// NewCodebaseInspector looks for files in the project's folder, wherever roady
+// was started. "" is the current folder.
+func NewCodebaseInspector(root string) *CodebaseInspector {
+	return &CodebaseInspector{root: root}
+}
+
+func (i *CodebaseInspector) in(path string) string {
+	if filepath.IsAbs(path) {
+		return path
+	}
+	return filepath.Join(i.root, path)
 }
 
 func (i *CodebaseInspector) FileExists(path string) (bool, error) {
-	_, err := os.Stat(path)
+	_, err := os.Stat(i.in(path))
 	if os.IsNotExist(err) {
 		return false, nil
 	}
@@ -25,7 +35,7 @@ func (i *CodebaseInspector) FileExists(path string) (bool, error) {
 }
 
 func (i *CodebaseInspector) FileNotEmpty(path string) (bool, error) {
-	info, err := os.Stat(path)
+	info, err := os.Stat(i.in(path))
 	if os.IsNotExist(err) {
 		return false, nil
 	}
@@ -45,6 +55,7 @@ func (i *CodebaseInspector) GitStatus(path string) (string, error) {
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, "git", "status", "--porcelain", path)
+	cmd.Dir = i.root
 	var out bytes.Buffer
 	cmd.Stdout = &out
 	// ignore stderr, if git fails (e.g. not a repo), we return unknown/error

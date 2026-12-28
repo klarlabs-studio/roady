@@ -60,6 +60,9 @@ add "Crash" --priority high --label bug --accept`.
   dependency, and agents get it as a quotation. Issues of a repository that is
   not public go only into that repository, or to `--private`
   ([docs/import-github.md](docs/import-github.md)).
+- **`roady issues close`** shows the GitHub issues whose tasks are verified or
+  accepted. `--apply` asks and closes them
+  ([docs/import-github.md](docs/import-github.md)).
 - **`roady task list --status open`** lists everything not done yet.
 - **`roady git resolve`** merges `plan.json`, `tasks.json`, `state.json` and
   `events.jsonl` after a git merge, rebase or cherry-pick stopped on them, by
@@ -97,6 +100,14 @@ add "Crash" --priority high --label bug --accept`.
 
 ### Fixed
 
+- **With `-C`, drift and dependencies on another project look around the
+  project**, no longer around the current folder. The same holds for MCP. In the
+  Go package `storage.NewCodebaseInspector` takes the project's folder.
+- **A commit named `Revert "…"` completes no task** in `roady git sync`. Its
+  subject repeats the marker of the work it takes back.
+- **`roady git sync`, `suggest` and `link` read the project's commits** with
+  `-C`, no longer those of the current folder. The same holds for MCP. In the Go
+  package `application.NewGitService` takes the project's folder.
 - **`roady status` lists tasks by priority again**, high before medium before
   low. It compared the words, so high came last.
 - **`--limit` keeps the important tasks.** `roady status`, `roady task list` and

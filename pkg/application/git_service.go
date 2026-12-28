@@ -1,12 +1,10 @@
 package application
 
 import (
-	"context"
 	"fmt"
-	"os/exec"
 	"regexp"
 	"slices"
-	"time"
+	"strings"
 
 	"github.com/felixgeelhaar/roady/pkg/domain"
 	"github.com/felixgeelhaar/roady/pkg/domain/drift"
@@ -15,11 +13,14 @@ import (
 
 type GitService struct {
 	repo    domain.WorkspaceRepository
+	root    string
 	taskSvc *TaskService
 }
 
-func NewGitService(repo domain.WorkspaceRepository, taskSvc *TaskService) *GitService {
-	return &GitService{repo: repo, taskSvc: taskSvc}
+// NewGitService needs the folder of the project: its commits are the ones that
+// count, wherever roady was started. "" is the current folder.
+func NewGitService(repo domain.WorkspaceRepository, root string, taskSvc *TaskService) *GitService {
+	return &GitService{repo: repo, root: root, taskSvc: taskSvc}
 }
 
 // SyncMarkers scans the last n commits for [roady:task-id] markers and completes tasks.
@@ -32,22 +33,17 @@ func (s *GitService) SyncMarkers(n int) ([]string, error) {
 		n = 1000 // Cap at reasonable maximum
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-
-	// #nosec G204 -- n is bounds-checked integer, safe for command line
-	cmd := exec.CommandContext(ctx, "git", append(drift.CommitLogArgs(), "-n", fmt.Sprintf("%d", n))...)
-	out, err := cmd.Output()
+	out, err := runGitIn(s.root, append(drift.CommitLogArgs(), "-n", fmt.Sprintf("%d", n))...)
 	if err != nil {
-		if ctx.Err() == context.DeadlineExceeded {
-			return nil, fmt.Errorf("git log timed out after 30 seconds")
-		}
 		return nil, fmt.Errorf("failed to read git log: %w", err)
 	}
 
 	results := []string{}
 	// Oldest first, so a task is completed before the ones that wait for it.
-	for _, commit := range slices.Backward(drift.ParseCommitLog(string(out))) {
+	for _, commit := range slices.Backward(drift.ParseCommitLog(out)) {
+		if strings.HasPrefix(commit.Subject, `Revert "`) {
+			continue // it quotes the marker of the work it takes back
+		}
 		// A commit may name several tasks; each is completed.
 		for _, id := range markedTasks(commit) {
 			results = append(results, s.syncTask(id, commit.Hash))

@@ -67,3 +67,31 @@ Its own repository is the one `origin` reads from and pushes to.
 
 For the last case there is `--private`, which keeps the tasks outside the
 repository, and `--publish-private-issues` when everybody may read them.
+
+## Closing the issues of finished tasks
+
+```bash
+roady issues close            # shows which can be closed, and why
+roady issues close --apply    # shows the list, asks, and closes them
+```
+
+| The task is | The issue |
+|---|---|
+| verified, or accepted by a person (`roady task accept`) | can be closed |
+| only done, also when a commit names it | stays open, and is listed |
+| canceled | stays open, and is listed: whether that answers the issue is yours to say |
+| not finished | stays open |
+
+The list says who verified or accepted the task and when, if roady knows.
+`roady task accept --all-done --reason "..."` accepts every finished task at once.
+
+An issue also stays open, and is listed, when somebody commented on it or opened
+it again since the task was finished. roady looks at every issue again right
+before it closes it. It does not notice when work is taken back after the task
+was verified or accepted, so read the list before you say yes.
+
+An issue is closed only in the repository its task was imported from, as
+completed and with the comment "Done in roady, task task-gh-12." Private tasks
+are left out without `--private`, and the comment does not name their id.
+`--apply` needs a terminal, because a person has to say yes. There is no MCP tool
+for it yet.

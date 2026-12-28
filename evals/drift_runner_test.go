@@ -171,7 +171,7 @@ func runDriftDetect(t *testing.T, repo *storage.FilesystemRepository) *drift.Rep
 	t.Helper()
 	audit := application.NewAuditService(repo)
 	policySvc := application.NewPolicyService(repo)
-	driftSvc := application.NewDriftService(repo, audit, storage.NewCodebaseInspector(), policySvc)
+	driftSvc := application.NewDriftService(repo, audit, storage.NewCodebaseInspector(""), policySvc)
 
 	report, err := driftSvc.DetectDrift(context.Background())
 	if err != nil {
