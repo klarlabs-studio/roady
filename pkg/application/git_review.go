@@ -11,17 +11,17 @@ import (
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 )
 
-// Work in review is done when it is merged: its marked commit is reachable
-// from the default branch. A commit on a branch still to be read links, and
-// the task goes on waiting.
+// A mark completes a task only when the work is merged: its marked commit is
+// reachable from the default branch. A commit on a branch still to be read
+// links, and the task stays as it is.
 
 // defaultBranchSetting is the git setting that names the default branch where
 // origin/HEAD does not, or should not. It is no key of policy.yaml: an older
 // roady that does not know a key there reads none of the policy.
 const defaultBranchSetting = "roady.defaultBranch"
 
-// reviewGate is what git sync knows about merging for one scan.
-type reviewGate struct {
+// mergeGate is what git sync knows about merging for one scan.
+type mergeGate struct {
 	// branch names the default branch; ref is its full name, so that no tag
 	// or other ref of the same short name stands in for it.
 	branch, ref string
@@ -59,13 +59,27 @@ func (s *GitService) mergedBefore(hash, branch string, at time.Time) (bool, erro
 	return false, nil
 }
 
-// reviewGate looks at the scanned commits, unless no task is in review.
-func (s *GitService) reviewGate(commits []drift.Commit) reviewGate {
-	gate := reviewGate{unmerged: map[string]bool{}}
+// open reports whether a mark could complete the task: it is in the plan and
+// not finished.
+func (s *GitService) open(taskID string) bool {
+	plan, err := s.repo.LoadPlan()
+	if err != nil || plan == nil {
+		return false
+	}
+	if _, ok := findTask(plan, taskID); !ok {
+		return false
+	}
+	state, err := s.repo.LoadState()
+	return err != nil || state == nil || !state.GetTaskStatus(taskID).IsComplete()
+}
+
+// mergeGate looks at the scanned commits, unless no mark could complete a task.
+func (s *GitService) mergeGate(commits []drift.Commit) mergeGate {
+	gate := mergeGate{unmerged: map[string]bool{}}
 	waiting := false
 	for _, c := range commits {
 		for _, id := range markedTasks(c) {
-			waiting = waiting || s.inReview(id)
+			waiting = waiting || s.open(id)
 		}
 	}
 	if !waiting {
@@ -88,6 +102,20 @@ func (s *GitService) reviewGate(commits []drift.Commit) reviewGate {
 		}
 	}
 	return gate
+}
+
+// holds says why no mark completes the task yet; "" when one may. stale is the
+// answer where the gate was not looked at, as the task has changed since.
+func (g mergeGate) holds(taskID, stale string) string {
+	switch {
+	case g.err != nil:
+		return g.err.Error()
+	case g.ref == "":
+		return stale + "; run `roady git sync` again"
+	case g.unmerged[taskID]:
+		return "work with its mark is not merged into " + g.branch
+	}
+	return ""
 }
 
 // defaultBranch is the branch set for the repository, or what origin/HEAD
@@ -148,19 +176,19 @@ func (s *GitService) merged(hash, branch string) (bool, error) {
 	return false, fmt.Errorf("git could not tell whether %s is merged into %s: %w", hash[:8], branch, err)
 }
 
-// sentBack says why hash must not complete the task: a reader returned it, and
-// the commit is no newer than that. Where that cannot be told, it says so.
-// "" when the commit may complete it.
+// sentBack says why hash must not complete the task: a reader returned it, or
+// it was reopened, and the commit is no newer than that. Where that cannot be
+// told, it says so. "" when the commit may complete it.
 func (s *GitService) sentBack(taskID, hash string) string {
 	state, err := s.repo.LoadState()
 	if err != nil {
-		return "could not tell whether it was returned from review: " + err.Error()
+		return "could not tell whether it was returned from review or reopened: " + err.Error()
 	}
 	if state == nil || state.GetTaskStatus(taskID).IsComplete() {
 		return "" // nothing left to complete; the commit is evidence
 	}
-	returned, _, _, ok := state.TaskStates[taskID].LastReturn()
-	if !ok {
+	since, how := sentBackAt(state.TaskStates[taskID])
+	if how == "" {
 		return ""
 	}
 	out, err := runGitIn(s.root, "show", "-s", "--format=%cI", hash, "--")
@@ -171,28 +199,35 @@ func (s *GitService) sentBack(taskID, hash string) string {
 	if err != nil {
 		return fmt.Sprintf("could not read the date of %s: %v", hash[:8], err)
 	}
-	if at.After(returned) {
+	if at.After(since) {
 		return ""
 	}
-	return fmt.Sprintf("it was returned from review after %s was committed", hash[:8])
+	return fmt.Sprintf("it was %s after %s was committed", how, hash[:8])
+}
+
+// sentBackAt is when the task last went back to be worked on again, and how;
+// how is "" for a task that never did.
+func sentBackAt(r planning.TaskResult) (at time.Time, how string) {
+	if returned, _, _, ok := r.LastReturn(); ok {
+		at, how = returned, "returned from review"
+	}
+	if reopened, ok := r.LastReopen(); ok && reopened.After(at) {
+		at, how = reopened, "reopened"
+	}
+	return at, how
 }
 
 // syncReviewed applies a mark to a task in review and says in one line what
 // happened.
-func (s *GitService) syncReviewed(taskID, hash string, gate reviewGate) string {
+func (s *GitService) syncReviewed(taskID, hash string, gate mergeGate) string {
 	if err := s.recordEvidence(taskID, hash, "git-automation", "git-sync"); err != nil {
 		return fmt.Sprintf("Task %s: in review; %s could not be linked: %v", taskID, hash[:8], err)
 	}
 	wait := func(why string) string {
 		return fmt.Sprintf("Task %s: in review; linked %s, not completed: %s", taskID, hash[:8], why)
 	}
-	switch {
-	case gate.err != nil:
-		return wait(gate.err.Error())
-	case gate.ref == "":
-		return wait("it was submitted while sync ran; run `roady git sync` again")
-	case gate.unmerged[taskID]:
-		return wait("work with its mark is not merged into " + gate.branch)
+	if why := gate.holds(taskID, "it was submitted while sync ran"); why != "" {
+		return wait(why)
 	}
 	// An earlier part of the work, merged before, says nothing about what
 	// was submitted.
@@ -212,4 +247,12 @@ func (s *GitService) syncReviewed(taskID, hash string, gate reviewGate) string {
 		return wait(err.Error())
 	}
 	return fmt.Sprintf("Task %s: completed via %s (merged into %s)", taskID, hash[:8], gate.branch)
+}
+
+// syncHeld links the commit to a task the gate holds back, and says why.
+func (s *GitService) syncHeld(taskID, hash, why string) string {
+	if err := s.recordEvidence(taskID, hash, "git-automation", "git-sync"); err != nil {
+		return fmt.Sprintf("Task %s: not completed: %s; %s could not be linked: %v", taskID, why, hash[:8], err)
+	}
+	return fmt.Sprintf("Task %s: linked %s, not completed: %s", taskID, hash[:8], why)
 }

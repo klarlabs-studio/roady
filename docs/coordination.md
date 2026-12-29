@@ -50,6 +50,20 @@ think it is coordinated.
 ## A claim that ran out
 
 The last holder can still `roady task complete` or `submit` it in one step, as
+## Merged work only
+
+A mark completes a task only when the work is merged: the marked commit is
+reachable from the default branch. That is the branch in
+`git config roady.defaultBranch`, else the one `origin/HEAD` names; it is never
+guessed. On a branch that is not merged, or where neither names a branch,
+`roady git sync` links the commit, leaves the task as it is and says why. A task
+nobody started stays unstarted. It reads the commits of the checkout, so run it
+where the merge has arrived. In a repository without a remote, name the branch:
+`git config roady.defaultBranch main`.
+
+After a `return` or a `reopen`, a commit made before it completes nothing; newer
+ones count. Both are noted in the task's evidence, so every worktree sees them.
+
 long as nobody has claimed or moved the task since. For anything else, start it
 again.
 
@@ -74,15 +88,10 @@ Over MCP these are the `roady_task` actions `submit` (`ref`), `complete` and
 - `roady git sync` completes it only when its marked commit is merged, that is
   reachable from the default branch: the branch in
   `git config roady.defaultBranch` (a branch name, or a full ref where a
-  local and a remote branch share it), else the one `origin/HEAD` names. Otherwise,
-  or when neither says, it links the commit, leaves the task in review and says
-  why. It reads the commits of the checkout, so run it where the merge has
-  arrived. After a `return`, a commit made before it completes nothing; newer
-  ones count as for any task in progress. The return and its reason are noted in
-  the task's evidence, so every worktree sees them. A commit that was on the default branch before the task was
-  submitted does not complete it, and a fast-forward merge keeps the old dates
-  and reads that way: use `task complete` then. A task still in progress is
-  completed by its mark on any branch.
+  local and a remote branch share it), else the one `origin/HEAD` names. See
+  [Merged work only](#merged-work-only). A commit that was on the default branch
+  before the task was submitted does not complete it, and a fast-forward merge
+  keeps the old dates and reads that way: use `task complete` then.
 - In `state.json` the task is `blocked` with the reason `review`. An older roady
   therefore shows it as blocked and neither starts nor completes it, but its
   `task unblock` drops it to Todo (the audit log keeps who had finished it), and

@@ -53,7 +53,8 @@ func TestGitService_SyncLinksCommitToFinishedTask(t *testing.T) {
 			t.Fatalf("git %v: %v\n%s", args, err, out)
 		}
 	}
-	run("init", "-q")
+	run("init", "-q", "-b", "main")
+	run("config", "roady.defaultBranch", "main")
 	run("commit", "-q", "--allow-empty", "-m", "implement it [roady:t1]")
 	t.Chdir(dir)
 
@@ -101,7 +102,8 @@ func TestSyncCompletesUnstartedTask(t *testing.T) {
 			t.Fatalf("git %v: %v\n%s", args, err, out)
 		}
 	}
-	run("init", "-q")
+	run("init", "-q", "-b", "main")
+	run("config", "roady.defaultBranch", "main")
 	run("commit", "-q", "--allow-empty", "-m", "do the first thing [roady:t1]")
 	run("commit", "-q", "--allow-empty", "-m", "jump ahead [roady:t2]")
 	t.Chdir(dir)
@@ -148,7 +150,8 @@ func TestGitService_SyncEveryMarker(t *testing.T) {
 			t.Fatalf("git %v: %v\n%s", args, err, out)
 		}
 	}
-	run("init", "-q")
+	run("init", "-q", "-b", "main")
+	run("config", "roady.defaultBranch", "main")
 	run("commit", "-q", "--allow-empty", "-m", "fix: three findings [roady:a] [roady:b] [roady:c]")
 	run("commit", "-q", "--allow-empty", "-m", "fix: a | b split [roady:d]")
 	t.Chdir(dir)

@@ -16,6 +16,11 @@ func TestGitSyncCmd_FindsMarkers(t *testing.T) {
 	if err := exec.Command("git", "init").Run(); err != nil {
 		t.Fatalf("git init: %v", err)
 	}
+	for _, args := range [][]string{{"symbolic-ref", "HEAD", "refs/heads/main"}, {"config", "roady.defaultBranch", "main"}} {
+		if err := exec.Command("git", args...).Run(); err != nil { // #nosec G204 -- fixed words of the test
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
 	if err := exec.Command("git", "config", "user.email", "test@example.com").Run(); err != nil {
 		t.Fatalf("git config email: %v", err)
 	}

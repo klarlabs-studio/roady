@@ -35,9 +35,33 @@ func (e *InReviewError) Error() string {
 // shares, and every release keeps evidence through every move of a task.
 const returnPrefix = "Returned from review at "
 
-// IsReturnNote reports whether text reads as the note of a return.
-func IsReturnNote(text string) bool {
-	return strings.HasPrefix(strings.TrimSpace(text), returnPrefix)
+// A reopening is noted the same way, so that the mark of the work that was
+// reopened does not complete the task again.
+const reopenPrefix = "Reopened at "
+
+// IsSentBackNote reports whether text reads as the note of a return or of a
+// reopening. Nobody else writes such a note.
+func IsSentBackNote(text string) bool {
+	text = strings.TrimSpace(text)
+	return strings.HasPrefix(text, returnPrefix) || strings.HasPrefix(text, reopenPrefix)
+}
+
+// Reopen puts a finished task back to pending and notes when.
+func (s *ExecutionState) Reopen(taskID string, at time.Time) {
+	s.SetTaskStatus(taskID, StatusPending)
+	s.AddEvidence(taskID, reopenPrefix+at.UTC().Format(time.RFC3339Nano))
+}
+
+// LastReopen is when the task was last reopened.
+func (r TaskResult) LastReopen() (at time.Time, ok bool) {
+	for _, e := range r.Evidence {
+		if stamp, is := strings.CutPrefix(e, reopenPrefix); is {
+			if t, err := time.Parse(time.RFC3339Nano, stamp); err == nil && t.After(at) {
+				at, ok = t, true
+			}
+		}
+	}
+	return at, ok
 }
 
 // ReturnNote is the evidence of a return.

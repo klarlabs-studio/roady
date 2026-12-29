@@ -1,0 +1,90 @@
+package application_test
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/felixgeelhaar/roady/pkg/application"
+	"github.com/felixgeelhaar/roady/pkg/domain/planning"
+)
+
+// A mark completes a task only when the marked work is merged, whatever the
+// task was doing: nobody submitting it does not make it any more merged.
+func TestSyncCompletesOpenWorkOnlyWhenMerged(t *testing.T) {
+	type git = func(...string)
+	unmerged := func(g git) { g("config", "roady.defaultBranch", "main"); g("checkout", "-q", "work") }
+	for name, tc := range map[string]struct {
+		arrange func(git)
+		was     planning.TaskStatus
+		want    planning.TaskStatus
+		says    string
+	}{
+		"in progress, unmerged": {unmerged, planning.StatusInProgress, planning.StatusInProgress, "not completed: work with its mark is not merged into main"},
+		// Unmerged work does not start a task either: nobody would hold it.
+		"not started, unmerged": {unmerged, planning.StatusPending, planning.StatusPending, "not merged into main"},
+		"default unknown":       {func(g git) { g("config", "--unset", "roady.defaultBranch"); g("merge", "-q", "work") }, planning.StatusInProgress, planning.StatusInProgress, "default branch is unknown"},
+		"merged": {func(g git) { g("config", "roady.defaultBranch", "main"); g("merge", "-q", "work") },
+			planning.StatusInProgress, planning.StatusDone, "completed via"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := branchWithTwoTasks(t)
+			tc.arrange(g)
+			repo, svc := threeTaskService(t)
+			repo.State.TaskStates["t1"] = planning.TaskResult{Status: tc.was}
+			results, err := svc.SyncMarkers(5)
+			must(t, err)
+			out := strings.Join(results, "\n")
+			if got := repo.State.GetTaskStatus("t1"); got != tc.want {
+				t.Errorf("t1 is %s\n%s", got, out)
+			}
+			if !strings.Contains(out, tc.says) {
+				t.Errorf("want %q:\n%s", tc.says, out)
+			}
+			if len(repo.State.TaskStates["t1"].Evidence) == 0 {
+				t.Errorf("the commit is linked either way:\n%s", out)
+			}
+		})
+	}
+}
+
+// The mark of the work that was reopened says nothing about the work to be
+// done again.
+func TestSyncDoesNotCompleteAReopenedTaskByItsOldMark(t *testing.T) {
+	for name, reopen := range map[string]func(*application.TaskService) error{
+		"task reopen": func(s *application.TaskService) error { return s.TransitionTask("t1", "reopen", "ben", "") },
+		"ReopenTask":  func(s *application.TaskService) error { return s.ReopenTask(context.Background(), "t1") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("GIT_COMMITTER_DATE", time.Now().Add(-time.Hour).Format(time.RFC3339))
+			g := branchWithTwoTasks(t)
+			g("config", "roady.defaultBranch", "main")
+			g("merge", "-q", "work")
+			repo, svc := threeTaskService(t)
+			_, err := svc.SyncMarkers(5)
+			must(t, err)
+			tasks := application.NewTaskService(repo, application.NewAuditService(repo), application.NewPolicyService(repo))
+			must(t, reopen(tasks))
+
+			results, err := svc.SyncMarkers(5)
+			must(t, err)
+			out := strings.Join(results, "\n")
+			if got := repo.State.GetTaskStatus("t1"); got != planning.StatusPending {
+				t.Fatalf("t1 is %s\n%s", got, out)
+			}
+			if !strings.Contains(out, "it was reopened after") {
+				t.Errorf("say why:\n%s", out)
+			}
+
+			// Work committed after the reopening counts again.
+			t.Setenv("GIT_COMMITTER_DATE", time.Now().Add(time.Minute).Format(time.RFC3339))
+			g("commit", "-q", "--allow-empty", "-m", "again [roady:t1]")
+			results, err = svc.SyncMarkers(5)
+			must(t, err)
+			if got := repo.State.GetTaskStatus("t1"); got != planning.StatusDone {
+				t.Errorf("t1 is %s\n%s", got, strings.Join(results, "\n"))
+			}
+		})
+	}
+}

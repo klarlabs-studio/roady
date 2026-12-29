@@ -35,7 +35,7 @@ This project keeps its plan in roady (` + "`.roady/`" + `), not in markdown file
 - **Never** create ROADMAP.md, TODO.md, PLAN.md or similar plan files, and do not
   track project work in a built-in todo list.
 - **Lifecycle:** ` + "`roady task start <id>`" + ` → commit with ` + "`[roady:<id>]`" + ` in the
-  message → ` + "`roady git sync`" + ` → ` + "`roady task check <id>`" + `.
+  message → ` + "`roady git sync`" + ` (completes it once merged) → ` + "`roady task check <id>`" + `.
 - **Done means the task's acceptance check passes**, not that code was written.
   A task you cannot finish as specified: say so with
   ` + "`roady task block <id> --reason spec-conflict|cannot-complete -e \"<what is wrong>\"`" + `
@@ -223,7 +223,7 @@ the user approves it, before starting the work.
 
 ## Finishing a task
 
-1. Commit with `+"`[roady:<task-id>]`"+` in the subject or on a line of its own, then `+"`roady git sync`"+`.
+1. Commit with `+"`[roady:<task-id>]`"+` in the subject or on a line of its own, then `+"`roady git sync`"+`, which completes the task once the commit is merged into the default branch.
 2. `+"`roady task check <task-id>`"+` runs the acceptance check and records the result.
    When somebody has to read the work first, `+"`roady task submit <task-id>`"+`; it is
    done once that is read or its commit is merged.

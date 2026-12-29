@@ -617,9 +617,9 @@ func TestTaskService_TransitionWithFSM_ReopenEvent(t *testing.T) {
 	if updatedState.GetTaskStatus("t1") != planning.StatusPending {
 		t.Errorf("expected pending after reopen, got %s", updatedState.GetTaskStatus("t1"))
 	}
-	// Check evidence was recorded
+	// Check evidence was recorded, after the note of the reopening
 	result := updatedState.TaskStates["t1"]
-	if len(result.Evidence) == 0 || result.Evidence[0] != "reopen reason" {
+	if len(result.Evidence) != 2 || result.Evidence[1] != "reopen reason" {
 		t.Errorf("expected evidence 'reopen reason', got %v", result.Evidence)
 	}
 }
