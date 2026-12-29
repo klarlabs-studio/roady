@@ -356,3 +356,27 @@ func TestSyncWithAReturnedCommit(t *testing.T) {
 		}
 	}
 }
+
+// A local branch named like a remote one does not stand in for it, and is not
+// passed over in silence either: the full name says which is meant.
+func TestSyncDoesNotPickBetweenBranchesOfOneName(t *testing.T) {
+	for setting, says := range map[string]string{
+		"origin/main":              "two branches",
+		"refs/remotes/origin/main": "not merged into refs/remotes/origin/main",
+	} {
+		g := branchWithTwoTasks(t)
+		g("update-ref", "refs/remotes/origin/main", "HEAD")
+		g("checkout", "-q", "work")
+		g("branch", "origin/main")
+		g("config", "roady.defaultBranch", setting)
+		repo, svc := threeTaskService(t)
+		repo.State.TaskStates["t1"] = planning.TaskResult{Status: planning.StatusBlocked,
+			Block: &planning.Block{Kind: planning.BlockReview, By: "ana", At: time.Now().Add(-time.Hour)}}
+		results, err := svc.SyncMarkers(5)
+		must(t, err)
+		out := strings.Join(results, "\n")
+		if _, ok := repo.State.Review("t1"); !ok || !strings.Contains(out, says) {
+			t.Errorf("%s: %s", setting, out)
+		}
+	}
+}

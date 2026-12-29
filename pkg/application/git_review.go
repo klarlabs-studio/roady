@@ -95,12 +95,11 @@ func (s *GitService) reviewGate(commits []drift.Commit) reviewGate {
 func (s *GitService) defaultBranch() (name, ref string, err error) {
 	if out, cfgErr := runGitIn(s.root, "config", "--get", defaultBranchSetting); cfgErr == nil && strings.TrimSpace(out) != "" {
 		name = strings.TrimSpace(out)
-		for _, prefix := range []string{"refs/heads/", "refs/remotes/"} {
-			if _, err := resolveCommit(s.root, prefix+name); err == nil {
-				return name, prefix + name, nil
-			}
+		ref, err = s.branchRef(name)
+		if err != nil {
+			return "", "", fmt.Errorf("the default branch %q, named by git config %s, %w", name, defaultBranchSetting, err)
 		}
-		return "", "", fmt.Errorf("the default branch %q, named by git config %s, is not here", name, defaultBranchSetting)
+		return name, ref, nil
 	}
 	out, err := runGitIn(s.root, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")
 	if err != nil {
@@ -112,6 +111,28 @@ func (s *GitService) defaultBranch() (name, ref string, err error) {
 		return "", "", fmt.Errorf("the default branch %q, named by origin/HEAD, is not here", name)
 	}
 	return name, ref, nil
+}
+
+// branchRef is the full name of the one branch, local or remote, that name
+// means; a full name is taken as it is.
+func (s *GitService) branchRef(name string) (string, error) {
+	candidates := []string{"refs/heads/" + name, "refs/remotes/" + name}
+	if strings.HasPrefix(name, "refs/heads/") || strings.HasPrefix(name, "refs/remotes/") {
+		candidates = []string{name}
+	}
+	var found []string
+	for _, ref := range candidates {
+		if _, err := resolveCommit(s.root, ref); err == nil {
+			found = append(found, ref)
+		}
+	}
+	switch len(found) {
+	case 0:
+		return "", errors.New("is not here")
+	case 1:
+		return found[0], nil
+	}
+	return "", fmt.Errorf("names two branches: set %s", strings.Join(found, " or "))
 }
 
 // merged reports whether hash is reachable from branch.

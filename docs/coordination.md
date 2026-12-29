@@ -73,7 +73,8 @@ Over MCP these are the `roady_task` actions `submit` (`ref`), `complete` and
   gone, `--unclaimed` puts it back into Todo for anybody.
 - `roady git sync` completes it only when its marked commit is merged, that is
   reachable from the default branch: the branch in
-  `git config roady.defaultBranch`, else the one `origin/HEAD` names. Otherwise,
+  `git config roady.defaultBranch` (a branch name, or a full ref where a
+  local and a remote branch share it), else the one `origin/HEAD` names. Otherwise,
   or when neither says, it links the commit, leaves the task in review and says
   why. It reads the commits of the checkout, so run it where the merge has
   arrived. After a `return`, a commit made before it completes nothing; newer
