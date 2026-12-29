@@ -179,15 +179,21 @@ func (s *GitService) merged(hash, branch string) (bool, error) {
 }
 
 // sentBack says why hash must not complete the task: a reader returned it, or
-// it was reopened, and the commit is no newer than that. Where that cannot be
-// told, it says so. "" when the commit may complete it.
+// it was reopened, and the commit is no newer than that or was linked before
+// the reopening. Where that cannot be told, it says so. "" when the commit may
+// complete it.
 func (s *GitService) sentBack(taskID, hash string) string {
 	state, err := s.repo.LoadState()
 	if err != nil {
 		return "could not tell whether it was returned from review or reopened: " + err.Error()
 	}
-	if state == nil || state.GetTaskStatus(taskID).IsComplete() {
-		return "" // nothing left to complete; the commit is evidence
+	if state == nil {
+		return ""
+	}
+	// A commit's date is what its author's clock said; the order of the
+	// evidence is what roady saw.
+	if state.TaskStates[taskID].LinkedBeforeReopen("Commit: " + hash) {
+		return fmt.Sprintf("it was reopened after %s was linked", hash[:8])
 	}
 	since, how := sentBackAt(state.TaskStates[taskID])
 	if how == "" {

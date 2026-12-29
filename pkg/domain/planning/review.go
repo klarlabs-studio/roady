@@ -2,6 +2,7 @@ package planning
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 )
@@ -54,6 +55,13 @@ func IsSentBackNote(text string) bool {
 func (s *ExecutionState) Reopen(taskID string, at time.Time) {
 	s.SetTaskStatus(taskID, StatusPending)
 	s.AddEvidence(taskID, reopenPrefix+at.UTC().Format(time.RFC3339Nano))
+}
+
+// LinkedBeforeReopen reports whether evidence was recorded before a
+// reopening: it belongs to the work that was reopened.
+func (r TaskResult) LinkedBeforeReopen(evidence string) bool {
+	at := slices.Index(r.Evidence, evidence)
+	return at >= 0 && slices.ContainsFunc(r.Evidence[at+1:], func(e string) bool { return strings.HasPrefix(e, reopenPrefix) })
 }
 
 // LastReopen is when the task was last reopened.

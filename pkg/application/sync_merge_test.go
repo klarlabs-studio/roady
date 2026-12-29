@@ -123,3 +123,39 @@ func TestSyncDoesNotCompleteWhatIsReopenedWhileItRuns(t *testing.T) {
 		}
 	}
 }
+
+// A commit linked before the reopening is the old work, whatever its date says.
+func TestSyncDoesNotTrustTheDateOfACommitLinkedBeforeAReopening(t *testing.T) {
+	t.Setenv("GIT_COMMITTER_DATE", time.Now().Add(time.Hour).Format(time.RFC3339))
+	g := branchWithTwoTasks(t)
+	g("merge", "-q", "work")
+	repo, svc := threeTaskService(t)
+	_, err := svc.SyncMarkers(5)
+	must(t, err)
+	repo.State.Reopen("t1", time.Now())
+	results, err := svc.SyncMarkers(5)
+	must(t, err)
+	if got := repo.State.GetTaskStatus("t1"); got != planning.StatusPending {
+		t.Errorf("t1 is %s\n%s", got, strings.Join(results, "\n"))
+	}
+}
+
+// Nor does a merged old mark complete a task reopened while sync runs, beside
+// another task that is open.
+func TestSyncDoesNotCompleteByAnOldMarkWhatIsReopenedWhileItRuns(t *testing.T) {
+	t.Setenv("GIT_COMMITTER_DATE", time.Now().Add(-time.Hour).Format(time.RFC3339))
+	for after := 1; after <= 12; after++ {
+		g := branchWithTwoTasks(t)
+		g("merge", "-q", "work")
+		mock, _ := threeTaskService(t)
+		mock.State.TaskStates["t1"] = planning.TaskResult{Status: planning.StatusDone}
+		n := after
+		repo := reopenedMeanwhile{mock, &n}
+		svc := application.NewGitService(repo, "", application.NewTaskService(repo, application.NewAuditService(repo), application.NewPolicyService(repo)))
+		results, err := svc.SyncMarkers(5)
+		must(t, err)
+		if n <= 0 && mock.State.GetTaskStatus("t1") == planning.StatusDone {
+			t.Errorf("after %d: %s", after, strings.Join(results, "\n"))
+		}
+	}
+}

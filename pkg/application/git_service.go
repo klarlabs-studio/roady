@@ -56,13 +56,13 @@ func (s *GitService) syncMark(taskID, hash string, gate mergeGate) string {
 	if s.inReview(taskID) {
 		return s.syncReviewed(taskID, hash, gate)
 	}
-	if why := s.sentBack(taskID, hash); why != "" {
-		return fmt.Sprintf("Task %s: not completed: %s", taskID, why)
-	}
 	// A finished task only gets the commit as evidence. It must not reach
 	// syncTask, which would complete it if it were reopened meanwhile.
 	if s.finished(taskID) {
 		return s.syncFinished(taskID, hash)
+	}
+	if why := s.sentBack(taskID, hash); why != "" {
+		return fmt.Sprintf("Task %s: not completed: %s", taskID, why)
 	}
 	if s.inPlan(taskID) {
 		if why := gate.holds(taskID, "it changed while sync ran"); why != "" {
