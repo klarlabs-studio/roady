@@ -238,6 +238,10 @@ func applyEventToState(state *planning.ExecutionState, e *domain.Event) bool {
 		} else if finisher := metaString(e.Metadata, "finished_by"); finisher != "" {
 			state.SetTaskOwner(taskID, finisher)
 		}
+		// The note of a reopening is no evidence of an event: write it again.
+		if metaString(e.Metadata, "event") == "reopen" {
+			state.Reopen(taskID, e.Timestamp)
+		}
 		appendEvidence(state, taskID, metaString(e.Metadata, "evidence"))
 		return true
 	}
