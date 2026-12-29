@@ -64,10 +64,11 @@ func (s *GitService) syncMark(taskID, hash string, gate mergeGate) string {
 	if why := s.sentBack(taskID, hash); why != "" {
 		return fmt.Sprintf("Task %s: not completed: %s", taskID, why)
 	}
-	if !s.unknown(taskID) {
-		if why := gate.holds(taskID, "it changed while sync ran"); why != "" {
-			return s.syncHeld(taskID, hash, why)
-		}
+	if s.unknown(taskID) {
+		return fmt.Sprintf("Task %s: skip (not in the plan)", taskID)
+	}
+	if why := gate.holds(taskID, "it changed while sync ran"); why != "" {
+		return s.syncHeld(taskID, hash, why)
 	}
 	return s.syncTask(taskID, hash)
 }

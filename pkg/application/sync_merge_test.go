@@ -192,3 +192,38 @@ func TestSyncDoesNotSkipTheGateWhenThePlanCannotBeRead(t *testing.T) {
 		}
 	}
 }
+
+// planGrows lacks t1 for the first reads of the plan.
+type planGrows struct {
+	*MockRepo
+	without *int
+}
+
+func (r planGrows) LoadPlan() (*planning.Plan, error) {
+	plan, err := r.MockRepo.LoadPlan()
+	if *r.without > 0 {
+		*r.without--
+		short := *plan
+		short.Tasks = plan.Tasks[1:]
+		return &short, err
+	}
+	return plan, err
+}
+
+// A task added to the plan while sync runs is not completed past the gate.
+func TestSyncDoesNotCompleteWhatEntersThePlanWhileItRuns(t *testing.T) {
+	for without := 1; without <= 4; without++ {
+		g := branchWithTwoTasks(t)
+		g("config", "roady.defaultBranch", "main")
+		g("checkout", "-q", "work")
+		mock, _ := threeTaskService(t)
+		n := without
+		repo := planGrows{mock, &n}
+		svc := application.NewGitService(repo, "", application.NewTaskService(repo, application.NewAuditService(repo), application.NewPolicyService(repo)))
+		results, err := svc.SyncMarkers(5)
+		must(t, err)
+		if got := mock.State.GetTaskStatus("t1"); got == planning.StatusDone {
+			t.Errorf("without %d: %s", without, strings.Join(results, "\n"))
+		}
+	}
+}
