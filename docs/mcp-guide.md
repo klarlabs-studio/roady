@@ -199,6 +199,7 @@ Example event:
 2. **Record new work with `roady_capture`**, never in a markdown file
 3. **Run the acceptance check** (`roady_task` action `check`) before calling a task done
 4. **Provide evidence** when completing tasks, and commit with `[roady:task-id]`
+   ([where it goes](acceptance-checks.md#where-the-mark-goes))
 5. **Let the user decide** — approval, drift acceptance and re-baselining run only on the user's confirmation
 
 ---

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `roady git sync` reads a `[roady:<task>]` mark on a line of its own in the
+  commit body, also after a squash merge (#188). A mark it finds but does not
+  count, because it is quoted or in a revert, is named with the commit and the
+  reason instead of "No markers found". Reverts inside a squash merge, and a
+  mark in backticks, no longer complete or claim anything.
+
 ## [0.32.0] - 2026-12-28
 
 **Scripts and MCP clients that read the status of a task have to change.** The

@@ -11,8 +11,11 @@
     {"name":"Security","group":"Type","description":"Protects the project or its users"}
   ],
   "tasks": {
+    "task-a-claim-does-not-run-out-under-finished-work-189": {"labels":["Bug"],"triage":{"status":"accepted","since":"2026-12-29T13:00:10.931581Z","accepted_by":"agent:roady","accepted_at":"2026-12-29T13:00:10.931581Z"}},
+    "task-a-state-for-finished-work-that-waits-to-be-read": {"labels":["Feature"],"triage":{"status":"accepted","since":"2026-12-29T13:00:10.844852Z","accepted_by":"agent:roady","accepted_at":"2026-12-29T13:00:10.844852Z"}},
     "task-capture-file-argument": {"labels":["Bug"]},
     "task-capture-keeps-drift": {"labels":["Bug"]},
+    "task-git-sync-reads-a-mark-on-its-own-line-in-the": {"labels":["Bug"],"triage":{"status":"accepted","since":"2026-12-29T13:00:10.765861Z","accepted_by":"agent:roady","accepted_at":"2026-12-29T13:00:10.765861Z"}},
     "task-import-github-issues": {"labels":["Feature"]},
     "task-labels": {"labels":["Feature"]},
     "task-merge-trials": {"labels":["Maintenance"]},

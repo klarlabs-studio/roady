@@ -1,6 +1,6 @@
 {
   "project_id": "agent-handoff",
-  "version": 530,
+  "version": 531,
   "task_states": {
     "task-accept-finished-without-verification": {
       "status": "verified",
@@ -1011,6 +1011,18 @@
           "output": "ok  \tgithub.com/felixgeelhaar/roady/pkg/application\t0.253s\n"
         }
       ]
+    },
+    "task-git-sync-reads-a-mark-on-its-own-line-in-the": {
+      "status": "in_progress",
+      "path": "",
+      "owner": "agent:roady",
+      "started_at": "2026-12-29T14:00:21.598721+01:00",
+      "elapsed_minutes": 0,
+      "lease": {
+        "holder": "agent:roady",
+        "expires_at": "2026-12-29T16:00:21.598721+01:00",
+        "renewed_at": "2026-12-29T14:00:21.598721+01:00"
+      }
     },
     "task-goal-import-explains-shape": {
       "status": "verified",
@@ -2754,5 +2766,5 @@
       "elapsed_minutes": 4
     }
   },
-  "updated_at": "2026-12-27T20:01:31.383856+01:00"
+  "updated_at": "2026-12-29T14:00:21.598721+01:00"
 }

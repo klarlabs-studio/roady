@@ -2,9 +2,7 @@ package application
 
 import (
 	"fmt"
-	"regexp"
 	"slices"
-	"strings"
 
 	"github.com/felixgeelhaar/roady/pkg/domain"
 	"github.com/felixgeelhaar/roady/pkg/domain/drift"
@@ -41,31 +39,43 @@ func (s *GitService) SyncMarkers(n int) ([]string, error) {
 	results := []string{}
 	// Oldest first, so a task is completed before the ones that wait for it.
 	for _, commit := range slices.Backward(drift.ParseCommitLog(out)) {
-		if strings.HasPrefix(commit.Subject, `Revert "`) {
-			continue // it quotes the marker of the work it takes back
-		}
 		// A commit may name several tasks; each is completed.
 		for _, id := range markedTasks(commit) {
 			results = append(results, s.syncTask(id, commit.Hash))
 		}
+		results = append(results, ignoredMarks(commit)...)
 	}
 	return results, nil
 }
 
-// roadyMarker matches a [roady:<task-id>] marker in a commit subject.
-var roadyMarker = regexp.MustCompile(`\[roady:([^\]\s]+)\]`)
-
-// markedTasks returns the tasks a commit's markers name, in order: those in
-// its subject and in the subjects a squash merge folded into it. A repeat is
+// markedTasks returns the tasks a commit's marks name, in order. A repeat is
 // kept, as the second one can start what the first could not.
 func markedTasks(commit drift.Commit) []string {
 	var ids []string
-	for _, subject := range commit.Subjects() {
-		for _, m := range roadyMarker.FindAllStringSubmatch(subject, -1) {
-			ids = append(ids, m[1])
+	for _, mark := range commit.Marks() {
+		if mark.Ignored == "" {
+			ids = append(ids, mark.Task)
 		}
 	}
 	return ids
+}
+
+// ignoredMarks says, once per task, why a mark the commit holds does not count.
+// A task the commit also marks properly needs no word.
+func ignoredMarks(commit drift.Commit) []string {
+	said := map[string]bool{}
+	for _, id := range markedTasks(commit) {
+		said[id] = true
+	}
+	var lines []string
+	for _, mark := range commit.Marks() {
+		if said[mark.Task] {
+			continue
+		}
+		said[mark.Task] = true
+		lines = append(lines, fmt.Sprintf("Task %s: the mark in commit %s does not count: %s", mark.Task, commit.Hash[:8], mark.Ignored))
+	}
+	return lines
 }
 
 // syncTask applies one marker: it links the commit to a finished task, or

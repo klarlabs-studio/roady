@@ -226,7 +226,7 @@ func (s *TaskService) BriefWithDueOrder(ctx context.Context, owner string, sortD
 			}
 		}
 		brief.Rules = []string{
-			fmt.Sprintf("commit with [roady:%s] in the message, then `roady git sync`", focus.ID),
+			fmt.Sprintf("commit with [roady:%s] in the subject or on a line of its own, then `roady git sync`", focus.ID),
 		}
 		if bt.Private {
 			brief.Rules[0] = "this task is private: keep its id, title and text out of commits, branches and pull requests"

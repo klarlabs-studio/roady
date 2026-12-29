@@ -34,7 +34,12 @@ func TestSquashedSubjects(t *testing.T) {
 			[]string{"two [roady:b]", "one [roady:a]"}},
 		"git, no commit": {"Squashed commit of the following:", "commit guidelines\n\n    example [roady:x]\n", nil},
 	} {
-		if got := squashedSubjects(tc.subject, tc.body); !slices.Equal(got, tc.want) {
+		folded, _ := splitSquash(tc.subject, tc.body)
+		var got []string
+		for _, m := range folded {
+			got = append(got, m.Subject)
+		}
+		if !slices.Equal(got, tc.want) {
 			t.Errorf("%s: got %q, want %q", name, got, tc.want)
 		}
 	}

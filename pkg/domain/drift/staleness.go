@@ -2,7 +2,6 @@ package drift
 
 import (
 	"fmt"
-	"slices"
 	"time"
 
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
@@ -34,15 +33,17 @@ type RepoActivity struct {
 type Commit struct {
 	Hash    string `json:"hash"`
 	Subject string `json:"subject"`
-	// Squashed are the subjects of the commits a squash merge folded into
+	// Body is the text under the subject that no squashed commit claims.
+	Body string `json:"-"`
+	// Squashed are the messages of the commits a squash merge folded into
 	// this one.
-	Squashed []string `json:"-"`
+	Squashed []Message `json:"-"`
 }
 
-// Subjects returns every subject the commit stands for: those of the commits
-// squashed into it, which came first, and its own.
-func (c Commit) Subjects() []string {
-	return append(slices.Clone(c.Squashed), c.Subject)
+// Message is the message of a commit folded into another one.
+type Message struct {
+	Subject string
+	Body    string
 }
 
 // Staleness thresholds. A plan is called stale when the repository has moved

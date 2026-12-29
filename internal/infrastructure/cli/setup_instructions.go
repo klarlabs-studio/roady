@@ -223,7 +223,7 @@ the user approves it, before starting the work.
 
 ## Finishing a task
 
-1. Commit with `+"`[roady:<task-id>]`"+` in the message, then `+"`roady git sync`"+`.
+1. Commit with `+"`[roady:<task-id>]`"+` in the subject or on a line of its own, then `+"`roady git sync`"+`.
 2. `+"`roady task check <task-id>`"+` runs the acceptance check and records the result.
 3. Only a passing check is done. If the task cannot be done as specified,
    say so with `+"`roady task block <task-id> --reason spec-conflict -e \"<what conflicts>\"`"+`

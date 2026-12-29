@@ -112,7 +112,7 @@ when it has
 
 1. an acceptance check that passes now, and
 2. a linked commit — recorded by `roady git sync` from a `[roady:<task-id>]`
-   marker in the subject (also after a squash merge), or passed with `roady task complete <id> --evidence <sha>`.
+   mark in the commit message ([where it goes](#where-the-mark-goes)), or passed with `roady task complete <id> --evidence <sha>`.
 
 ```yaml
 # .roady/policy.yaml
@@ -126,6 +126,15 @@ already accepted.
 Missing evidence is reported before the check runs, so a refusal does not cost
 a test suite. `roady git sync` links a marked commit to a task that was
 completed before the commit existed, rather than skipping it.
+
+### Where the mark goes
+
+Put `[roady:<task-id>]` in the subject, or on a line of its own in the body;
+several marks may share that line. Both still count after a squash merge.
+
+A mark does not count when it is quoted: in running text (also a list item or
+a `>` quote), in backticks, in a fenced or indented block, or in a revert.
+`roady git sync` then names the commit and the reason.
 
 ### Overrides
 
