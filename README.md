@@ -78,7 +78,7 @@ auditable.
 ## Who is on what
 
 ```bash
-roady task mine                   # your tasks (ROADY_USER, git user.name, or USER)
+roady task mine                   # your tasks (ROADY_USER, the agent, git user.name, or USER)
 roady task unassigned             # work nobody has started
 ```
 

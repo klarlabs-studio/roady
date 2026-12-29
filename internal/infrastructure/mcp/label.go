@@ -25,10 +25,7 @@ func (s *Server) handleLabel(_ context.Context, a LabelArgs) (any, error) {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
 	svc := application.NewLabelService(ws.Workspace.Repo, ws.Workspace.Audit)
-	actor := a.Agent
-	if actor == "" {
-		actor = "ai-agent"
-	}
+	actor := actingAs(a.Agent)
 	str := func(p *string) string {
 		if p == nil {
 			return ""

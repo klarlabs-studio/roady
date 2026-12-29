@@ -54,20 +54,37 @@ func (r *Resolver) Resolve() Context {
 	}
 }
 
+// DetectAgent names the agent this process runs for: ROADY_AGENT, else the
+// runtime that advertised itself in the environment, "" for none.
+func DetectAgent(getenv func(string) string) string {
+	if v := strings.TrimSpace(getenv(EnvAgent)); v != "" {
+		return v
+	}
+	for _, probe := range agentProbes {
+		if strings.TrimSpace(getenv(probe.env)) != "" {
+			return probe.name
+		}
+	}
+	return ""
+}
+
+// AgentEnv lists the variables DetectAgent reads.
+func AgentEnv() []string {
+	names := []string{EnvAgent}
+	for _, probe := range agentProbes {
+		names = append(names, probe.env)
+	}
+	return names
+}
+
 // resolveAgent prefers an explicit ROADY_AGENT, then falls back to whichever
 // agent runtime advertised itself in the environment. Falling back matters:
 // without it every Claude Code session records as "unknown" unless the user
 // remembered to export a variable, and audit history nobody configured is
 // exactly the history that turns out to be missing later.
 func (r *Resolver) resolveAgent() string {
-	if v := strings.TrimSpace(r.getenv(EnvAgent)); v != "" {
-		return v
-	}
-
-	for _, probe := range agentProbes {
-		if strings.TrimSpace(r.getenv(probe.env)) != "" {
-			return probe.name
-		}
+	if agent := DetectAgent(r.getenv); agent != "" {
+		return agent
 	}
 
 	if r.surface == SurfaceCLI {

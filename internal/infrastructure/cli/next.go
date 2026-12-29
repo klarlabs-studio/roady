@@ -30,7 +30,7 @@ their plan on their own; showing it to them is what keeps them on it.
 It shows private tasks too, title and text. Use --public where the output goes
 to somebody who should not see them.
 
-"You" is ROADY_USER, git user.name, or USER — the same identity as
+"You" is ROADY_USER, in an agent session the agent, else git user.name or USER — the same identity as
 'roady task mine'. Use --owner to brief someone else.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		root, err := getProjectRoot()

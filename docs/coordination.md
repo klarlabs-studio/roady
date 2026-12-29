@@ -37,8 +37,11 @@ think it is coordinated.
 - **No distributed atomicity.** Locks are advisory locks on a local
   filesystem. Network filesystems (NFS, SMB) are not supported for `.roady/`
   or the git directory.
-- **No authentication.** Identity is `ROADY_USER`, git `user.name`, `USER`
-  or MCP `actor`. A claim keeps cooperating agents apart; it does not stop
+- **No authentication.** Identity is MCP `actor` or `ROADY_USER`; else, on the
+  command line, the agent whose session it is (`ROADY_AGENT`, or the one the
+  environment shows, such as `claude-code`), then git `user.name`, then `USER`.
+  An agent is never recorded as the person of the git config; a person typing in
+  an agent's shell sets `ROADY_USER`. A claim keeps cooperating agents apart; it does not stop
   someone who sets another agent's name.
 - **Run parallel agents under distinct names** (`ROADY_USER=claude-1`,
   `ROADY_USER=claude-2`, or MCP `actor`). Two agents with the same name are
@@ -47,9 +50,6 @@ think it is coordinated.
 - **One roady version per project at a time.** Releases before the M1 fixes
   use a different lock protocol.
 
-## A claim that ran out
-
-The last holder can still `roady task complete` or `submit` it in one step, as
 ## Merged work only
 
 A mark completes a task only when the work is merged: the marked commit is
@@ -64,6 +64,9 @@ where the merge has arrived. In a repository without a remote, name the branch:
 After a `return` or a `reopen`, a commit made before it completes nothing; newer
 ones count. Both are noted in the task's evidence, so every worktree sees them.
 
+## A claim that ran out
+
+The last holder can still `roady task complete` or `submit` it in one step, as
 long as nobody has claimed or moved the task since. For anything else, start it
 again.
 

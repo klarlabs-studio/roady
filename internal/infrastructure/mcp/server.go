@@ -422,7 +422,7 @@ type TransitionTaskArgs struct {
 	TaskID      string `json:"task_id" jsonschema:"description=The ID of the task to transition"`
 	Event       string `json:"event" jsonschema:"description=start, complete, block, unblock, stop, reopen or verify"`
 	Evidence    string `json:"evidence,omitempty" jsonschema:"description=Optional evidence for the transition (e.g. commit hash)"`
-	Actor       string `json:"actor,omitempty" jsonschema:"description=Who transitions (default ai-agent)"`
+	Actor       string `json:"actor,omitempty" jsonschema:"description=Who transitions (default ROADY_USER, else ai-agent)"`
 	SessionID   string `json:"session_id,omitempty" jsonschema:"description=Agent session ID; recorded in the audit trail"`
 	Agent       string `json:"agent,omitempty" jsonschema:"description=Agent name (e.g. codex); recorded in the audit trail"`
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
@@ -492,13 +492,7 @@ func (s *Server) handleTransitionTask(ctx context.Context, args TransitionTaskAr
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
-	actor := args.Actor
-	if actor == "" {
-		actor = args.Agent
-	}
-	if actor == "" {
-		actor = "ai-agent"
-	}
+	actor := actingAs(args.Actor, args.Agent)
 
 	// A caller that names its own session and agent overrides the ambient
 	// process identity — an agent forwarding the run that spawned it knows
@@ -540,7 +534,7 @@ func (s *Server) handleDetectDrift(ctx context.Context, args DetectDriftArgs) (a
 		return mcpErrCause("Failed to detect drift. Ensure both spec and plan exist.", err), nil
 	}
 	if args.Checks {
-		regressions, _, err := svc.Task.RecheckVerified(ctx, "ai-agent", application.CheckOptions{})
+		regressions, _, err := svc.Task.RecheckVerified(ctx, actingAs(), application.CheckOptions{})
 		if err != nil {
 			return mcpErrCause("Failed to re-run the checks of verified tasks.", err), nil
 		}
@@ -821,7 +815,7 @@ func (s *Server) handleDispatchTask(ctx context.Context, args DispatchTaskArgs) 
 // TaskCheckArgs selects the task whose acceptance check to run.
 type TaskCheckArgs struct {
 	TaskID      string `json:"task_id" jsonschema:"description=The ID of the task whose check to run"`
-	Actor       string `json:"actor,omitempty" jsonschema:"description=Who is running the check (defaults to ai-agent)"`
+	Actor       string `json:"actor,omitempty" jsonschema:"description=Who is running the check (defaults to ROADY_USER, else ai-agent)"`
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
 	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
 }
@@ -831,10 +825,7 @@ func (s *Server) handleTaskCheck(ctx context.Context, args TaskCheckArgs) (any, 
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
-	actor := args.Actor
-	if actor == "" {
-		actor = "ai-agent"
-	}
+	actor := actingAs(args.Actor)
 	// No confirmation over MCP: a manual check is a person's judgement, and an
 	// agent confirming its own manual check would defeat it.
 	result, err := svc.Task.RunCheck(ctx, args.TaskID, actor, application.CheckOptions{})
@@ -854,7 +845,7 @@ type CaptureArgs struct {
 	Reason       string                        `json:"reason,omitempty" jsonschema:"description=Why the plan changed; recorded in the audit history"`
 	CreateLabels bool                          `json:"create_labels,omitempty" jsonschema:"description=Define labels the project does not have yet instead of refusing them"`
 	FromNotes    []string                      `json:"from_notes,omitempty" jsonschema:"description=Markdown notes (files or a directory) to turn into a capture document: returns a prompt and writes nothing"`
-	Actor        string                        `json:"actor,omitempty" jsonschema:"description=Who is capturing (defaults to ai-agent)"`
+	Actor        string                        `json:"actor,omitempty" jsonschema:"description=Who is capturing (defaults to ROADY_USER, else ai-agent)"`
 	ProjectPath  string                        `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
 	Project      string                        `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
 }
@@ -875,10 +866,7 @@ func (s *Server) handleCapture(ctx context.Context, args CaptureArgs) (any, erro
 		}
 		return req, nil
 	}
-	actor := args.Actor
-	if actor == "" {
-		actor = "ai-agent"
-	}
+	actor := actingAs(args.Actor)
 	result, err := svc.Capture.Capture(application.CaptureDoc{Decisions: args.Decisions, Goals: args.Goals, Features: args.Features, Tasks: args.Tasks},
 		application.CaptureOptions{Actor: actor, DryRun: args.DryRun, Origin: planning.OriginAI, Note: strings.TrimSpace(args.Reason), CreateLabels: args.CreateLabels})
 	if err != nil {
@@ -897,7 +885,7 @@ type PlanImportArgs struct {
 	Parallel    bool   `json:"parallel,omitempty" jsonschema:"description=Leave steps independent instead of chaining each to the one before"`
 	IncludeDone bool   `json:"include_done,omitempty" jsonschema:"description=Import steps already checked off"`
 	DryRun      bool   `json:"dry_run,omitempty" jsonschema:"description=Report what would change without writing"`
-	Actor       string `json:"actor,omitempty" jsonschema:"description=Who is importing (defaults to ai-agent)"`
+	Actor       string `json:"actor,omitempty" jsonschema:"description=Who is importing (defaults to ROADY_USER, else ai-agent)"`
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
 	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
 }
@@ -925,10 +913,7 @@ func (s *Server) handlePlanImport(ctx context.Context, args PlanImportArgs) (any
 	if err != nil {
 		return mcpErr(fmt.Sprintf("Failed to import plan: %v", err)), nil
 	}
-	actor := args.Actor
-	if actor == "" {
-		actor = "ai-agent"
-	}
+	actor := actingAs(args.Actor)
 	result, err := svc.Capture.Capture(imp.Doc, application.CaptureOptions{Actor: actor, DryRun: args.DryRun, Origin: planning.OriginAI,
 		Via: application.ViaPlanImport, Note: "Imported plan " + args.Path})
 	if err != nil {
@@ -947,7 +932,7 @@ func (s *Server) handlePlanImport(ctx context.Context, args PlanImportArgs) (any
 // NextArgs selects whose brief to build.
 type NextArgs struct {
 	SortDue     bool   `json:"sort_due,omitempty" jsonschema:"description=Suggest ready tasks by earliest deadline"`
-	Owner       string `json:"owner,omitempty" jsonschema:"description=Whose task to brief on (defaults to ai-agent, the owner MCP transitions record)"`
+	Owner       string `json:"owner,omitempty" jsonschema:"description=Whose task to brief on (defaults to ROADY_USER, else ai-agent: the owner MCP transitions record)"`
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
 	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
 }
@@ -957,10 +942,7 @@ func (s *Server) handleNext(ctx context.Context, args NextArgs) (any, error) {
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
-	owner := args.Owner
-	if owner == "" {
-		owner = "ai-agent"
-	}
+	owner := actingAs(args.Owner)
 	brief, err := svc.Task.BriefWithDueOrder(ctx, owner, args.SortDue)
 	if err != nil {
 		return mcpErr(fmt.Sprintf("Failed to build the brief: %v", err)), nil
