@@ -268,6 +268,9 @@ type Claimant struct {
 	// saying so, or git sync that has seen the work merged. Automation that
 	// has not looked must not, also when the task was submitted a moment ago.
 	CompletesReview bool
+	// Submitted, when set, is the one submission the completion was judged
+	// for: the task must still be waiting with it when the state is saved.
+	Submitted time.Time
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 }
@@ -346,7 +349,10 @@ func (c *Coordinator) CompleteTaskAs(ctx context.Context, taskID, evidence strin
 	// Check current status allows completion. Reviewed work is completed by
 	// whoever read it, or who finished it.
 	currentStatus := state.GetTaskStatus(taskID)
-	_, inReview := state.Review(taskID)
+	review, inReview := state.Review(taskID)
+	if !who.Submitted.IsZero() && (!inReview || !review.At.Equal(who.Submitted)) {
+		return nil, fmt.Errorf("%s was returned or submitted again meanwhile", taskID)
+	}
 	if inReview && !who.CompletesReview {
 		return nil, &planning.InReviewError{TaskID: taskID}
 	}

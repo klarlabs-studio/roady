@@ -58,7 +58,7 @@ var systemActors = map[string]bool{"git-automation": true}
 // claimant is who is asking to move a claimed task.
 func (s *TaskService) claimant(actor string) project.Claimant {
 	if systemActors[actor] {
-		return project.Claimant{CompletesReview: s.sawMerge}
+		return project.Claimant{CompletesReview: !s.sawMerge.IsZero(), Submitted: s.sawMerge}
 	}
 	return project.Claimant{Name: actor, Session: s.claimSession(actor), Override: s.claimOverride != "", CompletesReview: true}
 }

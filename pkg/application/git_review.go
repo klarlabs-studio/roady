@@ -49,7 +49,7 @@ func (s *GitService) inReview(taskID string) bool {
 // merge or a rebase made later is newer than that; a fast-forward keeps the
 // old dates and reads as merged before, so the task waits for `task complete`.
 func (s *GitService) mergedBefore(hash, branch string, at time.Time) (bool, error) {
-	out, err := runGitIn(s.root, "rev-list", "--first-parent", "-1", "--before="+at.Add(-time.Second).Format(time.RFC3339), branch, "--")
+	out, err := runGitIn(s.root, "rev-list", "--first-parent", "-1", "--before="+at.Format(time.RFC3339), branch, "--")
 	if err != nil {
 		return false, fmt.Errorf("git could not read the history of %s: %w", branch, err)
 	}
@@ -199,13 +199,16 @@ func (s *GitService) syncReviewed(taskID, hash string, gate reviewGate) string {
 	if why := s.sentBack(taskID, hash); why != "" {
 		return wait(why)
 	}
-	review, _ := s.review(taskID)
+	review, ok := s.review(taskID)
+	if !ok || review.At.IsZero() {
+		return wait("its submission cannot be read")
+	}
 	if old, err := s.mergedBefore(hash, gate.ref, review.At); err != nil {
 		return wait(err.Error())
 	} else if old {
 		return wait("it was merged before the task was submitted; `roady task complete` takes it as done")
 	}
-	if err := s.taskSvc.completingMerged().TransitionTask(taskID, "complete", "git-automation", ""); err != nil {
+	if err := s.taskSvc.completingMerged(review.At).TransitionTask(taskID, "complete", "git-automation", ""); err != nil {
 		return wait(err.Error())
 	}
 	return fmt.Sprintf("Task %s: completed via %s (merged into %s)", taskID, hash[:8], gate.branch)

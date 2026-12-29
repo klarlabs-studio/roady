@@ -488,3 +488,63 @@ func TestAReferenceIsNoReturnNote(t *testing.T) {
 		t.Error("completed")
 	}
 }
+
+// In the same second as the submission, a commit counts as already there.
+func TestSyncTakesTheSameSecondAsBefore(t *testing.T) {
+	at := time.Now().Add(-time.Hour).Truncate(time.Second)
+	t.Setenv("GIT_COMMITTER_DATE", at.Format(time.RFC3339))
+	g := branchWithTwoTasks(t)
+	g("config", "roady.defaultBranch", "main")
+	g("merge", "-q", "work")
+	repo, svc := threeTaskService(t)
+	repo.State.TaskStates["t1"] = planning.TaskResult{Status: planning.StatusBlocked,
+		Block: &planning.Block{Kind: planning.BlockReview, By: "ana", At: at.Add(400 * time.Millisecond)}}
+	results, err := svc.SyncMarkers(5)
+	must(t, err)
+	if _, ok := repo.State.Review("t1"); !ok {
+		t.Errorf("%s", strings.Join(results, "\n"))
+	}
+}
+
+// resubmittedMeanwhile replaces the submission of t1 on the given look.
+type resubmittedMeanwhile struct {
+	*MockRepo
+	after    *int
+	replaced *bool
+}
+
+func (r resubmittedMeanwhile) LoadState() (*planning.ExecutionState, error) {
+	if *r.after--; *r.after == 0 && r.State.TaskStates["t1"].Block != nil {
+		r.State.TaskStates["t1"].Block.At = time.Now().Add(time.Hour)
+		*r.replaced = true
+	}
+	return r.MockRepo.LoadState()
+}
+
+// What was found merged for one submission does not complete the next.
+func TestSyncDoesNotCarryItsVerdictToAResubmission(t *testing.T) {
+	stale := 0
+	for after := 1; after <= 30; after++ {
+		g := branchWithTwoTasks(t)
+		g("config", "roady.defaultBranch", "main")
+		g("merge", "-q", "work")
+		mock, _ := threeTaskService(t)
+		mock.State.TaskStates["t1"] = planning.TaskResult{Status: planning.StatusBlocked,
+			Block: &planning.Block{Kind: planning.BlockReview, By: "ana", At: time.Now().Add(-time.Hour)}}
+		n, replaced := after, false
+		repo := resubmittedMeanwhile{mock, &n, &replaced}
+		audit := application.NewAuditService(repo)
+		svc := application.NewGitService(repo, "", application.NewTaskService(repo, audit, application.NewPolicyService(repo)))
+		results, err := svc.SyncMarkers(5)
+		must(t, err)
+		// Replaced before the completion was saved, it stays in review.
+		if replaced && mock.State.GetTaskStatus("t1") == planning.StatusDone {
+			stale++
+			t.Logf("after %d: %v", after, results)
+		}
+	}
+	// Only a replacement made after the completion may leave the task done.
+	if stale > 0 {
+		t.Errorf("%d runs completed a replaced submission", stale)
+	}
+}

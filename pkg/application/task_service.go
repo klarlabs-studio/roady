@@ -21,15 +21,16 @@ type TaskService struct {
 	// claimOverride is a person's reason for moving a task someone else
 	// holds; set through OverridingClaim, CLI only.
 	claimOverride string
-	// sawMerge lets automation complete a task in review (completingMerged).
-	sawMerge bool
+	// sawMerge is the submission git sync found merged; it lets automation
+	// complete that one (completingMerged).
+	sawMerge time.Time
 }
 
 // completingMerged returns a service for git sync to complete reviewed work it
 // has found merged.
-func (s *TaskService) completingMerged() *TaskService {
+func (s *TaskService) completingMerged(submitted time.Time) *TaskService {
 	c := *s
-	c.sawMerge = true
+	c.sawMerge = submitted
 	return &c
 }
 
