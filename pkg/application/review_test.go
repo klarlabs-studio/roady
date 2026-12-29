@@ -1,6 +1,7 @@
 package application_test
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"slices"
@@ -306,5 +307,52 @@ func TestSyncDoesNotUndoAReturn(t *testing.T) {
 			t.Errorf("unclaimed=%v: t1 is %s after the rework", unclaimed, got)
 		}
 		must(t, os.Unsetenv("GIT_COMMITTER_DATE")) // t.Setenv restores it
+	}
+}
+
+// A tag of the default branch's name is not the default branch.
+func TestSyncIsNotFooledByATag(t *testing.T) {
+	g := branchWithTwoTasks(t)
+	g("config", "roady.defaultBranch", "main")
+	g("checkout", "-q", "work")
+	g("tag", "main")
+	repo, svc := threeTaskService(t)
+	repo.State.TaskStates["t1"] = planning.TaskResult{Status: planning.StatusBlocked,
+		Block: &planning.Block{Kind: planning.BlockReview, By: "ana", At: time.Now().Add(-time.Hour)}}
+	results, err := svc.SyncMarkers(5)
+	must(t, err)
+	if _, ok := repo.State.Review("t1"); !ok {
+		t.Errorf("t1 left review:\n%s", strings.Join(results, "\n"))
+	}
+}
+
+type noEvents struct{ *MockRepo }
+
+func (noEvents) LoadEvents() ([]domain.Event, error) { return nil, errors.New("unreadable") }
+
+// Sent back work stays out: after a resubmission, and when the log that tells
+// of a return cannot be read.
+func TestSyncWithAReturnedCommit(t *testing.T) {
+	for name, unreadable := range map[string]bool{"resubmitted": false, "log unreadable": true} {
+		g := branchWithTwoTasks(t)
+		g("config", "roady.defaultBranch", "main")
+		repo, _ := threeTaskService(t)
+		audit := application.NewAuditService(repo)
+		tasks := application.NewTaskService(repo, audit, application.NewPolicyService(repo))
+		must(t, tasks.TransitionTask("t1", "start", "ana", ""))
+		must(t, tasks.Submit("t1", "ana", ""))
+		must(t, tasks.Return("t1", "ben", "not yet", false))
+		if unreadable {
+			tasks = application.NewTaskService(noEvents{repo}, audit, application.NewPolicyService(repo))
+		} else {
+			must(t, tasks.Submit("t1", "ana", ""))
+			repo.State.TaskStates["t1"].Block.At = time.Now().Add(-time.Hour)
+		}
+		g("merge", "-q", "work")
+		results, err := application.NewGitService(repo, "", tasks).SyncMarkers(5)
+		must(t, err)
+		if got := repo.State.GetTaskStatus("t1"); got == planning.StatusDone {
+			t.Errorf("%s: t1 is done\n%s", name, strings.Join(results, "\n"))
+		}
 	}
 }

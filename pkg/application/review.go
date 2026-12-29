@@ -83,10 +83,10 @@ func (s *TaskService) Return(taskID, actor, reason string, unclaimed bool) error
 
 // lastReturn is the latest return of a task from review that it has not been
 // completed since.
-func (s *TaskService) lastReturn(taskID string) (domain.Event, bool) {
+func (s *TaskService) lastReturn(taskID string) (domain.Event, bool, error) {
 	events, err := s.repo.LoadEvents()
 	if err != nil {
-		return domain.Event{}, false
+		return domain.Event{}, false, fmt.Errorf("read the log: %w", err)
 	}
 	var last domain.Event
 	found := false
@@ -101,13 +101,13 @@ func (s *TaskService) lastReturn(taskID string) (domain.Event, bool) {
 			found = false
 		}
 	}
-	return last, found
+	return last, found, nil
 }
 
 // returnedBecause is why the task was last returned from review, or "".
 func (s *TaskService) returnedBecause(taskID string) string {
-	e, ok := s.lastReturn(taskID)
-	if !ok {
+	e, ok, err := s.lastReturn(taskID)
+	if err != nil || !ok {
 		return ""
 	}
 	return fmt.Sprintf("%s (%s)", metaString(e.Metadata, "reason"), e.Actor)

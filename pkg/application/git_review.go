@@ -22,7 +22,9 @@ const defaultBranchSetting = "roady.defaultBranch"
 
 // reviewGate is what git sync knows about merging for one scan.
 type reviewGate struct {
-	branch string
+	// branch names the default branch; ref is its full name, so that no tag
+	// or other ref of the same short name stands in for it.
+	branch, ref string
 	// err says why nothing counts as merged.
 	err error
 	// unmerged are the tasks that a commit outside the default branch marks.
@@ -69,7 +71,7 @@ func (s *GitService) reviewGate(commits []drift.Commit) reviewGate {
 	if !waiting {
 		return gate
 	}
-	if gate.branch, gate.err = s.defaultBranch(); gate.err != nil {
+	if gate.branch, gate.ref, gate.err = s.defaultBranch(); gate.err != nil {
 		return gate
 	}
 	for _, c := range commits {
@@ -77,7 +79,7 @@ func (s *GitService) reviewGate(commits []drift.Commit) reviewGate {
 		if len(ids) == 0 {
 			continue
 		}
-		merged, err := s.merged(c.Hash, gate.branch)
+		merged, err := s.merged(c.Hash, gate.ref)
 		if err != nil {
 			gate.err = err
 		}
@@ -89,23 +91,27 @@ func (s *GitService) reviewGate(commits []drift.Commit) reviewGate {
 }
 
 // defaultBranch is the branch set for the repository, or what origin/HEAD
-// points at. It is never guessed.
-func (s *GitService) defaultBranch() (string, error) {
-	name, source := "", "git config "+defaultBranchSetting
-	if out, err := runGitIn(s.root, "config", "--get", defaultBranchSetting); err == nil {
+// points at, by name and by full ref. It is never guessed.
+func (s *GitService) defaultBranch() (name, ref string, err error) {
+	if out, cfgErr := runGitIn(s.root, "config", "--get", defaultBranchSetting); cfgErr == nil && strings.TrimSpace(out) != "" {
 		name = strings.TrimSpace(out)
-	}
-	if name == "" {
-		out, err := runGitIn(s.root, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
-		if err != nil {
-			return "", fmt.Errorf("the default branch is unknown: set origin/HEAD (`git remote set-head origin --auto`) or `git config %s <branch>`", defaultBranchSetting)
+		for _, prefix := range []string{"refs/heads/", "refs/remotes/"} {
+			if _, err := resolveCommit(s.root, prefix+name); err == nil {
+				return name, prefix + name, nil
+			}
 		}
-		name, source = strings.TrimSpace(out), "origin/HEAD"
+		return "", "", fmt.Errorf("the default branch %q, named by git config %s, is not here", name, defaultBranchSetting)
 	}
-	if _, err := resolveCommit(s.root, name); err != nil {
-		return "", fmt.Errorf("the default branch %q, named by %s, is not here", name, source)
+	out, err := runGitIn(s.root, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")
+	if err != nil {
+		return "", "", fmt.Errorf("the default branch is unknown: set origin/HEAD (`git remote set-head origin --auto`) or `git config %s <branch>`", defaultBranchSetting)
 	}
-	return name, nil
+	ref = strings.TrimSpace(out)
+	name = strings.TrimPrefix(ref, "refs/remotes/")
+	if _, err := resolveCommit(s.root, ref); err != nil {
+		return "", "", fmt.Errorf("the default branch %q, named by origin/HEAD, is not here", name)
+	}
+	return name, ref, nil
 }
 
 // merged reports whether hash is reachable from branch.
@@ -122,11 +128,12 @@ func (s *GitService) merged(hash, branch string) (bool, error) {
 }
 
 // predatesReturn reports whether hash is work a reader has sent back: the task
-// was returned from review, and the commit is no newer than that.
+// was returned from review, and the commit is no newer than that. Where that
+// cannot be told, it is.
 func (s *GitService) predatesReturn(taskID, hash string) bool {
-	returned, ok := s.taskSvc.lastReturn(taskID)
-	if !ok {
-		return false
+	returned, ok, err := s.taskSvc.lastReturn(taskID)
+	if err != nil || !ok {
+		return err != nil
 	}
 	out, err := runGitIn(s.root, "show", "-s", "--format=%cI", hash, "--")
 	if err != nil {
@@ -153,8 +160,11 @@ func (s *GitService) syncReviewed(taskID, hash string, gate reviewGate) string {
 	}
 	// An earlier part of the work, merged before, says nothing about what
 	// was submitted.
+	if s.predatesReturn(taskID, hash) {
+		return wait("it was committed before the task was returned")
+	}
 	review, _ := s.review(taskID)
-	if old, err := s.mergedBefore(hash, gate.branch, review.At); err != nil {
+	if old, err := s.mergedBefore(hash, gate.ref, review.At); err != nil {
 		return wait(err.Error())
 	} else if old {
 		return wait("it was merged before the task was submitted; `roady task complete` takes it as done")
