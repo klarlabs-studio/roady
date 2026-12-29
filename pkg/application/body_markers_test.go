@@ -13,6 +13,7 @@ func TestSyncReadsAMarkOnItsOwnLine(t *testing.T) {
 	for name, message := range map[string][]string{
 		"ordinary commit":              {"fix: something", "Why.\n\n[roady:t1] [roady:t2]\n\nFixes #12"},
 		"revert words in running text": {"docs: say what git writes [roady:t1] [roady:t2]", "Git writes \"This reverts commit <sha>.\" into it."},
+		"a fenced revert notice":       {"docs: reverts [roady:t1] [roady:t2]", "```\nThis reverts commit 1111111.\n```"},
 		"reapplied":                    {`Reapply "feat: both"`, "This reverts commit 1111111.\n\n[roady:t1]\n[roady:t2]"},
 		"beside a trailer":             {"fix: something", "[roady:t1]\n[roady:t2]\nFixes #12"},
 		"squashed pull request": {"Add both (#7)",
@@ -50,6 +51,7 @@ func TestSyncSaysWhyAMarkDoesNotCount(t *testing.T) {
 		"a fence with a language":         {"docs: marks", "```\n```sh\n[roady:t1]\n```", "in a code block"},
 		"a bullet in a fence of a squash": {"Docs (#7)", "* one\n\n```\n\n* two\n\n[roady:t1]\n```\n\n* three", "in a code block"},
 		"double backticks":                {"docs: ``[roady:t1]``", "", "in a code block"},
+		"a backtick inside a code span":   {"docs: ``a ` [roady:t1]``", "", "in a code block"},
 		"fenced":                          {"docs: marks", "```\n[roady:t1]\n\n```", "in a code block"},
 		"backticks":                       {"docs: say where `[roady:t1]` goes", "", "in a code block"},
 		"revert":                          {`Revert "feat: one [roady:t1]"`, "This reverts commit 1111111.\n\n[roady:t1]", "in a revert"},

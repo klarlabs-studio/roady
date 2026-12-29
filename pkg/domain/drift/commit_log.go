@@ -66,6 +66,9 @@ func gitSquashMessages(body string) (folded []Message, rest string) {
 	}
 	for line := range strings.SplitSeq(body, "\n") {
 		text, indented := strings.CutPrefix(line, "    ")
+		if strings.TrimSpace(text) == "" {
+			text = "" // an empty line, whatever space it holds, ends a paragraph
+		}
 		switch {
 		case squashedCommit.MatchString(line):
 			end()

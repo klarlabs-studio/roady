@@ -2,6 +2,7 @@ package drift
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -22,10 +23,10 @@ const (
 var (
 	markPattern = regexp.MustCompile(`\[roady:([^\]\s]+)\]`)
 	// revertLine is what git writes into a revert.
-	revertLine = regexp.MustCompile(`(?m)^This reverts commit [0-9a-f]{7,}`)
+	revertLine = regexp.MustCompile(`^This reverts commit [0-9a-f]{7,}`)
 	// marksOnly is a line that holds marks and nothing else.
 	marksOnly     = regexp.MustCompile(`^(?:\[roady:[^\]\s]+\]\s*)+$`)
-	quotedInTicks = regexp.MustCompile("`+[^`]+`+")
+	backticks     = regexp.MustCompile("`+")
 	fenceRun      = regexp.MustCompile("^(?:`{3,}|~{3,})")
 	revertSubject = regexp.MustCompile(`^(?:Revert "|(?i:revert)(?:\([^)]*\))?!?:)`)
 )
@@ -59,7 +60,7 @@ func isRevert(subject, body string) bool {
 	if strings.HasPrefix(subject, `Reapply "`) {
 		return false // it brings reverted work back, though its body says "reverts"
 	}
-	return revertSubject.MatchString(subject) || revertLine.MatchString(body)
+	return revertSubject.MatchString(subject) || slices.ContainsFunc(textLines(body), revertLine.MatchString)
 }
 
 func ignoreAll(marks []Mark, reason string) []Mark {
@@ -77,18 +78,44 @@ func marksIn(text, ignored string) []Mark {
 	return marks
 }
 
-// subjectMarks counts every mark of a subject except one in backticks.
-func subjectMarks(subject string) []Mark {
-	marks := marksIn(quotedInTicks.ReplaceAllString(subject, " "), "")
-	for _, quoted := range quotedInTicks.FindAllString(subject, -1) {
-		marks = append(marks, marksIn(quoted, inCode)...)
+// splitQuoted splits a line into its text and its code spans. A span ends at
+// the next run of as many backticks as opened it; a run without one is text.
+func splitQuoted(line string) (text, quoted string) {
+	runs := backticks.FindAllStringIndex(line, -1)
+	var out, spans strings.Builder
+	at := 0
+	for i := 0; i < len(runs); i++ {
+		open := runs[i]
+		for j := i + 1; j < len(runs); j++ {
+			if runs[j][1]-runs[j][0] != open[1]-open[0] {
+				continue
+			}
+			out.WriteString(line[at:open[0]] + " ") // never joins what was around
+			spans.WriteString(line[open[1]:runs[j][0]] + " ")
+			at, i = runs[j][1], j
+			break
+		}
 	}
-	return marks
+	out.WriteString(line[at:])
+	return out.String(), spans.String()
 }
 
-// bodyMarks counts the marks that have a line to themselves outside code.
-func bodyMarks(body string) []Mark {
-	var marks []Mark
+// subjectMarks counts every mark of a subject except one in a code span.
+func subjectMarks(subject string) []Mark {
+	text, quoted := splitQuoted(subject)
+	return append(marksIn(text, ""), marksIn(quoted, inCode)...)
+}
+
+// bodyLine is a line of a body, trimmed, and whether it is code.
+type bodyLine struct {
+	text string
+	code bool
+}
+
+// bodyLines reads a body as Markdown does, as far as code goes. Fences
+// themselves are left out.
+func bodyLines(body string) []bodyLine {
+	var lines []bodyLine
 	fence := ""
 	for line := range strings.SplitSeq(body, "\n") {
 		text := strings.TrimSpace(line)
@@ -96,14 +123,34 @@ func bodyMarks(body string) []Mark {
 		if fence, isFence = fenceAfter(fence, text); isFence {
 			continue
 		}
+		lines = append(lines, bodyLine{text: text, code: fence != "" || isIndentedCode(line)})
+	}
+	return lines
+}
+
+// textLines are the lines of a body outside code.
+func textLines(body string) []string {
+	var text []string
+	for _, l := range bodyLines(body) {
+		if !l.code {
+			text = append(text, l.text)
+		}
+	}
+	return text
+}
+
+// bodyMarks counts the marks that have a line to themselves outside code.
+func bodyMarks(body string) []Mark {
+	var marks []Mark
+	for _, l := range bodyLines(body) {
 		reason := ""
 		switch {
-		case fence != "" || isIndentedCode(line) || isTicked(text):
+		case l.code || isQuoted(l.text):
 			reason = inCode
-		case !marksOnly.MatchString(text):
+		case !marksOnly.MatchString(l.text):
 			reason = inText
 		}
-		marks = append(marks, marksIn(text, reason)...)
+		marks = append(marks, marksIn(l.text, reason)...)
 	}
 	return marks
 }
@@ -132,7 +179,8 @@ func isIndentedCode(line string) bool {
 	return strings.HasPrefix(line, "    ") || strings.HasPrefix(line, "\t")
 }
 
-// isTicked tells a line of which every mark is in backticks.
-func isTicked(text string) bool {
-	return markPattern.MatchString(text) && !markPattern.MatchString(quotedInTicks.ReplaceAllString(text, ""))
+// isQuoted tells a line of which every mark is in a code span.
+func isQuoted(line string) bool {
+	text, _ := splitQuoted(line)
+	return markPattern.MatchString(line) && !markPattern.MatchString(text)
 }
