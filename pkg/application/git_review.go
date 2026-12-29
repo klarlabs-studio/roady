@@ -101,7 +101,7 @@ func (s *GitService) mergeGate(commits []drift.Commit) mergeGate {
 			gate.err = err
 		}
 		for _, id := range ids {
-			gate.unmerged[id] = gate.unmerged[id] || !merged
+			gate.unmerged[id] = gate.unmerged[id] || (!merged && !s.stale(id, c.Hash))
 		}
 	}
 	return gate
@@ -184,34 +184,47 @@ func (s *GitService) merged(hash, branch string) (bool, error) {
 // the reopening. Where that cannot be told, it says so. "" when the commit may
 // complete it.
 func (s *GitService) sentBack(taskID, hash string) string {
+	why, _ := s.age(taskID, hash)
+	return why
+}
+
+// stale reports that hash is known to be of work that was returned or
+// reopened. Not being able to tell is no such knowledge.
+func (s *GitService) stale(taskID, hash string) bool {
+	_, old := s.age(taskID, hash)
+	return old
+}
+
+// age is why sentBack refuses hash, and whether the commit is known to be old.
+func (s *GitService) age(taskID, hash string) (why string, old bool) {
 	state, err := s.repo.LoadState()
 	if err != nil {
-		return "could not tell whether it was returned from review or reopened: " + err.Error()
+		return "could not tell whether it was returned from review or reopened: " + err.Error(), false
 	}
 	if state == nil {
-		return ""
+		return "", false
 	}
 	// A commit's date is what its author's clock said; the order of the
 	// evidence is what roady saw.
 	if state.TaskStates[taskID].LinkedBeforeReopen("Commit: " + hash) {
-		return fmt.Sprintf("it was reopened after %s was linked", hash[:8])
+		return fmt.Sprintf("it was reopened after %s was linked", hash[:8]), true
 	}
 	since, how := sentBackAt(state.TaskStates[taskID])
 	if how == "" {
-		return ""
+		return "", false
 	}
 	out, err := runGitIn(s.root, "show", "-s", "--format=%cI", hash, "--")
 	if err != nil {
-		return fmt.Sprintf("could not read the date of %s: %v", hash[:8], err)
+		return fmt.Sprintf("could not read the date of %s: %v", hash[:8], err), false
 	}
 	at, err := time.Parse(time.RFC3339, strings.TrimSpace(out))
 	if err != nil {
-		return fmt.Sprintf("could not read the date of %s: %v", hash[:8], err)
+		return fmt.Sprintf("could not read the date of %s: %v", hash[:8], err), false
 	}
 	if at.After(since) {
-		return ""
+		return "", false
 	}
-	return fmt.Sprintf("it was %s after %s was committed", how, hash[:8])
+	return fmt.Sprintf("it was %s after %s was committed", how, hash[:8]), true
 }
 
 // sentBackAt is when the task last went back to be worked on again, and how;

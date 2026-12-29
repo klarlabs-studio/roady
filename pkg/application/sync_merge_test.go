@@ -227,3 +227,24 @@ func TestSyncDoesNotCompleteWhatEntersThePlanWhileItRuns(t *testing.T) {
 		}
 	}
 }
+
+// A mark from before the reopening can complete nothing, so it does not hold
+// back the merged work done again either.
+func TestSyncIsNotHeldBackByTheMarkOfReopenedWork(t *testing.T) {
+	t.Setenv("GIT_COMMITTER_DATE", time.Now().Add(-time.Hour).Format(time.RFC3339))
+	g := branchWithTwoTasks(t)
+	g("config", "roady.defaultBranch", "main")
+	repo, svc := threeTaskService(t)
+	repo.State.Reopen("t1", time.Now())
+
+	t.Setenv("GIT_COMMITTER_DATE", time.Now().Add(time.Minute).Format(time.RFC3339))
+	g("commit", "-q", "--allow-empty", "-m", "again [roady:t1]")
+	g("checkout", "-q", "work")
+	g("merge", "-q", "--no-edit", "main")
+
+	results, err := svc.SyncMarkers(9)
+	must(t, err)
+	if got := repo.State.GetTaskStatus("t1"); got != planning.StatusDone {
+		t.Errorf("t1 is %s\n%s", got, strings.Join(results, "\n"))
+	}
+}
