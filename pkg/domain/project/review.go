@@ -14,7 +14,7 @@ func (c *Coordinator) SubmitTask(ctx context.Context, taskID, ref string, who Cl
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	_, state, err := c.load(ctx, taskID)
+	plan, state, err := c.load(ctx, taskID)
 	if err != nil {
 		return "", err
 	}
@@ -24,7 +24,7 @@ func (c *Coordinator) SubmitTask(ctx context.Context, taskID, ref string, who Cl
 	if err := who.Check(state, taskID); err != nil {
 		return "", err
 	}
-	if status := state.GetTaskStatus(taskID); status != planning.StatusInProgress && !who.lapsed(state, taskID) {
+	if status := state.GetTaskStatus(taskID); status != planning.StatusInProgress && !c.finishesLapsed(plan, state, *findTask(plan, taskID), who) {
 		return "", &TransitionError{TaskID: taskID, FromStatus: string(status), ToStatus: string(planning.BoardInReview), Event: "submit"}
 	}
 

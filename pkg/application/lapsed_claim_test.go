@@ -123,3 +123,31 @@ func TestFinishingALapsedClaimLosesToAStartInBetween(t *testing.T) {
 		t.Errorf("ben keeps the task: %+v", r)
 	}
 }
+
+// Moved to the backlog since, it is not the old holder's to finish.
+func TestALapsedClaimDoesNotReachIntoTheBacklog(t *testing.T) {
+	repo, svc := lapse(t, true)
+	must(t, repo.Plan.Tasks[0].MoveTo(planning.BoardBacklog, time.Now(), planning.BoardTodo))
+	if err := svc.TransitionTask("a", "complete", "ana", ""); err == nil {
+		t.Error("completed")
+	}
+	if err := svc.Submit("a", "ana", ""); err == nil {
+		t.Error("submitted")
+	}
+}
+
+func TestRebuildKeepsWhoFinishedAReleasedTask(t *testing.T) {
+	for _, event := range []string{"complete", "submit"} {
+		repo, svc := lapse(t, true)
+		if event == "submit" {
+			must(t, svc.Submit("a", "ana", ""))
+		} else {
+			must(t, svc.TransitionTask("a", "complete", "ana", ""))
+		}
+		rebuilt, _, err := application.NewStateRebuildService(repo).Rebuild()
+		must(t, err)
+		if got := rebuilt.TaskStates["a"].Owner; got != "ana" {
+			t.Errorf("%s: owner %q", event, got)
+		}
+	}
+}

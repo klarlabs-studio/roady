@@ -105,6 +105,9 @@ func (s *TaskService) TransitionTask(taskID string, event string, actor string, 
 			"evidence": evidence,
 			"unlocked": unlocked,
 		}
+		if finisher == "" {
+			finisher = s.ownerOf(taskID) // a rebuild of the state reads it
+		}
 		if finisher != "" {
 			meta["finished_by"] = finisher
 		}
@@ -161,6 +164,14 @@ func (s *TaskService) TransitionTask(taskID string, event string, actor string, 
 		// Fallback to FSM for unsupported events
 		return s.transitionWithFSM(taskID, event, actor, evidence)
 	}
+}
+
+func (s *TaskService) ownerOf(taskID string) string {
+	st, err := s.repo.LoadState()
+	if err != nil || st == nil {
+		return ""
+	}
+	return st.TaskStates[taskID].Owner
 }
 
 // mapCoordinatorError converts coordinator errors to user-friendly messages.

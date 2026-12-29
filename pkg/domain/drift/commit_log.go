@@ -102,7 +102,7 @@ func messageOf(lines []string) Message {
 func gitHubSquashMessages(body string) []Message {
 	var folded []Message
 	for i, paragraph := range strings.Split(strings.Trim(body, "\n"), "\n\n") {
-		text, ok := strings.CutPrefix(paragraph, "* ")
+		text, ok := strings.CutPrefix(strings.Trim(paragraph, "\n"), "* ")
 		switch {
 		case ok && !strings.Contains(text, "\n* "):
 			folded = append(folded, Message{Subject: strings.Join(strings.Fields(text), " ")})

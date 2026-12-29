@@ -292,6 +292,16 @@ func (who Claimant) lapsed(state *planning.ExecutionState, taskID string) bool {
 	return who.FinishLapsed && state.LapsedClaim(taskID, who.Name, who.Session, now())
 }
 
+// finishesLapsed reports whether who finishes task on their own run-out claim:
+// nobody has claimed it since, and nobody has taken it out of Todo.
+func (c *Coordinator) finishesLapsed(plan *planning.Plan, state *planning.ExecutionState, task planning.Task, who Claimant) bool {
+	if !who.lapsed(state, task.ID) {
+		return false
+	}
+	status := c.Board(plan, state).Status(task)
+	return status == planning.BoardTodo || status == planning.BoardInProgress
+}
+
 // CompleteTask completes a task and returns newly unlocked task IDs, without
 // checking who holds its claim.
 func (c *Coordinator) CompleteTask(ctx context.Context, taskID, evidence string) ([]string, error) {
@@ -333,7 +343,7 @@ func (c *Coordinator) CompleteTaskAs(ctx context.Context, taskID, evidence strin
 	// whoever read it, or who finished it.
 	currentStatus := state.GetTaskStatus(taskID)
 	_, inReview := state.Review(taskID)
-	lapsed := who.lapsed(state, taskID)
+	lapsed := c.finishesLapsed(plan, state, *task, who)
 	if !inReview && !lapsed && !currentStatus.CanTransitionWith("complete") {
 		return nil, &TransitionError{
 			TaskID:     taskID,
