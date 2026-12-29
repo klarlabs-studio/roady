@@ -39,11 +39,15 @@ const returnPrefix = "Returned from review at "
 // reopened does not complete the task again.
 const reopenPrefix = "Reopened at "
 
+// IsReturnNote reports whether text reads as the note of a return.
+func IsReturnNote(text string) bool {
+	return strings.HasPrefix(strings.TrimSpace(text), returnPrefix)
+}
+
 // IsSentBackNote reports whether text reads as the note of a return or of a
 // reopening. Nobody else writes such a note.
 func IsSentBackNote(text string) bool {
-	text = strings.TrimSpace(text)
-	return strings.HasPrefix(text, returnPrefix) || strings.HasPrefix(text, reopenPrefix)
+	return IsReturnNote(text) || strings.HasPrefix(strings.TrimSpace(text), reopenPrefix)
 }
 
 // Reopen puts a finished task back to pending and notes when.

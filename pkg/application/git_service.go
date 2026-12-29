@@ -59,7 +59,12 @@ func (s *GitService) syncMark(taskID, hash string, gate mergeGate) string {
 	if why := s.sentBack(taskID, hash); why != "" {
 		return fmt.Sprintf("Task %s: not completed: %s", taskID, why)
 	}
-	if s.open(taskID) {
+	// A finished task only gets the commit as evidence. It must not reach
+	// syncTask, which would complete it if it were reopened meanwhile.
+	if s.finished(taskID) {
+		return s.syncFinished(taskID, hash)
+	}
+	if s.inPlan(taskID) {
 		if why := gate.holds(taskID, "it changed while sync ran"); why != "" {
 			return s.syncHeld(taskID, hash, why)
 		}
@@ -103,11 +108,8 @@ func (s *GitService) syncTask(taskID, hash string) string {
 	// A task completed before its commit existed still needs the commit as
 	// evidence: skipping it left completed work with no linked commit, which
 	// verify_requires_evidence then refused.
-	if linked, done := s.linkCommitToFinishedTask(taskID, hash); done {
-		if linked {
-			return fmt.Sprintf("Task %s: linked %s as evidence (already %s)", taskID, hash[:8], s.statusOf(taskID))
-		}
-		return fmt.Sprintf("Task %s: %s already linked", taskID, hash[:8])
+	if s.finished(taskID) {
+		return s.syncFinished(taskID, hash)
 	}
 
 	// A commit naming a task nobody started is still the work: start it first
@@ -129,6 +131,18 @@ func (s *GitService) syncTask(taskID, hash string) string {
 	default:
 		return fmt.Sprintf("Task %s: completed via %s", taskID, hash[:8])
 	}
+}
+
+// syncFinished links the commit to a finished task and never moves it.
+func (s *GitService) syncFinished(taskID, hash string) string {
+	linked, done := s.linkCommitToFinishedTask(taskID, hash)
+	switch {
+	case !done:
+		return fmt.Sprintf("Task %s: %s could not be linked; run `roady git sync` again", taskID, hash[:8])
+	case linked:
+		return fmt.Sprintf("Task %s: linked %s as evidence (already %s)", taskID, hash[:8], s.statusOf(taskID))
+	}
+	return fmt.Sprintf("Task %s: %s already linked", taskID, hash[:8])
 }
 
 // linkCommitToFinishedTask records hash as evidence on a task that is already

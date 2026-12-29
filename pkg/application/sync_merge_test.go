@@ -88,3 +88,38 @@ func TestSyncDoesNotCompleteAReopenedTaskByItsOldMark(t *testing.T) {
 		})
 	}
 }
+
+// reopenedMeanwhile reopens t1, as another worktree would, at a later read of
+// the state.
+type reopenedMeanwhile struct {
+	*MockRepo
+	after *int
+}
+
+func (r reopenedMeanwhile) LoadState() (*planning.ExecutionState, error) {
+	if *r.after--; *r.after == 0 {
+		r.State.Reopen("t1", time.Now())
+	}
+	return r.MockRepo.LoadState()
+}
+
+// Whenever a finished task is reopened while sync runs, the unmerged commit
+// that sync is reading does not complete it.
+func TestSyncDoesNotCompleteWhatIsReopenedWhileItRuns(t *testing.T) {
+	for after := 1; after <= 12; after++ {
+		g := branchWithTwoTasks(t)
+		g("config", "roady.defaultBranch", "main")
+		g("checkout", "-q", "work")
+		g("commit", "-q", "--allow-empty", "-m", "more [roady:t1]")
+		mock, _ := threeTaskService(t)
+		mock.State.TaskStates["t1"] = planning.TaskResult{Status: planning.StatusDone}
+		n := after
+		repo := reopenedMeanwhile{mock, &n}
+		svc := application.NewGitService(repo, "", application.NewTaskService(repo, application.NewAuditService(repo), application.NewPolicyService(repo)))
+		results, err := svc.SyncMarkers(1)
+		must(t, err)
+		if n <= 0 && mock.State.GetTaskStatus("t1") == planning.StatusDone {
+			t.Errorf("after %d: %s\n%+v", after, strings.Join(results, "\n"), mock.State.TaskStates["t1"])
+		}
+	}
+}
