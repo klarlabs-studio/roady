@@ -18,7 +18,7 @@ func (s *TaskService) Submit(taskID, actor, ref string) error {
 		return err
 	}
 	holder := s.claimHolder(taskID)
-	finisher, err := s.coordinator.SubmitTask(context.Background(), taskID, ref, s.claimant(actor))
+	finisher, err := s.coordinator.SubmitTask(context.Background(), taskID, ref, s.finisher(actor))
 	if err != nil {
 		return s.mapCoordinatorError(err, "submit")
 	}

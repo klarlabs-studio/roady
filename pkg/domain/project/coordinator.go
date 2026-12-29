@@ -261,6 +261,9 @@ type Claimant struct {
 	// Override lets a person move the task whoever holds it; the caller
 	// records why.
 	Override bool
+	// FinishLapsed allows the move to the last holder of a claim that ran
+	// out, as long as nobody has claimed the task since.
+	FinishLapsed bool
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 }
@@ -274,7 +277,19 @@ func (who Claimant) Check(state *planning.ExecutionState, taskID string) error {
 	if who.Now != nil {
 		now = who.Now
 	}
+	if who.lapsed(state, taskID) {
+		return nil
+	}
 	return state.CheckHolder(taskID, who.Name, who.Session, now())
+}
+
+// lapsed reports whether who is here to finish on their own run-out claim.
+func (who Claimant) lapsed(state *planning.ExecutionState, taskID string) bool {
+	now := time.Now
+	if who.Now != nil {
+		now = who.Now
+	}
+	return who.FinishLapsed && state.LapsedClaim(taskID, who.Name, who.Session, now())
 }
 
 // CompleteTask completes a task and returns newly unlocked task IDs, without
@@ -317,7 +332,9 @@ func (c *Coordinator) CompleteTaskAs(ctx context.Context, taskID, evidence strin
 	// Check current status allows completion. Reviewed work is completed by
 	// whoever read it, or who finished it.
 	currentStatus := state.GetTaskStatus(taskID)
-	if _, inReview := state.Review(taskID); !inReview && !currentStatus.CanTransitionWith("complete") {
+	_, inReview := state.Review(taskID)
+	lapsed := who.lapsed(state, taskID)
+	if !inReview && !lapsed && !currentStatus.CanTransitionWith("complete") {
 		return nil, &TransitionError{
 			TaskID:     taskID,
 			FromStatus: string(currentStatus),
@@ -326,7 +343,10 @@ func (c *Coordinator) CompleteTaskAs(ctx context.Context, taskID, evidence strin
 		}
 	}
 
-	// Update state
+	// Update state. A released task has no owner any more.
+	if lapsed {
+		state.SetTaskOwner(taskID, who.Name)
+	}
 	state.SetTaskStatus(taskID, planning.StatusDone)
 	state.CompleteTask(taskID)
 	if evidence != "" {

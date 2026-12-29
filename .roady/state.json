@@ -1,7 +1,19 @@
 {
   "project_id": "agent-handoff",
-  "version": 532,
+  "version": 533,
   "task_states": {
+    "task-a-claim-does-not-run-out-under-finished-work-189": {
+      "status": "in_progress",
+      "path": "",
+      "owner": "agent:roady",
+      "started_at": "2026-12-29T14:30:32.405994+01:00",
+      "elapsed_minutes": 0,
+      "lease": {
+        "holder": "agent:roady",
+        "expires_at": "2026-12-29T16:30:32.405994+01:00",
+        "renewed_at": "2026-12-29T14:30:32.405994+01:00"
+      }
+    },
     "task-a-state-for-finished-work-that-waits-to-be-read": {
       "status": "in_progress",
       "path": "",
@@ -2778,5 +2790,5 @@
       "elapsed_minutes": 4
     }
   },
-  "updated_at": "2026-12-29T14:27:40.589026+01:00"
+  "updated_at": "2026-12-29T14:30:32.405994+01:00"
 }

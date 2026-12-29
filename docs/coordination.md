@@ -47,6 +47,12 @@ think it is coordinated.
 - **One roady version per project at a time.** Releases before the M1 fixes
   use a different lock protocol.
 
+## A claim that ran out
+
+The last holder can still `roady task complete` or `submit` it in one step, as
+long as nobody has claimed or moved the task since. For anything else, start it
+again.
+
 ## Waiting for review
 
 Finished work that somebody has to read is neither in progress nor done:

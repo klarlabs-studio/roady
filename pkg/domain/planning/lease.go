@@ -164,8 +164,18 @@ func (s *ExecutionState) ExpiredClaims(now time.Time) []string {
 	return ids
 }
 
-// ReleaseClaim returns an in-progress task to pending, unowned and without
-// a lease. Evidence and check history stay.
+// LapsedClaim reports whether holder's claim on taskID ran out and nobody has
+// claimed or moved the task since: whether it was released meanwhile or not,
+// the run-out lease is still on it. Whoever held it may finish the work.
+func (s *ExecutionState) LapsedClaim(taskID, holder, session string, now time.Time) bool {
+	r, ok := s.TaskStates[taskID]
+	return ok && (r.Status == StatusInProgress || r.Status == StatusPending) &&
+		r.Lease.Expired(now) && r.Lease.HeldBy(holder, session)
+}
+
+// ReleaseClaim returns an in-progress task to pending and unowned. The run-out
+// lease stays as the record of who held it last (LapsedClaim) until someone
+// claims or moves the task. Evidence and check history stay.
 func (s *ExecutionState) ReleaseClaim(taskID string) {
 	result, ok := s.TaskStates[taskID]
 	if !ok {
@@ -173,7 +183,6 @@ func (s *ExecutionState) ReleaseClaim(taskID string) {
 	}
 	result.Status = StatusPending
 	result.Owner = ""
-	result.Lease = nil
 	s.TaskStates[taskID] = result
 	s.UpdatedAt = time.Now()
 }

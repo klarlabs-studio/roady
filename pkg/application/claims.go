@@ -63,6 +63,14 @@ func (s *TaskService) claimant(actor string) project.Claimant {
 	return project.Claimant{Name: actor, Session: s.claimSession(actor), Override: s.claimOverride != ""}
 }
 
+// finisher is the claimant of a move that ends the work: it is also open to
+// whoever held a claim that ran out, while nobody has taken the task since.
+func (s *TaskService) finisher(actor string) project.Claimant {
+	who := s.claimant(actor)
+	who.FinishLapsed = who.Name != ""
+	return who
+}
+
 // claimHolder is the holder of taskID's claim, if it is in progress under
 // one; read for the audit record of an override.
 func (s *TaskService) claimHolder(taskID string) string {

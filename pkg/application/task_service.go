@@ -94,7 +94,7 @@ func (s *TaskService) TransitionTask(taskID string, event string, actor string, 
 
 	case "complete":
 		holder := s.claimHolder(taskID)
-		unlocked, err := s.coordinator.CompleteTaskAs(ctx, taskID, evidence, s.claimant(actor))
+		unlocked, err := s.coordinator.CompleteTaskAs(ctx, taskID, evidence, s.finisher(actor))
 		if err != nil {
 			return s.mapCoordinatorError(err, event)
 		}

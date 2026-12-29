@@ -24,7 +24,7 @@ func (c *Coordinator) SubmitTask(ctx context.Context, taskID, ref string, who Cl
 	if err := who.Check(state, taskID); err != nil {
 		return "", err
 	}
-	if status := state.GetTaskStatus(taskID); status != planning.StatusInProgress {
+	if status := state.GetTaskStatus(taskID); status != planning.StatusInProgress && !who.lapsed(state, taskID) {
 		return "", &TransitionError{TaskID: taskID, FromStatus: string(status), ToStatus: string(planning.BoardInReview), Event: "submit"}
 	}
 

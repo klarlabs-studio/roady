@@ -16,6 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The last holder of a claim that ran out can `complete` or `submit` the task
+  in one step while nobody else has claimed or moved it since (#189). Claims
+  nobody works on still end.
+
 - `roady git sync` reads a `[roady:<task>]` mark on a line of its own in the
   commit body, also after a squash merge (#188). A mark it finds but does not
   count, because it is quoted or in a revert, is named with the commit and the
