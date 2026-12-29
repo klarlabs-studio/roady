@@ -24,6 +24,7 @@ var (
 	// marksOnly is a line that holds marks and nothing else.
 	marksOnly     = regexp.MustCompile(`^(?:\[roady:[^\]\s]+\]\s*)+$`)
 	quotedInTicks = regexp.MustCompile("`[^`]*`")
+	fenceRun      = regexp.MustCompile("^(?:`{3,}|~{3,})")
 	revertSubject = regexp.MustCompile(`^(?:Revert "|(?i:revert)(?:\([^)]*\))?!?:)`)
 )
 
@@ -53,6 +54,9 @@ func (m Message) marks() []Mark {
 
 // isRevert tells a message that takes work back, which quotes its marks.
 func isRevert(subject, body string) bool {
+	if strings.HasPrefix(subject, `Reapply "`) {
+		return false // it brings reverted work back, though its body says "reverts"
+	}
 	return revertSubject.MatchString(subject) || strings.Contains(body, "This reverts commit ")
 }
 
@@ -86,12 +90,8 @@ func bodyMarks(body string) []Mark {
 	fence := ""
 	for line := range strings.SplitSeq(body, "\n") {
 		text := strings.TrimSpace(line)
-		if opener := fenceOf(text); opener != "" && (fence == "" || fence == opener) {
-			if fence == "" {
-				fence = opener
-			} else {
-				fence = ""
-			}
+		var isFence bool
+		if fence, isFence = fenceAfter(fence, text); isFence {
 			continue
 		}
 		reason := ""
@@ -106,15 +106,24 @@ func bodyMarks(body string) []Mark {
 	return marks
 }
 
-// fenceOf returns the fence a line opens or closes. Backticks that close on
-// the same line are code in the text, not a fence.
-func fenceOf(text string) string {
-	for _, fence := range []string{"```", "~~~"} {
-		if rest, ok := strings.CutPrefix(text, fence); ok && !strings.Contains(rest, "```") {
-			return fence
+// fenceAfter returns the fence still open after line, given the one open before
+// it, and whether the line is a fence itself. A fence is closed by one of the
+// same character, at least as long, with nothing after it.
+func fenceAfter(open, line string) (string, bool) {
+	fence := fenceRun.FindString(line)
+	switch rest := line[len(fence):]; {
+	case fence == "":
+		return open, false
+	case open == "":
+		// Backticks that close on the same line are code in the text.
+		if fence[0] == '`' && strings.Contains(rest, "`") {
+			return "", false
 		}
+		return fence, true
+	case strings.HasPrefix(fence, open) && rest == "":
+		return "", true
 	}
-	return ""
+	return open, false
 }
 
 func isIndentedCode(line string) bool {

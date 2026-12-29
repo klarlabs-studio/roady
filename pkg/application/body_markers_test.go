@@ -12,6 +12,7 @@ import (
 func TestSyncReadsAMarkOnItsOwnLine(t *testing.T) {
 	for name, message := range map[string][]string{
 		"ordinary commit":  {"fix: something", "Why.\n\n[roady:t1] [roady:t2]\n\nFixes #12"},
+		"reapplied":        {`Reapply "feat: both"`, "This reverts commit 1111111.\n\n[roady:t1]\n[roady:t2]"},
 		"beside a trailer": {"fix: something", "[roady:t1]\n[roady:t2]\nFixes #12"},
 		"squashed pull request": {"Add both (#7)",
 			"* feat: one\n\nWhy.\n\n[roady:t1]\n\n* feat: two\n\n[roady:t2]\n\n---------\n\nCo-authored-by: a <a@b>"},
@@ -39,17 +40,19 @@ func TestSyncReadsAMarkOnItsOwnLine(t *testing.T) {
 // reason, so nobody takes the commit to have none.
 func TestSyncSaysWhyAMarkDoesNotCount(t *testing.T) {
 	for name, tc := range map[string]struct{ subject, body, reason string }{
-		"running text":    {"docs: marks", "Write [roady:t1] in the subject.", "quoted in running text"},
-		"a list":          {"docs: marks", "Left over:\n- [roady:t1]", "quoted in running text"},
-		"a quote":         {"docs: marks", "> [roady:t1]", "quoted in running text"},
-		"indented":        {"docs: marks", "Example:\n\n    [roady:t1]", "in a code block"},
-		"one-line fence":  {"docs: marks", "```x```\n\nsee [roady:t1]", "quoted in running text"},
-		"fenced":          {"docs: marks", "```\n[roady:t1]\n\n```", "in a code block"},
-		"backticks":       {"docs: say where `[roady:t1]` goes", "", "in a code block"},
-		"revert":          {`Revert "feat: one [roady:t1]"`, "This reverts commit 1111111.\n\n[roady:t1]", "in a revert"},
-		"revert: prefix":  {"revert: one", "[roady:t1]", "in a revert"},
-		"reworded revert": {"take one back", "This reverts commit 1111111.\n\n[roady:t1]", "in a revert"},
-		"revert squashed": {"Tidy (#7)", "* Revert \"one [roady:t1]\"\n\n[roady:t1]\n\n* two", "in a revert"},
+		"running text":            {"docs: marks", "Write [roady:t1] in the subject.", "quoted in running text"},
+		"a list":                  {"docs: marks", "Left over:\n- [roady:t1]", "quoted in running text"},
+		"a quote":                 {"docs: marks", "> [roady:t1]", "quoted in running text"},
+		"indented":                {"docs: marks", "Example:\n\n    [roady:t1]", "in a code block"},
+		"one-line fence":          {"docs: marks", "```x```\n\nsee [roady:t1]", "quoted in running text"},
+		"a fence inside a fence":  {"docs: marks", "````\n```\n[roady:t1]\n```\n````", "in a code block"},
+		"a fence with a language": {"docs: marks", "```\n```sh\n[roady:t1]\n```", "in a code block"},
+		"fenced":                  {"docs: marks", "```\n[roady:t1]\n\n```", "in a code block"},
+		"backticks":               {"docs: say where `[roady:t1]` goes", "", "in a code block"},
+		"revert":                  {`Revert "feat: one [roady:t1]"`, "This reverts commit 1111111.\n\n[roady:t1]", "in a revert"},
+		"revert: prefix":          {"revert: one", "[roady:t1]", "in a revert"},
+		"reworded revert":         {"take one back", "This reverts commit 1111111.\n\n[roady:t1]", "in a revert"},
+		"revert squashed":         {"Tidy (#7)", "* Revert \"one [roady:t1]\"\n\n[roady:t1]\n\n* two", "in a revert"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			git := branchWithTwoTasks(t)
