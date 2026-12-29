@@ -613,7 +613,7 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 			bool(args.Blocked) && !view.Blocked,
 			bool(args.Active) && view.Status != planning.BoardInProgress,
 			!statusFilters.Match(view),
-			len(priorityFilters) > 0 && !containsPriority(priorityFilters, t.Priority):
+			len(priorityFilters) > 0 && !containsPriority(priorityFilters, t.ChosenPriority()):
 			continue
 		}
 		filtered = append(filtered, t)
@@ -663,7 +663,7 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 				ID:        t.ID,
 				Title:     t.Title,
 				Status:    string(view.Status),
-				Priority:  string(t.Priority),
+				Priority:  string(t.ChosenPriority()),
 				Owner:     state.TaskStates[t.ID].Owner,
 				DueDate:   t.DueDate,
 				DueStatus: board.DueStatus(t, now),
@@ -719,7 +719,11 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 	if labels.Active() || args.Due != "" || statusFilters.Active() || len(priorityFilters) > 0 || bool(args.Ready) || bool(args.Blocked) || bool(args.Active) {
 		statusStr += fmt.Sprintf("\n\nFiltered Tasks: %d", matching)
 		for _, t := range filtered {
-			statusStr += fmt.Sprintf("\n- [%s] %s (%s)", board.View(t).Word(), t.QuotedTitle(), t.Priority)
+			priority := string(t.ChosenPriority())
+			if priority == "" {
+				priority = "no priority"
+			}
+			statusStr += fmt.Sprintf("\n- [%s] %s (%s)", board.View(t).Word(), t.QuotedTitle(), priority)
 			if l := planning.FormatLabels(t.Labels); l != "" {
 				statusStr += " " + l
 			}

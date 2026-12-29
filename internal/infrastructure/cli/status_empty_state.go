@@ -9,6 +9,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
+// planHint names the ways to a plan.
+const planHint = "Record it with `roady capture`, add tasks one by one with `roady add`, take over issues with " +
+	"`roady import github`, or run `roady plan generate` (--ai prints a prompt; roady calls no model)."
+
 // emptyStateStep represents a remaining onboarding step. The first stage that
 // applies is what the user is told to run next. Stages are listed in order.
 type emptyStateStep struct {
@@ -81,7 +85,7 @@ func emptyStateHintForProject(root, base, project string) (emptyStateStep, bool)
 			Stage:   "no-plan",
 			Reason:  "Spec exists but no plan has been generated.",
 			Command: "roady plan generate",
-			Hint:    "Add --ai if your AI provider is configured.",
+			Hint:    planHint,
 		}, true
 	}
 

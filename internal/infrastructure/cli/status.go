@@ -237,7 +237,7 @@ func statusItem(t planning.Task, board *planning.Board, state *planning.Executio
 		ID:        t.ID,
 		Title:     t.Title,
 		Status:    string(view.Status),
-		Priority:  string(t.Priority),
+		Priority:  string(t.ChosenPriority()),
 		Origin:    string(t.NormalisedOrigin()),
 		DueDate:   t.DueDate,
 		DueStatus: board.DueStatus(t, now),
@@ -255,15 +255,12 @@ func statusItem(t planning.Task, board *planning.Board, state *planning.Executio
 }
 
 func outputStatusText(cmd *cobra.Command, productSpec *spec.ProductSpec, plan *planning.Plan, state *planning.ExecutionState, board *planning.Board, driftCount int, statuses planning.StatusFilter, labels planning.LabelFilter, private privateStatus) error {
-	if productSpec.Version != "" {
-		fmt.Printf("Project: %s (v%s)\n", productSpec.Title, productSpec.Version)
-	} else {
-		fmt.Printf("Project: %s\n", productSpec.Title)
-	}
+	// No version: the one in spec.yaml is not kept up with the releases.
+	fmt.Printf("Project: %s\n", productSpec.Title)
 	fmt.Printf("Spec features: %d\n", len(productSpec.Features))
 
 	if plan == nil {
-		fmt.Println("Plan status: No plan generated yet. Run 'roady plan generate'.")
+		fmt.Println("Plan status: No plan yet. " + planHint)
 		private.print()
 		return nil
 	}
@@ -394,7 +391,7 @@ func printStatusTasks(tasks []planning.Task, board *planning.Board, mark string)
 		if label := t.DueDate.Label(board.DueStatus(t, now)); label != "" {
 			marker += " — " + label
 		}
-		fmt.Printf("%s [%-11s] %-40s (Priority: %s)%s\n", getStatusPrefix(view), view.Word(), t.Title+mark, t.Priority, marker)
+		fmt.Printf("%s [%-11s] %-40s (Priority: %s)%s\n", getStatusPrefix(view), view.Word(), t.Title+mark, priorityWord(t), marker)
 	}
 }
 
@@ -424,7 +421,7 @@ func filterTasks(tasks []planning.Task, board *planning.Board, statuses planning
 			blockedOnly && !view.Blocked,
 			activeOnly && view.Status != planning.BoardInProgress,
 			!statuses.Match(view),
-			len(priorityFilters) > 0 && !containsPriority(priorityFilters, t.Priority):
+			len(priorityFilters) > 0 && !containsPriority(priorityFilters, t.ChosenPriority()):
 			continue
 		}
 		filtered = append(filtered, t)
@@ -461,6 +458,14 @@ func getStatusPrefix(v planning.TaskView) string {
 	default:
 		return "[ ]"
 	}
+}
+
+// priorityWord is the task's priority as status prints it.
+func priorityWord(t planning.Task) string {
+	if p := t.ChosenPriority(); p != "" {
+		return string(p)
+	}
+	return "none"
 }
 
 // containsPriority checks if a priority is in the list
