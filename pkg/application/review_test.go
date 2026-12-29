@@ -1,6 +1,7 @@
 package application_test
 
 import (
+	"os"
 	"os/exec"
 	"slices"
 	"strings"
@@ -270,5 +271,40 @@ func TestReturnToAnUnnamedAgent(t *testing.T) {
 		if l := repo.State.TaskStates["a"].Lease; l == nil || l.Session != "" {
 			t.Errorf("returned by %s: %+v", returner, l)
 		}
+	}
+}
+
+// A return says the work is not done: the commit that was read, or any made
+// before the return, does not complete the task afterwards.
+func TestSyncDoesNotUndoAReturn(t *testing.T) {
+	for _, unclaimed := range []bool{false, true} {
+		g := branchWithTwoTasks(t)
+		g("config", "roady.defaultBranch", "main")
+		g("checkout", "-q", "work")
+		repo, _ := threeTaskService(t)
+		audit := application.NewAuditService(repo)
+		tasks := application.NewTaskService(repo, audit, application.NewPolicyService(repo))
+		svc := application.NewGitService(repo, "", tasks)
+		repo.State.TaskStates["t1"] = planning.TaskResult{Status: planning.StatusBlocked, Owner: "ana",
+			Block: &planning.Block{Kind: planning.BlockReview, By: "ana", At: time.Now()}}
+		must(t, tasks.Return("t1", "ben", "not yet", unclaimed))
+		before := repo.State.GetTaskStatus("t1")
+
+		results, err := svc.SyncMarkers(5)
+		must(t, err)
+		out := strings.Join(results, "\n")
+		if got := repo.State.GetTaskStatus("t1"); got != before || !strings.Contains(out, "returned from review after") {
+			t.Errorf("unclaimed=%v: t1 is %s, was %s\n%s", unclaimed, got, before, out)
+		}
+
+		// Work committed after the return counts as for any task.
+		t.Setenv("GIT_COMMITTER_DATE", time.Now().Add(time.Hour).Format(time.RFC3339))
+		g("commit", "-q", "--allow-empty", "-m", "rework [roady:t1]")
+		_, err = svc.SyncMarkers(5)
+		must(t, err)
+		if got := repo.State.GetTaskStatus("t1"); got != planning.StatusDone {
+			t.Errorf("unclaimed=%v: t1 is %s after the rework", unclaimed, got)
+		}
+		must(t, os.Unsetenv("GIT_COMMITTER_DATE")) // t.Setenv restores it
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/felixgeelhaar/roady/pkg/domain"
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"github.com/felixgeelhaar/roady/pkg/domain/project"
 )
@@ -80,24 +81,34 @@ func (s *TaskService) Return(taskID, actor, reason string, unclaimed bool) error
 	})
 }
 
-// returnedBecause is why a task was last returned from review, "" when it was
-// not, or has been submitted again since.
-func (s *TaskService) returnedBecause(taskID string) string {
+// lastReturn is the latest return of a task from review that it has not been
+// completed since.
+func (s *TaskService) lastReturn(taskID string) (domain.Event, bool) {
 	events, err := s.repo.LoadEvents()
 	if err != nil {
-		return ""
+		return domain.Event{}, false
 	}
-	why := ""
+	var last domain.Event
+	found := false
 	for _, e := range events {
 		if e.Action != "task.transition" || metaString(e.Metadata, "task_id") != taskID {
 			continue
 		}
 		switch metaString(e.Metadata, "event") {
 		case "return":
-			why = fmt.Sprintf("%s (%s)", metaString(e.Metadata, "reason"), e.Actor)
-		case "submit", "complete":
-			why = ""
+			last, found = e, true
+		case "complete":
+			found = false
 		}
 	}
-	return why
+	return last, found
+}
+
+// returnedBecause is why the task was last returned from review, or "".
+func (s *TaskService) returnedBecause(taskID string) string {
+	e, ok := s.lastReturn(taskID)
+	if !ok {
+		return ""
+	}
+	return fmt.Sprintf("%s (%s)", metaString(e.Metadata, "reason"), e.Actor)
 }

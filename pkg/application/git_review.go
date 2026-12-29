@@ -121,6 +121,21 @@ func (s *GitService) merged(hash, branch string) (bool, error) {
 	return false, fmt.Errorf("git could not tell whether %s is merged into %s: %w", hash[:8], branch, err)
 }
 
+// predatesReturn reports whether hash is work a reader has sent back: the task
+// was returned from review, and the commit is no newer than that.
+func (s *GitService) predatesReturn(taskID, hash string) bool {
+	returned, ok := s.taskSvc.lastReturn(taskID)
+	if !ok {
+		return false
+	}
+	out, err := runGitIn(s.root, "show", "-s", "--format=%cI", hash, "--")
+	if err != nil {
+		return true // without its date it cannot be called new work
+	}
+	at, err := time.Parse(time.RFC3339, strings.TrimSpace(out))
+	return err != nil || !at.After(returned.Timestamp)
+}
+
 // syncReviewed applies a mark to a task in review and says in one line what
 // happened.
 func (s *GitService) syncReviewed(taskID, hash string, gate reviewGate) string {
