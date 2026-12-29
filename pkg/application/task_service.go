@@ -21,6 +21,16 @@ type TaskService struct {
 	// claimOverride is a person's reason for moving a task someone else
 	// holds; set through OverridingClaim, CLI only.
 	claimOverride string
+	// sawMerge lets automation complete a task in review (completingMerged).
+	sawMerge bool
+}
+
+// completingMerged returns a service for git sync to complete reviewed work it
+// has found merged.
+func (s *TaskService) completingMerged() *TaskService {
+	c := *s
+	c.sawMerge = true
+	return &c
 }
 
 // OverridingClaim returns a service whose complete, block and stop act on a
@@ -44,6 +54,9 @@ func NewTaskService(repo domain.WorkspaceRepository, audit domain.AuditLogger, p
 func (s *TaskService) TransitionTask(taskID string, event string, actor string, evidence string) error {
 	if err := refusePrivateText(s.repo, actor, evidence, s.claimOverride); err != nil {
 		return err
+	}
+	if planning.IsReturnNote(evidence) {
+		return errReturnNote
 	}
 	ctx := context.Background()
 

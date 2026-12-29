@@ -264,6 +264,10 @@ type Claimant struct {
 	// FinishLapsed allows the move to the last holder of a claim that ran
 	// out, as long as nobody has claimed the task since.
 	FinishLapsed bool
+	// CompletesReview allows completing a task in review: a person or agent
+	// saying so, or git sync that has seen the work merged. Automation that
+	// has not looked must not, also when the task was submitted a moment ago.
+	CompletesReview bool
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 }
@@ -305,7 +309,7 @@ func (c *Coordinator) finishesLapsed(plan *planning.Plan, state *planning.Execut
 // CompleteTask completes a task and returns newly unlocked task IDs, without
 // checking who holds its claim.
 func (c *Coordinator) CompleteTask(ctx context.Context, taskID, evidence string) ([]string, error) {
-	return c.CompleteTaskAs(ctx, taskID, evidence, Claimant{})
+	return c.CompleteTaskAs(ctx, taskID, evidence, Claimant{CompletesReview: true})
 }
 
 // CompleteTaskAs completes a task for who, who must hold its live claim
@@ -343,6 +347,9 @@ func (c *Coordinator) CompleteTaskAs(ctx context.Context, taskID, evidence strin
 	// whoever read it, or who finished it.
 	currentStatus := state.GetTaskStatus(taskID)
 	_, inReview := state.Review(taskID)
+	if inReview && !who.CompletesReview {
+		return nil, &planning.InReviewError{TaskID: taskID}
+	}
 	lapsed := c.finishesLapsed(plan, state, *task, who)
 	if !inReview && !lapsed && !currentStatus.CanTransitionWith("complete") {
 		return nil, &TransitionError{

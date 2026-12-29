@@ -35,6 +35,11 @@ func (e *InReviewError) Error() string {
 // shares, and every release keeps evidence through every move of a task.
 const returnPrefix = "Returned from review at "
 
+// IsReturnNote reports whether text reads as the note of a return.
+func IsReturnNote(text string) bool {
+	return strings.HasPrefix(strings.TrimSpace(text), returnPrefix)
+}
+
 // ReturnNote is the evidence of a return.
 func ReturnNote(at time.Time, by, reason string) string {
 	return fmt.Sprintf("%s%s by %s: %s", returnPrefix, at.UTC().Format(time.RFC3339Nano), by, strings.Join(strings.Fields(reason), " "))

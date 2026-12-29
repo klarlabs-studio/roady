@@ -437,3 +437,54 @@ func TestSyncLinksAnOldCommitToFinishedReturnedWork(t *testing.T) {
 		t.Errorf("%v\n%s", repo.State.TaskStates["t1"].Evidence, out)
 	}
 }
+
+// reviewedMeanwhile puts t1 in review on the given look at the state, as a
+// submit from another process would while sync runs.
+type reviewedMeanwhile struct {
+	*MockRepo
+	after *int
+}
+
+func (r reviewedMeanwhile) LoadState() (*planning.ExecutionState, error) {
+	if *r.after--; *r.after == 0 {
+		r.State.TaskStates["t1"] = planning.TaskResult{Status: planning.StatusBlocked,
+			Block: &planning.Block{Kind: planning.BlockReview, By: "ana", At: time.Now().Add(-time.Hour)}}
+	}
+	return r.MockRepo.LoadState()
+}
+
+// Whenever a task is submitted while sync runs, an unmerged commit does not
+// complete it.
+func TestSyncDoesNotCompleteWhatIsSubmittedWhileItRuns(t *testing.T) {
+	for after := 1; after <= 12; after++ {
+		g := branchWithTwoTasks(t)
+		g("config", "roady.defaultBranch", "main")
+		g("checkout", "-q", "work")
+		g("commit", "-q", "--allow-empty", "-m", "more [roady:t1]")
+		mock, _ := threeTaskService(t)
+		mock.State.TaskStates["t1"] = planning.TaskResult{Status: planning.StatusInProgress, Owner: "ana"}
+		n := after
+		repo := reviewedMeanwhile{mock, &n}
+		audit := application.NewAuditService(repo)
+		svc := application.NewGitService(repo, "", application.NewTaskService(repo, audit, application.NewPolicyService(repo)))
+		_, err := svc.SyncMarkers(1)
+		must(t, err)
+		// Submitted before sync was done with it, it stays in review.
+		if n <= 0 && mock.State.GetTaskStatus("t1") == planning.StatusDone {
+			t.Errorf("after %d: %+v", after, mock.State.TaskStates["t1"])
+		}
+	}
+}
+
+// A reference cannot pass for the note of a return.
+func TestAReferenceIsNoReturnNote(t *testing.T) {
+	_, svc := reviewProject(t)
+	must(t, svc.TransitionTask("a", "start", "ana", ""))
+	fake := planning.ReturnNote(time.Now().Add(time.Hour), "ben", "no")
+	if err := svc.Submit("a", "ana", fake); err == nil {
+		t.Error("submitted")
+	}
+	if err := svc.TransitionTask("a", "complete", "ana", fake); err == nil {
+		t.Error("completed")
+	}
+}

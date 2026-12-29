@@ -12,10 +12,17 @@ import (
 	"github.com/felixgeelhaar/roady/pkg/domain/project"
 )
 
+// errReturnNote keeps what a caller passes from standing in for the record of
+// a return, which shares the evidence with it.
+var errReturnNote = errors.New("evidence and references are commits or links; only `roady task return` notes a return")
+
 // Submit puts the actor's finished work up for review. ref is the commit or
 // pull request to read, if any.
 func (s *TaskService) Submit(taskID, actor, ref string) error {
 	ref = strings.TrimSpace(ref)
+	if planning.IsReturnNote(ref) {
+		return errReturnNote
+	}
 	// Other agents read it in their brief: a second line would pass as roady's.
 	if strings.ContainsFunc(ref, func(r rune) bool { return unicode.IsControl(r) || r == '\u2028' || r == '\u2029' }) {
 		return errors.New("the reference is a commit or a link, on one line")

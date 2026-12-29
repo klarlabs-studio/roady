@@ -101,16 +101,20 @@ func messageOf(lines []string) Message {
 // commit's text has its items on neighbouring lines and is left in the body.
 func gitHubSquashMessages(body string) []Message {
 	var folded []Message
+	fence := "" // open in the text of the entry before
 	for i, paragraph := range strings.Split(strings.Trim(body, "\n"), "\n\n") {
 		text, ok := strings.CutPrefix(strings.Trim(paragraph, "\n"), "* ")
 		switch {
-		case ok && !strings.Contains(text, "\n* "):
+		case ok && fence == "" && !strings.Contains(text, "\n* "):
 			folded = append(folded, Message{Subject: strings.Join(strings.Fields(text), " ")})
 		case i == 0:
 			return nil
 		default:
 			last := &folded[len(folded)-1]
 			last.Body = strings.TrimPrefix(last.Body+"\n\n"+paragraph, "\n\n")
+			for line := range strings.SplitSeq(paragraph, "\n") {
+				fence, _ = fenceAfter(fence, strings.TrimSpace(line))
+			}
 		}
 	}
 	if len(folded) < 2 {

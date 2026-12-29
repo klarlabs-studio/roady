@@ -112,3 +112,23 @@ func TestFilesOf032AndTheReviewBlock(t *testing.T) {
 		t.Errorf("%+v", after)
 	}
 }
+
+func TestStatusLimitHoldsForTheReviewList(t *testing.T) {
+	_, cleanup := withPlainTempDir(t)
+	defer cleanup()
+	t.Setenv("ROADY_USER", "ana")
+	for _, args := range [][]string{{"init", "limit"}, {"add", "One", "--id", "task-1", "--label", "bug", "-p", "high", "--accept"},
+		{"add", "Two", "--id", "task-2", "--label", "bug", "-p", "high", "--accept"}, {"plan", "approve"},
+		{"task", "start", "task-1"}, {"task", "submit", "task-1"}, {"task", "start", "task-2"}, {"task", "submit", "task-2"}} {
+		resetStatusFlags()
+		submitRef, submitOverride = "", ""
+		if out, err := runRoady(t, "", args...); err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+	}
+	resetStatusFlags()
+	out, err := runRoady(t, "", "status", "--limit", "1")
+	if err != nil || strings.Count(out, "(finished by ana") != 1 || !strings.Contains(out, "1 more") {
+		t.Errorf("%v\n%s", err, out)
+	}
+}

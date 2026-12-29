@@ -343,11 +343,17 @@ func outputStatusText(cmd *cobra.Command, productSpec *spec.ProductSpec, plan *p
 // them and what to read.
 func printInReview(plan *planning.Plan, state *planning.ExecutionState) {
 	header := "\nIn review\n----------------\n"
+	shown, cut := 0, 0
 	for _, t := range plan.Tasks {
 		review, ok := state.Review(t.ID)
 		if !ok {
 			continue
 		}
+		if statusLimit > 0 && shown == statusLimit {
+			cut++
+			continue
+		}
+		shown++
 		fmt.Print(header)
 		header = ""
 		ref := ""
@@ -355,6 +361,9 @@ func printInReview(plan *planning.Plan, state *planning.ExecutionState) {
 			ref = "; read " + review.Detail
 		}
 		fmt.Printf("%s — %s (finished by %s%s)\n", t.ID, t.Title, review.By, ref)
+	}
+	if cut > 0 {
+		fmt.Printf("and %d more\n", cut)
 	}
 }
 

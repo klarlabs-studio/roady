@@ -21,9 +21,11 @@ const (
 
 var (
 	markPattern = regexp.MustCompile(`\[roady:([^\]\s]+)\]`)
+	// revertLine is what git writes into a revert.
+	revertLine = regexp.MustCompile(`(?m)^This reverts commit [0-9a-f]{7,}`)
 	// marksOnly is a line that holds marks and nothing else.
 	marksOnly     = regexp.MustCompile(`^(?:\[roady:[^\]\s]+\]\s*)+$`)
-	quotedInTicks = regexp.MustCompile("`[^`]*`")
+	quotedInTicks = regexp.MustCompile("`+[^`]+`+")
 	fenceRun      = regexp.MustCompile("^(?:`{3,}|~{3,})")
 	revertSubject = regexp.MustCompile(`^(?:Revert "|(?i:revert)(?:\([^)]*\))?!?:)`)
 )
@@ -57,7 +59,7 @@ func isRevert(subject, body string) bool {
 	if strings.HasPrefix(subject, `Reapply "`) {
 		return false // it brings reverted work back, though its body says "reverts"
 	}
-	return revertSubject.MatchString(subject) || strings.Contains(body, "This reverts commit ")
+	return revertSubject.MatchString(subject) || revertLine.MatchString(body)
 }
 
 func ignoreAll(marks []Mark, reason string) []Mark {
@@ -77,7 +79,7 @@ func marksIn(text, ignored string) []Mark {
 
 // subjectMarks counts every mark of a subject except one in backticks.
 func subjectMarks(subject string) []Mark {
-	marks := marksIn(quotedInTicks.ReplaceAllString(subject, ""), "")
+	marks := marksIn(quotedInTicks.ReplaceAllString(subject, " "), "")
 	for _, quoted := range quotedInTicks.FindAllString(subject, -1) {
 		marks = append(marks, marksIn(quoted, inCode)...)
 	}

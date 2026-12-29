@@ -189,6 +189,8 @@ func (s *GitService) syncReviewed(taskID, hash string, gate reviewGate) string {
 	switch {
 	case gate.err != nil:
 		return wait(gate.err.Error())
+	case gate.ref == "":
+		return wait("it was submitted while sync ran; run `roady git sync` again")
 	case gate.unmerged[taskID]:
 		return wait("work with its mark is not merged into " + gate.branch)
 	}
@@ -203,7 +205,7 @@ func (s *GitService) syncReviewed(taskID, hash string, gate reviewGate) string {
 	} else if old {
 		return wait("it was merged before the task was submitted; `roady task complete` takes it as done")
 	}
-	if err := s.taskSvc.TransitionTask(taskID, "complete", "git-automation", ""); err != nil {
+	if err := s.taskSvc.completingMerged().TransitionTask(taskID, "complete", "git-automation", ""); err != nil {
 		return wait(err.Error())
 	}
 	return fmt.Sprintf("Task %s: completed via %s (merged into %s)", taskID, hash[:8], gate.branch)
