@@ -5,8 +5,9 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
+	"unicode"
 
-	"github.com/felixgeelhaar/roady/pkg/domain"
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"github.com/felixgeelhaar/roady/pkg/domain/project"
 )
@@ -15,6 +16,10 @@ import (
 // pull request to read, if any.
 func (s *TaskService) Submit(taskID, actor, ref string) error {
 	ref = strings.TrimSpace(ref)
+	// Other agents read it in their brief: a second line would pass as roady's.
+	if strings.ContainsFunc(ref, func(r rune) bool { return unicode.IsControl(r) || r == '\u2028' || r == '\u2029' }) {
+		return errors.New("the reference is a commit or a link, on one line")
+	}
 	if err := refusePrivateText(s.repo, actor, ref, s.claimOverride); err != nil {
 		return err
 	}
@@ -49,7 +54,8 @@ func (s *TaskService) Return(taskID, actor, reason string, unclaimed bool) error
 		return err
 	}
 	review, inReview := state.Review(taskID)
-	opt := project.ReturnOptions{Unclaimed: unclaimed, TTL: s.leaseTTL()}
+	note := planning.ReturnNote(time.Now(), actor, reason)
+	opt := project.ReturnOptions{Unclaimed: unclaimed, TTL: s.leaseTTL(), Note: note}
 	if inReview && !unclaimed {
 		// Taking it back counts against the finisher's limit, as a start does.
 		if s.policy != nil {
@@ -77,38 +83,7 @@ func (s *TaskService) Return(taskID, actor, reason string, unclaimed bool) error
 		"status":      string(status),
 		"reason":      reason,
 		"unclaimed":   unclaimed,
+		"evidence":    note, // so a rebuild of the state keeps it
 		"finished_by": finisher,
 	})
-}
-
-// lastReturn is the latest return of a task from review that it has not been
-// completed since.
-func (s *TaskService) lastReturn(taskID string) (domain.Event, bool, error) {
-	events, err := s.repo.LoadEvents()
-	if err != nil {
-		return domain.Event{}, false, fmt.Errorf("read the log: %w", err)
-	}
-	var last domain.Event
-	found := false
-	for _, e := range events {
-		if e.Action != "task.transition" || metaString(e.Metadata, "task_id") != taskID {
-			continue
-		}
-		switch metaString(e.Metadata, "event") {
-		case "return":
-			last, found = e, true
-		case "complete":
-			found = false
-		}
-	}
-	return last, found, nil
-}
-
-// returnedBecause is why the task was last returned from review, or "".
-func (s *TaskService) returnedBecause(taskID string) string {
-	e, ok, err := s.lastReturn(taskID)
-	if err != nil || !ok {
-		return ""
-	}
-	return fmt.Sprintf("%s (%s)", metaString(e.Metadata, "reason"), e.Actor)
 }

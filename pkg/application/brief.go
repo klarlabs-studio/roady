@@ -244,7 +244,7 @@ func (s *TaskService) BriefWithDueOrder(ctx context.Context, owner string, sortD
 			}
 			if brief.Mode == "active" {
 				brief.Claim = state.TaskStates[focus.ID].Lease
-				brief.Returned = s.returnedBecause(focus.ID)
+				brief.Returned = returnedBecause(state.TaskStates[focus.ID])
 			}
 		}
 		brief.Rules = []string{
@@ -341,7 +341,7 @@ func (b *TaskBrief) Render() string {
 		if r.Private {
 			id += " (private: keep it out of commits and pull requests)"
 		}
-		out += fmt.Sprintf("- in review, not yours to start: %s (finished by %s%s)\n", id, r.By, optional(", read ", r.Ref))
+		out += fmt.Sprintf("- in review, not yours to start: %s (finished by %s%s)\n", id, r.By, optional(", read ", truncateRunes(r.Ref, briefRefLimit)))
 	}
 	if n := len(b.NeedsDecision); n > 0 {
 		out += fmt.Sprintf("- %d task(s) wait on a person's decision (spec-conflict / cannot-complete); see `roady status`\n", n)
@@ -480,6 +480,17 @@ func (b *TaskBrief) render() string {
 	}
 	return w.String()
 }
+
+// returnedBecause is the note of the last return of a task still to be done.
+func returnedBecause(r planning.TaskResult) string {
+	_, by, reason, ok := r.LastReturn()
+	if !ok || r.CompletedAt != nil {
+		return ""
+	}
+	return fmt.Sprintf("%s (%s)", truncateRunes(reason, briefWhyLimit), by)
+}
+
+const briefRefLimit = 200
 
 // briefReviews is how many tasks in review the brief names.
 const briefReviews = 5

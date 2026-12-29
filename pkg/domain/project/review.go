@@ -32,6 +32,8 @@ func (c *Coordinator) SubmitTask(ctx context.Context, taskID, ref string, who Cl
 	if finisher == "" {
 		finisher = who.Name
 	}
+	// A claim released in the meantime took the owner with it.
+	state.SetTaskOwner(taskID, finisher)
 	state.SetTaskStatus(taskID, planning.StatusBlocked)
 	result := state.TaskStates[taskID]
 	result.Block = &planning.Block{Kind: planning.BlockReview, By: finisher, At: time.Now(), Detail: ref}
@@ -50,6 +52,8 @@ type ReturnOptions struct {
 	// Session and TTL shape that claim.
 	Session string
 	TTL     time.Duration
+	// Note goes into the evidence, in the same save (planning.ReturnNote).
+	Note string
 }
 
 // ReturnTask hands a task in review back and returns who had finished it.
@@ -74,6 +78,9 @@ func (c *Coordinator) ReturnTask(ctx context.Context, taskID string, opt ReturnO
 		state.SetTaskStatus(taskID, planning.StatusInProgress)
 		state.SetTaskOwner(taskID, review.By)
 		state.Claim(taskID, review.By, opt.Session, opt.TTL, time.Now())
+	}
+	if opt.Note != "" {
+		state.AddEvidence(taskID, opt.Note)
 	}
 	return review.By, c.stateRepo.Save(ctx, state)
 }

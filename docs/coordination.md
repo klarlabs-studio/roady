@@ -78,7 +78,8 @@ Over MCP these are the `roady_task` actions `submit` (`ref`), `complete` and
   or when neither says, it links the commit, leaves the task in review and says
   why. It reads the commits of the checkout, so run it where the merge has
   arrived. After a `return`, a commit made before it completes nothing; newer
-  ones count as for any task in progress. A commit that was on the default branch before the task was
+  ones count as for any task in progress. The return and its reason are noted in
+  the task's evidence, so every worktree sees them. A commit that was on the default branch before the task was
   submitted does not complete it, and a fast-forward merge keeps the old dates
   and reads that way: use `task complete` then. A task still in progress is
   completed by its mark on any branch.

@@ -47,8 +47,8 @@ func (s *GitService) SyncMarkers(n int) ([]string, error) {
 				results = append(results, s.syncReviewed(id, commit.Hash, gate))
 				continue
 			}
-			if s.predatesReturn(id, commit.Hash) {
-				results = append(results, fmt.Sprintf("Task %s: not completed: it was returned from review after %s was committed", id, commit.Hash[:8]))
+			if why := s.sentBack(id, commit.Hash); why != "" {
+				results = append(results, fmt.Sprintf("Task %s: not completed: %s", id, why))
 				continue
 			}
 			results = append(results, s.syncTask(id, commit.Hash))

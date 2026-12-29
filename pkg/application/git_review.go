@@ -148,20 +148,33 @@ func (s *GitService) merged(hash, branch string) (bool, error) {
 	return false, fmt.Errorf("git could not tell whether %s is merged into %s: %w", hash[:8], branch, err)
 }
 
-// predatesReturn reports whether hash is work a reader has sent back: the task
-// was returned from review, and the commit is no newer than that. Where that
-// cannot be told, it is.
-func (s *GitService) predatesReturn(taskID, hash string) bool {
-	returned, ok, err := s.taskSvc.lastReturn(taskID)
-	if err != nil || !ok {
-		return err != nil
+// sentBack says why hash must not complete the task: a reader returned it, and
+// the commit is no newer than that. Where that cannot be told, it says so.
+// "" when the commit may complete it.
+func (s *GitService) sentBack(taskID, hash string) string {
+	state, err := s.repo.LoadState()
+	if err != nil {
+		return "could not tell whether it was returned from review: " + err.Error()
+	}
+	if state == nil {
+		return ""
+	}
+	returned, _, _, ok := state.TaskStates[taskID].LastReturn()
+	if !ok {
+		return ""
 	}
 	out, err := runGitIn(s.root, "show", "-s", "--format=%cI", hash, "--")
 	if err != nil {
-		return true // without its date it cannot be called new work
+		return fmt.Sprintf("could not read the date of %s: %v", hash[:8], err)
 	}
 	at, err := time.Parse(time.RFC3339, strings.TrimSpace(out))
-	return err != nil || !at.After(returned.Timestamp)
+	if err != nil {
+		return fmt.Sprintf("could not read the date of %s: %v", hash[:8], err)
+	}
+	if at.After(returned) {
+		return ""
+	}
+	return fmt.Sprintf("it was returned from review after %s was committed", hash[:8])
 }
 
 // syncReviewed applies a mark to a task in review and says in one line what
@@ -181,8 +194,8 @@ func (s *GitService) syncReviewed(taskID, hash string, gate reviewGate) string {
 	}
 	// An earlier part of the work, merged before, says nothing about what
 	// was submitted.
-	if s.predatesReturn(taskID, hash) {
-		return wait("it was committed before the task was returned")
+	if why := s.sentBack(taskID, hash); why != "" {
+		return wait(why)
 	}
 	review, _ := s.review(taskID)
 	if old, err := s.mergedBefore(hash, gate.ref, review.At); err != nil {
