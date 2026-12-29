@@ -29,7 +29,12 @@ type TaskBrief struct {
 	Ready      int        `json:"ready"`
 	Blocked    int        `json:"blocked"`
 	// Triage is how many tasks wait for a decision.
-	Triage     int                   `json:"triage"`
+	Triage int `json:"triage"`
+	// InReview is finished work that waits to be read: work for a reader, not
+	// for whoever looks for a task.
+	InReview []BriefReview `json:"in_review,omitempty"`
+	// Returned says why the task was handed back from review.
+	Returned   string                `json:"returned,omitempty"`
 	PlanStatus string                `json:"plan_status,omitempty"`
 	Remaining  int                   `json:"remaining"`
 	Rules      []string              `json:"rules,omitempty"`
@@ -91,6 +96,14 @@ type BriefRef struct {
 	waits    bool // for the plan's approval
 }
 
+// BriefReview is a task in review.
+type BriefReview struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	By    string `json:"by,omitempty"`
+	Ref   string `json:"ref,omitempty"`
+}
+
 // briefWhyLimit bounds the description so a brief stays within a small token
 // budget however long the requirement text is.
 const briefWhyLimit = 400
@@ -133,12 +146,15 @@ func (s *TaskService) BriefWithDueOrder(ctx context.Context, owner string, sortD
 		case sum.IsUnlocked:
 			ready = append(ready, sum)
 		}
+		if sum.Status == planning.BoardInReview {
+			brief.InReview = append(brief.InReview, BriefReview{ID: sum.ID, Title: sum.Title, By: sum.ReviewBy, Ref: sum.ReviewRef})
+		}
 		if sum.IsBlocked {
 			brief.Blocked++
 		}
 		if !sum.Status.Closed() {
 			brief.Remaining++
-			if sum.NeedsPlanApproval && sum.Status != planning.BoardInProgress && !plan.ApprovalStatus.IsApproved() {
+			if sum.NeedsPlanApproval && sum.Status != planning.BoardInProgress && sum.Status != planning.BoardInReview && !plan.ApprovalStatus.IsApproved() {
 				brief.PlanHolds++
 			}
 		}
@@ -223,6 +239,7 @@ func (s *TaskService) BriefWithDueOrder(ctx context.Context, owner string, sortD
 			}
 			if brief.Mode == "active" {
 				brief.Claim = state.TaskStates[focus.ID].Lease
+				brief.Returned = s.returnedBecause(focus.ID)
 			}
 		}
 		brief.Rules = []string{
@@ -259,6 +276,7 @@ func (b *TaskBrief) WithPrivate(p *TaskBrief, sortDue bool) *TaskBrief {
 	out.Ready, out.Blocked, out.Remaining, out.Triage = b.Ready, b.Blocked, b.Remaining, b.Triage
 	out.PlanStatus, out.PlanHolds = b.PlanStatus, b.PlanHolds
 	out.PrivateTriage = p.Triage
+	out.InReview = append(append([]BriefReview{}, b.InReview...), p.InReview...)
 	out.NeedsDecision = append(append([]NeedsDecision{}, b.NeedsDecision...), p.NeedsDecision...)
 	candidate := second.Next
 	switch second.Mode {
@@ -309,6 +327,13 @@ func (r *BriefRef) goesBefore(o *BriefRef, sortDue bool) bool {
 // Render formats the brief for injection into an agent's context.
 func (b *TaskBrief) Render() string {
 	out := b.render()
+	for i, r := range b.InReview {
+		if i == briefReviews {
+			out += fmt.Sprintf("- and %d more in review; see `roady status`\n", len(b.InReview)-i)
+			break
+		}
+		out += fmt.Sprintf("- in review, not yours to start: %s (finished by %s%s)\n", r.ID, r.By, optional(", read ", r.Ref))
+	}
 	if n := len(b.NeedsDecision); n > 0 {
 		out += fmt.Sprintf("- %d task(s) wait on a person's decision (spec-conflict / cannot-complete); see `roady status`\n", n)
 	}
@@ -398,6 +423,9 @@ func (b *TaskBrief) render() string {
 		fmt.Fprintf(&w, " (last run %s at %s)", verdict, at)
 	}
 	w.WriteString("\n")
+	if b.Returned != "" {
+		fmt.Fprintf(&w, "Returned from review: %s\n", b.Returned)
+	}
 	if b.Claim != nil {
 		fmt.Fprintf(&w, "Claim: yours until %s; roady next renews it\n", b.Claim.ExpiresAt.Local().Format("15:04"))
 	}
@@ -442,6 +470,16 @@ func (b *TaskBrief) render() string {
 		fmt.Fprintf(&w, "- %s\n", r)
 	}
 	return w.String()
+}
+
+// briefReviews is how many tasks in review the brief names.
+const briefReviews = 5
+
+func optional(prefix, s string) string {
+	if s == "" {
+		return ""
+	}
+	return prefix + s
 }
 
 // ImportedNote goes above the text of an imported issue.

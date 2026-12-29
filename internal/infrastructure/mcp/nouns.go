@@ -35,7 +35,7 @@ type scope struct {
 // It is the one place the surface is declared, so a parity test can hold the
 // CLI and MCP to each other.
 var NounActions = map[string][]string{
-	"roady_task":   {"start", "complete", "block", "unblock", "stop", "reopen", "verify", "check", "dispatch", "list", "renew", "history", "accept"},
+	"roady_task":   {"start", "complete", "block", "unblock", "stop", "reopen", "verify", "check", "dispatch", "list", "renew", "history", "accept", "submit", "return"},
 	"roady_plan":   {"get", "generate", "approve", "reject", "prune", "prioritize", "decompose", "import"},
 	"roady_spec":   {"get", "add", "analyze", "explain", "import", "lock", "review", "validate"},
 	"roady_drift":  {"detect", "accept", "explain", "semantic", "record"},
@@ -71,16 +71,18 @@ func actionError(tool, action string) (any, error) {
 
 // TaskArgs is `roady task <action>`.
 type TaskArgs struct {
-	Action    string   `json:"action" jsonschema:"required,description=start|complete|block|unblock|stop|reopen|verify|check|dispatch|list|renew (keep your claim; starting a task claims it with an expiring lease)|history (what happened to it)|accept (take finished tasks as done without verification; needs the user's confirmation)"`
+	Action    string   `json:"action" jsonschema:"required,description=start|complete|block|unblock|stop|reopen|verify|check|dispatch|list|renew (keep your claim; starting a task claims it with an expiring lease)|history (what happened to it)|submit (your work is finished and waits to be read; ends your claim)|return (hand a task in review back, with a reason)|accept (take finished tasks as done without verification; needs the user's confirmation)"`
 	TaskID    string   `json:"task_id,omitempty" jsonschema:"description=The task (all actions but list and accept)"`
 	TaskIDs   []string `json:"task_ids,omitempty" jsonschema:"description=accept: the finished tasks"`
 	AllDone   bool     `json:"all_done,omitempty" jsonschema:"description=accept: every done task that is not verified or accepted"`
 	Evidence  string   `json:"evidence,omitempty" jsonschema:"description=Proof for complete/verify, e.g. a commit; for block, what is wrong"`
-	Reason    string   `json:"reason,omitempty" jsonschema:"description=block: spec-conflict or cannot-complete when the task cannot be done as specified — say so instead of forcing it done; a person decides. accept: why they are taken as done without verification (required)"`
+	Reason    string   `json:"reason,omitempty" jsonschema:"description=block: spec-conflict or cannot-complete when the task cannot be done as specified — say so instead of forcing it done; a person decides. accept: why they are taken as done without verification (required). return: what is missing (required)"`
+	Ref       string   `json:"ref,omitempty" jsonschema:"description=submit: the commit or pull request to read"`
+	Unclaimed bool     `json:"unclaimed,omitempty" jsonschema:"description=return: put it back into Todo for anybody instead of claiming it for who finished it"`
 	Agent     string   `json:"agent,omitempty" jsonschema:"description=Acting agent; for dispatch, the subagent taking the task"`
 	SessionID string   `json:"session_id,omitempty" jsonschema:"description=Session ID recorded in the audit trail"`
 	DryRun    bool     `json:"dry_run,omitempty" jsonschema:"description=dispatch: build the brief without claiming"`
-	Status    string   `json:"status,omitempty" jsonschema:"description=list: ready (default), open (neither done nor canceled), triage, backlog, todo, in_progress, blocked, done, verified, accepted, unverified, canceled, unassigned or all; several with commas"`
+	Status    string   `json:"status,omitempty" jsonschema:"description=list: ready (default), open (neither done nor canceled), triage, backlog, todo, in_progress, in_review, blocked, done, verified, accepted, unverified, canceled, unassigned or all; several with commas"`
 	Owner     string   `json:"owner,omitempty" jsonschema:"description=list: only this owner's tasks"`
 	Due       string   `json:"due,omitempty" jsonschema:"description=list: upcoming or overdue unfinished tasks"`
 	SortDue   bool     `json:"sort_due,omitempty" jsonschema:"description=list: earliest deadline first; undated tasks last"`
@@ -118,6 +120,8 @@ func (s *Server) handleTask(ctx context.Context, a TaskArgs) (any, error) {
 		return application.RenderHistory(a.TaskID, entries), nil
 	case a.Action == "accept":
 		return s.handleAcceptFinished(ctx, a)
+	case a.Action == "submit", a.Action == "return":
+		return s.handleReview(a)
 	case a.Action == "renew":
 		return s.handleRenewClaim(a)
 	case a.Action == "list":
@@ -126,6 +130,34 @@ func (s *Server) handleTask(ctx context.Context, a TaskArgs) (any, error) {
 			ProjectPath: a.ProjectPath, Project: a.Project})
 	}
 	return actionError("roady_task", a.Action)
+}
+
+// handleReview submits and returns tasks. The actor is named as for the other
+// moves.
+func (s *Server) handleReview(a TaskArgs) (any, error) {
+	svc, err := s.servicesForPath(a.ProjectPath, a.Project)
+	if err != nil {
+		return mcpErrCause("Failed to load project at the given path.", err), nil
+	}
+	actor := a.Agent
+	if actor == "" {
+		actor = "ai-agent"
+	}
+	if a.SessionID != "" || a.Agent != "" {
+		previous := svc.Audit.Provenance()
+		svc.Audit.SetProvenance(previous.WithSession(a.SessionID, a.Agent))
+		defer svc.Audit.SetProvenance(previous)
+	}
+	msg := "is in review"
+	if a.Action == "submit" {
+		err = svc.Task.Submit(a.TaskID, actor, a.Ref)
+	} else {
+		msg, err = "was returned from review", svc.Task.Return(a.TaskID, actor, a.Reason, a.Unclaimed)
+	}
+	if err != nil {
+		return mcpErr(fmt.Sprintf("Failed to %s task '%s': %v", a.Action, a.TaskID, err)), nil
+	}
+	return fmt.Sprintf("Task %s %s", a.TaskID, msg), nil
 }
 
 // --- roady_plan ---------------------------------------------------------------

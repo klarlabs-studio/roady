@@ -6,6 +6,13 @@
 - **Minor** (1.x.0): New optional fields (`omitempty`), new tools, fields deprecated
 - **Major** (x.0.0): Required fields added/removed, tool signatures changed
 
+## v6.2.0 — Waiting for review
+
+**New**: actions `submit` (with `ref`) and `return` (with `reason` and
+`unclaimed`) of `roady_task`. A task can have `status: in_review`, with
+`review_by` and `review_ref`; `counts.in_review` and the snapshot's `in_review`
+list them.
+
 ## v6.1.0 — Merging roady's files
 
 **New**: action `resolve` of `roady_git`, with `prefer` (`ours` or `theirs`)

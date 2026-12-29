@@ -311,7 +311,7 @@ func (s *Server) registerTools() {
 		Handler(s.handleLabel)
 
 	s.tool("roady_task").
-		Description("roady task: start, complete, block, unblock, stop, reopen, verify (re-runs the acceptance check), check (run it and record the result), dispatch (hand to a subagent), list, renew, history (what happened to it), accept (finished tasks without verification; needs the user). start claims the task with a lease that roady_next renews; an unrenewed claim lapses and frees the task.").
+		Description("roady task: start, complete, block, unblock, stop, reopen, verify (re-runs the acceptance check), check (run it and record the result), dispatch (hand to a subagent), list, renew, submit (your finished work waits to be read; ends your claim), return (hand a task in review back), history (what happened to it), accept (finished tasks without verification; needs the user). start claims the task with a lease that roady_next renews; an unrenewed claim lapses and frees the task.").
 		Handler(s.handleTask)
 
 	s.tool("roady_plan").
@@ -654,6 +654,8 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 			BlockedBy []string         `json:"blocked_by,omitempty"`
 			Verified  bool             `json:"verified,omitempty"`
 			Accepted  bool             `json:"accepted,omitempty"`
+			ReviewBy  string           `json:"review_by,omitempty"`
+			ReviewRef string           `json:"review_ref,omitempty"`
 			Labels    []string         `json:"labels,omitempty"`
 			// ImportedFrom marks the title of an issue other people wrote.
 			ImportedFrom string `json:"imported_from,omitempty"`
@@ -662,6 +664,7 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 		tasks := make([]taskOutput, 0, len(filtered))
 		for _, t := range filtered {
 			view := board.View(t)
+			review, _ := state.Review(t.ID)
 			tasks = append(tasks, taskOutput{
 				ID:        t.ID,
 				Title:     t.Title,
@@ -675,6 +678,8 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 				BlockedBy: view.BlockedBy,
 				Verified:  view.Verified,
 				Accepted:  view.Accepted,
+				ReviewBy:  review.By,
+				ReviewRef: review.Detail,
 				Labels:    t.Labels,
 
 				ImportedFrom: t.ImportedFrom(),
@@ -710,9 +715,9 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 	}
 
 	// Text output
-	statusStr := fmt.Sprintf("Tasks: %d total\n- Triage: %d\n- Backlog: %d\n- Todo: %d\n- In Progress: %d\n- Done: %d (%d verified)\n- Canceled: %d\n- Blocked: %d",
+	statusStr := fmt.Sprintf("Tasks: %d total\n- Triage: %d\n- Backlog: %d\n- Todo: %d\n- In Progress: %d\n- In Review: %d\n- Done: %d (%d verified)\n- Canceled: %d\n- Blocked: %d",
 		len(plan.Tasks), counts.By[planning.BoardTriage], counts.By[planning.BoardBacklog], counts.By[planning.BoardTodo],
-		counts.By[planning.BoardInProgress], counts.By[planning.BoardDone], counts.Verified, counts.By[planning.BoardCanceled], counts.Blocked)
+		counts.By[planning.BoardInProgress], counts.By[planning.BoardInReview], counts.By[planning.BoardDone], counts.Verified, counts.By[planning.BoardCanceled], counts.Blocked)
 	if nd := application.RenderNeedsDecisions(application.NeedsDecisions(state)); nd != "" {
 		statusStr += "\n\n" + strings.TrimRight(nd, "\n")
 	}

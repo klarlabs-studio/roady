@@ -47,6 +47,17 @@ func (s *TaskService) TransitionTask(taskID string, event string, actor string, 
 	}
 	ctx := context.Background()
 
+	// A task in review is completed or returned; nothing else moves it.
+	finisher := ""
+	if st, err := s.repo.LoadState(); err == nil && st != nil {
+		if review, ok := st.Review(taskID); ok {
+			if event != "complete" {
+				return &planning.InReviewError{TaskID: taskID}
+			}
+			finisher = review.By
+		}
+	}
+
 	if event == "start" {
 		// Claims that ran out no longer count against WIP or block a start.
 		_, _ = s.ReleaseExpiredClaims(actor)
@@ -87,13 +98,17 @@ func (s *TaskService) TransitionTask(taskID string, event string, actor string, 
 		if err != nil {
 			return s.mapCoordinatorError(err, event)
 		}
-		return s.audit.Log("task.transition", actor, s.withOverride(map[string]interface{}{
+		meta := map[string]interface{}{
 			"task_id":  taskID,
 			"event":    event,
 			"status":   string(planning.StatusDone),
 			"evidence": evidence,
 			"unlocked": unlocked,
-		}, actor, holder))
+		}
+		if finisher != "" {
+			meta["finished_by"] = finisher
+		}
+		return s.audit.Log("task.transition", actor, s.withOverride(meta, actor, holder))
 
 	case "block":
 		return s.BlockWithReason(taskID, "", evidence, actor)

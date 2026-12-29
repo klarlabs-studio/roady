@@ -1,0 +1,233 @@
+package application_test
+
+import (
+	"os/exec"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/felixgeelhaar/roady/pkg/application"
+	"github.com/felixgeelhaar/roady/pkg/domain"
+	"github.com/felixgeelhaar/roady/pkg/domain/planning"
+)
+
+func reviewProject(t *testing.T) (*MockRepo, *application.TaskService) {
+	t.Helper()
+	repo := &MockRepo{
+		Plan: &planning.Plan{
+			ID: "p1", ApprovalStatus: planning.ApprovalApproved,
+			Tasks: []planning.Task{{ID: "a", Title: "A"}, {ID: "b", Title: "B", DependsOn: []string{"a"}}, {ID: "c", Title: "C"}},
+		},
+		State:  planning.NewExecutionState("p1"),
+		Policy: &domain.PolicyConfig{MaxWIP: 5, MaxWIPPerOwner: 1},
+	}
+	audit := application.NewAuditService(repo)
+	return repo, application.NewTaskService(repo, audit, application.NewPolicyService(repo))
+}
+
+func submitted(t *testing.T) (*MockRepo, *application.TaskService) {
+	t.Helper()
+	repo, svc := reviewProject(t)
+	must(t, svc.TransitionTask("a", "start", "ana", ""))
+	must(t, svc.Submit("a", "ana", "https://example.test/pr/1"))
+	return repo, svc
+}
+
+func must(t *testing.T, err error) {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+func boardStatus(repo *MockRepo, id string) planning.BoardStatus {
+	return planning.NewBoard(repo.Plan, repo.State).StatusOf(id)
+}
+
+// The state on disk is one an older roady knows: blocked, with a reason.
+func TestSubmitWaitsForAReader(t *testing.T) {
+	repo, svc := submitted(t)
+	r := repo.State.TaskStates["a"]
+	if r.Status != planning.StatusBlocked || r.Lease != nil || r.Block == nil || r.Block.Kind != planning.BlockReview ||
+		r.Block.By != "ana" || r.Block.Detail != "https://example.test/pr/1" || !slices.Contains(r.Evidence, r.Block.Detail) {
+		t.Fatalf("%+v %+v", r, r.Block)
+	}
+	if got := boardStatus(repo, "a"); got != planning.BoardInReview {
+		t.Fatalf("a is %s", got)
+	}
+	view := planning.NewBoard(repo.Plan, repo.State).View(repo.Plan.Tasks[0])
+	if view.Blocked || view.Held || view.Ready {
+		t.Errorf("in review is not blocked: %+v", view)
+	}
+	if err := svc.TransitionTask("b", "start", "ben", ""); err == nil {
+		t.Error("b must wait until a is done")
+	}
+	for _, event := range []string{"start", "stop", "block", "unblock", "reopen", "verify"} {
+		if err := svc.TransitionTask("a", event, "ana", ""); err == nil || !strings.Contains(err.Error(), "in review") {
+			t.Errorf("%s: %v", event, err)
+		}
+	}
+	// Finished work does not count against anybody's limit.
+	must(t, svc.TransitionTask("c", "start", "ana", ""))
+}
+
+func TestSubmitIsTheHoldersToMake(t *testing.T) {
+	_, svc := reviewProject(t)
+	if err := svc.Submit("a", "ana", ""); err == nil {
+		t.Error("nobody started a")
+	}
+	must(t, svc.TransitionTask("a", "start", "ana", ""))
+	if err := svc.Submit("a", "ben", ""); err == nil {
+		t.Error("ben holds no claim on a")
+	}
+}
+
+func TestCompleteFromReview(t *testing.T) {
+	for _, who := range []string{"ana", "ben"} {
+		repo, svc := submitted(t)
+		must(t, svc.TransitionTask("a", "complete", who, ""))
+		if got := repo.State.GetTaskStatus("a"); got != planning.StatusDone {
+			t.Fatalf("%s: a is %s", who, got)
+		}
+		e := repo.Events[len(repo.Events)-1]
+		if e.Actor != who || e.Metadata["finished_by"] != "ana" {
+			t.Errorf("the log names both: %s %v", e.Actor, e.Metadata)
+		}
+	}
+}
+
+func TestReturnFromReview(t *testing.T) {
+	repo, svc := submitted(t)
+	if err := svc.Return("a", "ben", " ", false); err == nil {
+		t.Fatal("return needs a reason")
+	}
+	must(t, svc.Return("a", "ben", "the test is missing", false))
+	r := repo.State.TaskStates["a"]
+	if r.Status != planning.StatusInProgress || r.Block != nil || r.Lease == nil || r.Lease.Holder != "ana" || r.Owner != "ana" {
+		t.Fatalf("%+v %+v", r, r.Lease)
+	}
+	brief, err := svc.Brief(t.Context(), "ana")
+	must(t, err)
+	if out := brief.Render(); !strings.Contains(out, "the test is missing") {
+		t.Errorf("the finisher reads why:\n%s", out)
+	}
+}
+
+func TestReturnUnclaimed(t *testing.T) {
+	repo, svc := submitted(t)
+	must(t, svc.TransitionTask("c", "start", "ana", ""))
+	if err := svc.Return("a", "ben", "again", false); err == nil || !strings.Contains(err.Error(), "unclaimed") {
+		t.Fatalf("ana holds other work: %v", err)
+	}
+	must(t, svc.Return("a", "ben", "again", true))
+	r := repo.State.TaskStates["a"]
+	if r.Status != planning.StatusPending || r.Owner != "" || r.Lease != nil || r.Block != nil {
+		t.Fatalf("%+v", r)
+	}
+	if err := svc.Return("a", "ben", "again", true); err == nil {
+		t.Error("only a task in review is returned")
+	}
+}
+
+// What an older roady wrote as blocked stays blocked, and a task in review is
+// listed nowhere as blocked.
+func TestOnlyAReviewBlockIsInReview(t *testing.T) {
+	block := func(kind planning.BlockKind, by, detail string) planning.TaskResult {
+		return planning.TaskResult{Status: planning.StatusBlocked, Block: &planning.Block{Kind: kind, By: by, Detail: detail}}
+	}
+	for name, r := range map[string]planning.TaskResult{
+		"waiting":         block("", "ana", "review"),
+		"no record":       {Status: planning.StatusBlocked},
+		"spec conflict":   block(planning.BlockSpecConflict, "ana", "x"),
+		"cannot complete": block(planning.BlockCannotComplete, "ana", "x"),
+	} {
+		repo, svc := reviewProject(t)
+		repo.State.TaskStates["a"] = r
+		if got := boardStatus(repo, "a"); got != planning.BoardTodo {
+			t.Errorf("%s: %s", name, got)
+		}
+		if err := svc.Return("a", "ben", "x", false); err == nil {
+			t.Errorf("%s: returned", name)
+		}
+		if err := svc.TransitionTask("a", "complete", "ben", ""); err == nil {
+			t.Errorf("%s: completed", name)
+		}
+	}
+	if _, err := planning.ParseBlockKind("review"); err == nil {
+		t.Error("only submit puts a task in review")
+	}
+}
+
+func TestSyncCompletesReviewedWorkOnlyWhenMerged(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not available")
+	}
+	type git = func(...string)
+	for name, tc := range map[string]struct {
+		arrange func(git)
+		done    bool
+		says    string
+	}{
+		"unmerged":          {func(g git) { g("config", "roady.defaultBranch", "main"); g("checkout", "-q", "work") }, false, "not merged into main"},
+		"default unknown":   {func(g git) { g("merge", "-q", "work") }, false, "default branch is unknown"},
+		"set but not there": {func(g git) { g("config", "roady.defaultBranch", "trunk"); g("merge", "-q", "work") }, false, `"trunk"`},
+		"merged":            {func(g git) { g("config", "roady.defaultBranch", "main"); g("merge", "-q", "work") }, true, "merged into main"},
+		"squashed": {func(g git) {
+			g("config", "roady.defaultBranch", "main")
+			g("merge", "-q", "--squash", "work")
+			g("commit", "-q", "-m", "Both (#7)", "-m", "* feat: one [roady:t1]\n\n* feat: two [roady:t2]")
+		}, true, "merged into main"},
+		"origin/HEAD": {func(g git) {
+			g("merge", "-q", "work")
+			g("update-ref", "refs/remotes/origin/main", "HEAD")
+			g("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+		}, true, "merged into origin/main"},
+		"merged here, not pushed": {func(g git) {
+			g("update-ref", "refs/remotes/origin/main", "HEAD")
+			g("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+			g("merge", "-q", "work")
+		}, false, "not merged into origin/main"},
+		"more to come": {func(g git) {
+			g("config", "roady.defaultBranch", "main")
+			g("merge", "-q", "work")
+			g("checkout", "-q", "-b", "more")
+			g("commit", "-q", "--allow-empty", "-m", "more [roady:t1]")
+		}, false, "not merged into main"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := branchWithTwoTasks(t)
+			tc.arrange(g)
+			repo, svc := threeTaskService(t)
+			repo.State.TaskStates["t1"] = planning.TaskResult{Status: planning.StatusBlocked, Owner: "ana",
+				Block: &planning.Block{Kind: planning.BlockReview, By: "ana"}}
+			results, err := svc.SyncMarkers(5)
+			must(t, err)
+			out := strings.Join(results, "\n")
+			r := repo.State.TaskStates["t1"]
+			if (r.Status == planning.StatusDone) != tc.done {
+				t.Errorf("t1 is %s\n%s", r.Status, out)
+			}
+			if !strings.Contains(out, tc.says) {
+				t.Errorf("want %q:\n%s", tc.says, out)
+			}
+			if len(r.Evidence) == 0 {
+				t.Errorf("the commit is linked either way:\n%s", out)
+			}
+		})
+	}
+}
+
+// As before: a task still in progress is completed by its mark wherever the
+// commit is.
+func TestSyncCompletesWorkInProgressFromAnUnmergedBranch(t *testing.T) {
+	g := branchWithTwoTasks(t)
+	g("config", "roady.defaultBranch", "main")
+	g("checkout", "-q", "work")
+	repo, svc := threeTaskService(t)
+	repo.State.TaskStates["t1"] = planning.TaskResult{Status: planning.StatusInProgress, Owner: "ana"}
+	_, err := svc.SyncMarkers(5)
+	must(t, err)
+	if got := repo.State.GetTaskStatus("t1"); got != planning.StatusDone {
+		t.Errorf("t1 is %s", got)
+	}
+}

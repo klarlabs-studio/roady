@@ -37,10 +37,16 @@ func (s *GitService) SyncMarkers(n int) ([]string, error) {
 	}
 
 	results := []string{}
+	commits := drift.ParseCommitLog(out)
+	gate := s.reviewGate(commits)
 	// Oldest first, so a task is completed before the ones that wait for it.
-	for _, commit := range slices.Backward(drift.ParseCommitLog(out)) {
+	for _, commit := range slices.Backward(commits) {
 		// A commit may name several tasks; each is completed.
 		for _, id := range markedTasks(commit) {
+			if s.inReview(id) {
+				results = append(results, s.syncReviewed(id, commit.Hash, gate))
+				continue
+			}
 			results = append(results, s.syncTask(id, commit.Hash))
 		}
 		results = append(results, ignoredMarks(commit)...)

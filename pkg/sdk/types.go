@@ -103,6 +103,7 @@ type Snapshot struct {
 	UnlockedTasks []string `json:"unlocked_tasks"`
 	BlockedTasks  []string `json:"blocked_tasks"`
 	InProgress    []string `json:"in_progress"`
+	InReview      []string `json:"in_review"`
 	Completed     []string `json:"completed"`
 	Verified      []string `json:"verified"`
 	Canceled      []string `json:"canceled"`
@@ -122,7 +123,7 @@ type StatusResult struct {
 type StatusTask struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
-	// Status is triage, backlog, todo, in_progress, done or canceled.
+	// Status is triage, backlog, todo, in_progress, in_review, done or canceled.
 	Status   string `json:"status"`
 	Priority string `json:"priority"`
 	Unlocked bool   `json:"unlocked,omitempty"`
@@ -131,6 +132,9 @@ type StatusTask struct {
 	BlockedBy []string `json:"blocked_by,omitempty"`
 	Verified  bool     `json:"verified,omitempty"`
 	Accepted  bool     `json:"accepted,omitempty"`
+	// ReviewBy and ReviewRef say who finished a task in review, and what to read.
+	ReviewBy  string   `json:"review_by,omitempty"`
+	ReviewRef string   `json:"review_ref,omitempty"`
 	Labels    []string `json:"labels,omitempty"`
 }
 

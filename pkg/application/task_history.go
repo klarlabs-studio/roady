@@ -174,7 +174,7 @@ func eventHistory(e domain.Event) string {
 	switch e.Action {
 	case "task.transition":
 		what := metaString(m, "event")
-		if kind := metaString(m, "kind"); kind != "" {
+		if kind := metaString(m, "kind"); kind != "" && kind != string(planning.BlockReview) {
 			what += " (" + kind + ")"
 		}
 		for _, k := range []string{"evidence", "reason"} {

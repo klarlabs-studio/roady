@@ -1,0 +1,122 @@
+package application
+
+import (
+	"errors"
+	"fmt"
+	"os/exec"
+	"strings"
+
+	"github.com/felixgeelhaar/roady/pkg/domain/drift"
+)
+
+// Work in review is done when it is merged: its marked commit is reachable
+// from the default branch. A commit on a branch still to be read links, and
+// the task goes on waiting.
+
+// defaultBranchSetting is the git setting that names the default branch where
+// origin/HEAD does not, or should not. It is no key of policy.yaml: an older
+// roady that does not know a key there reads none of the policy.
+const defaultBranchSetting = "roady.defaultBranch"
+
+// reviewGate is what git sync knows about merging for one scan.
+type reviewGate struct {
+	branch string
+	// err says why nothing counts as merged.
+	err error
+	// unmerged are the tasks that a commit outside the default branch marks.
+	unmerged map[string]bool
+}
+
+func (s *GitService) inReview(taskID string) bool {
+	state, err := s.repo.LoadState()
+	if err != nil || state == nil {
+		return false
+	}
+	_, ok := state.Review(taskID)
+	return ok
+}
+
+// reviewGate looks at the scanned commits, unless no task is in review.
+func (s *GitService) reviewGate(commits []drift.Commit) reviewGate {
+	gate := reviewGate{unmerged: map[string]bool{}}
+	waiting := false
+	for _, c := range commits {
+		for _, id := range markedTasks(c) {
+			waiting = waiting || s.inReview(id)
+		}
+	}
+	if !waiting {
+		return gate
+	}
+	if gate.branch, gate.err = s.defaultBranch(); gate.err != nil {
+		return gate
+	}
+	for _, c := range commits {
+		ids := markedTasks(c)
+		if len(ids) == 0 {
+			continue
+		}
+		merged, err := s.merged(c.Hash, gate.branch)
+		if err != nil {
+			gate.err = err
+		}
+		for _, id := range ids {
+			gate.unmerged[id] = gate.unmerged[id] || !merged
+		}
+	}
+	return gate
+}
+
+// defaultBranch is the branch set for the repository, or what origin/HEAD
+// points at. It is never guessed.
+func (s *GitService) defaultBranch() (string, error) {
+	name, source := "", "git config "+defaultBranchSetting
+	if out, err := runGitIn(s.root, "config", "--get", defaultBranchSetting); err == nil {
+		name = strings.TrimSpace(out)
+	}
+	if name == "" {
+		out, err := runGitIn(s.root, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD")
+		if err != nil {
+			return "", fmt.Errorf("the default branch is unknown: set origin/HEAD (`git remote set-head origin --auto`) or `git config %s <branch>`", defaultBranchSetting)
+		}
+		name, source = strings.TrimSpace(out), "origin/HEAD"
+	}
+	if _, err := resolveCommit(s.root, name); err != nil {
+		return "", fmt.Errorf("the default branch %q, named by %s, is not here", name, source)
+	}
+	return name, nil
+}
+
+// merged reports whether hash is reachable from branch.
+func (s *GitService) merged(hash, branch string) (bool, error) {
+	_, err := runGitIn(s.root, "merge-base", "--is-ancestor", hash, branch)
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+		return true, nil
+	case errors.As(err, &exit) && exit.ExitCode() == 1:
+		return false, nil
+	}
+	return false, fmt.Errorf("git could not tell whether %s is merged into %s: %w", hash[:8], branch, err)
+}
+
+// syncReviewed applies a mark to a task in review and says in one line what
+// happened.
+func (s *GitService) syncReviewed(taskID, hash string, gate reviewGate) string {
+	if err := s.recordEvidence(taskID, hash, "git-automation", "git-sync"); err != nil {
+		return fmt.Sprintf("Task %s: in review; %s could not be linked: %v", taskID, hash[:8], err)
+	}
+	wait := func(why string) string {
+		return fmt.Sprintf("Task %s: in review; linked %s, not completed: %s", taskID, hash[:8], why)
+	}
+	switch {
+	case gate.err != nil:
+		return wait(gate.err.Error())
+	case gate.unmerged[taskID]:
+		return wait("work with its mark is not merged into " + gate.branch)
+	}
+	if err := s.taskSvc.TransitionTask(taskID, "complete", "git-automation", ""); err != nil {
+		return wait(err.Error())
+	}
+	return fmt.Sprintf("Task %s: completed via %s (merged into %s)", taskID, hash[:8], gate.branch)
+}

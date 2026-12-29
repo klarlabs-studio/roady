@@ -17,13 +17,14 @@ const (
 	BoardBacklog    BoardStatus = "backlog"
 	BoardTodo       BoardStatus = "todo"
 	BoardInProgress BoardStatus = "in_progress"
+	BoardInReview   BoardStatus = "in_review" // finished, waits to be read
 	BoardDone       BoardStatus = "done"
 	BoardCanceled   BoardStatus = "canceled"
 )
 
 // BoardStatuses lists them in the order a task goes through them.
 func BoardStatuses() []BoardStatus {
-	return []BoardStatus{BoardTriage, BoardBacklog, BoardTodo, BoardInProgress, BoardDone, BoardCanceled}
+	return []BoardStatus{BoardTriage, BoardBacklog, BoardTodo, BoardInProgress, BoardInReview, BoardDone, BoardCanceled}
 }
 
 // Closed reports whether nothing is left to do.
@@ -87,6 +88,9 @@ func NewBoard(plan *Plan, state *ExecutionState) *Board {
 
 // Status is where a task is.
 func (b *Board) Status(t Task) BoardStatus {
+	if _, ok := b.state.Review(t.ID); ok {
+		return BoardInReview
+	}
 	work := b.state.GetTaskStatus(t.ID)
 	switch {
 	case work == StatusInProgress:
@@ -221,6 +225,7 @@ var filterWords = []struct {
 	{"backlog", func(v TaskView) bool { return v.Status == BoardBacklog }},
 	{"todo", func(v TaskView) bool { return v.Status == BoardTodo }},
 	{"in_progress", func(v TaskView) bool { return v.Status == BoardInProgress }},
+	{"in_review", func(v TaskView) bool { return v.Status == BoardInReview }},
 	{"done", func(v TaskView) bool { return v.Status == BoardDone }},
 	{"canceled", func(v TaskView) bool { return v.Status == BoardCanceled }},
 	{"open", func(v TaskView) bool { return !v.Status.Closed() }},

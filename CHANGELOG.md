@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A state for finished work that waits to be read (#190): `roady task submit`,
+  `complete` and `return`, shown as `in_review` (MCP schema 6.2.0). `roady git
+  sync` completes such a task only when its marked commit is merged into the
+  default branch. See [Waiting for review](docs/coordination.md#waiting-for-review).
+
 ### Fixed
 
 - `roady git sync` reads a `[roady:<task>]` mark on a line of its own in the

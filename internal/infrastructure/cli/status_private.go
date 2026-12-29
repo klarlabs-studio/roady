@@ -69,7 +69,7 @@ func (p privateStatus) json() privateJSONOutput {
 	var out privateJSONOutput
 	now := time.Now()
 	for _, t := range limitTasks(p.board.SortTasks(p.tasks)) {
-		item := statusItem(t, p.board, now)
+		item := statusItem(t, p.board, p.state, now)
 		item.Private = true
 		out.Private = append(out.Private, item)
 	}

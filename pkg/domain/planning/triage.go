@@ -276,7 +276,7 @@ func (t *Task) MoveTo(to BoardStatus, at time.Time, from BoardStatus) error {
 		return fmt.Errorf("%s is in triage; accept it first (`roady triage accept %s`)", t.ID, t.ID)
 	case BoardCanceled:
 		return fmt.Errorf("%s is canceled; `roady task reopen %s` reopens it", t.ID, t.ID)
-	case BoardInProgress, BoardDone:
+	case BoardInProgress, BoardInReview, BoardDone:
 		return fmt.Errorf("%s is %s already", t.ID, from.Label())
 	case to:
 		return nil

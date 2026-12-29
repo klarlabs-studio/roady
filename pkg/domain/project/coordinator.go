@@ -187,6 +187,10 @@ func (c *Coordinator) ClaimTask(ctx context.Context, taskID, owner string, opt C
 		return nil, ErrNoState
 	}
 
+	if _, ok := state.Review(taskID); ok {
+		return nil, &planning.InReviewError{TaskID: taskID}
+	}
+
 	board := c.Board(plan, state)
 	if s := board.Status(*task); s == planning.BoardTriage || s == planning.BoardCanceled {
 		return nil, &UndecidedError{TaskID: taskID, Status: s}
@@ -310,9 +314,10 @@ func (c *Coordinator) CompleteTaskAs(ctx context.Context, taskID, evidence strin
 		return nil, err
 	}
 
-	// Check current status allows completion
+	// Check current status allows completion. Reviewed work is completed by
+	// whoever read it, or who finished it.
 	currentStatus := state.GetTaskStatus(taskID)
-	if !currentStatus.CanTransitionWith("complete") {
+	if _, inReview := state.Review(taskID); !inReview && !currentStatus.CanTransitionWith("complete") {
 		return nil, &TransitionError{
 			TaskID:     taskID,
 			FromStatus: string(currentStatus),
@@ -397,6 +402,10 @@ func (c *Coordinator) BlockTaskAs(ctx context.Context, taskID string, why planni
 		return err
 	}
 
+	if _, ok := state.Review(taskID); ok {
+		return &planning.InReviewError{TaskID: taskID}
+	}
+
 	currentStatus := state.GetTaskStatus(taskID)
 	if !currentStatus.CanTransitionWith("block") {
 		return &TransitionError{
@@ -434,6 +443,10 @@ func (c *Coordinator) UnblockTask(ctx context.Context, taskID string) error {
 	}
 	if state == nil {
 		return ErrNoState
+	}
+
+	if _, ok := state.Review(taskID); ok {
+		return &planning.InReviewError{TaskID: taskID}
 	}
 
 	currentStatus := state.GetTaskStatus(taskID)
@@ -482,6 +495,10 @@ func (c *Coordinator) ReopenTask(ctx context.Context, taskID string) error {
 		return ErrNoState
 	}
 
+	if _, ok := state.Review(taskID); ok {
+		return &planning.InReviewError{TaskID: taskID}
+	}
+
 	currentStatus := state.GetTaskStatus(taskID)
 	if !currentStatus.CanTransitionWith("reopen") {
 		return &TransitionError{
@@ -523,6 +540,10 @@ func (c *Coordinator) VerifyTaskAgainst(ctx context.Context, taskID, verifier, i
 	}
 	if state == nil {
 		return ErrNoState
+	}
+
+	if _, ok := state.Review(taskID); ok {
+		return &planning.InReviewError{TaskID: taskID}
 	}
 
 	currentStatus := state.GetTaskStatus(taskID)

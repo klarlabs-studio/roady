@@ -15,6 +15,7 @@ type MockRepo struct {
 	Initialized bool
 	SaveError   error
 	LoadError   error
+	Events      []domain.Event
 }
 
 func (m *MockRepo) Initialize() error                    { m.Initialized = true; return nil }
@@ -41,8 +42,13 @@ func (m *MockRepo) SaveState(s *planning.ExecutionState) error   { m.State = s; 
 func (m *MockRepo) LoadState() (*planning.ExecutionState, error) { return m.State, m.LoadError }
 func (m *MockRepo) SavePolicy(c *domain.PolicyConfig) error      { m.Policy = c; return m.SaveError }
 func (m *MockRepo) LoadPolicy() (*domain.PolicyConfig, error)    { return m.Policy, m.LoadError }
-func (m *MockRepo) RecordEvent(e domain.Event) error             { return m.SaveError }
-func (m *MockRepo) LoadEvents() ([]domain.Event, error)          { return []domain.Event{}, m.LoadError }
+func (m *MockRepo) RecordEvent(e domain.Event) error {
+	if m.SaveError == nil {
+		m.Events = append(m.Events, e)
+	}
+	return m.SaveError
+}
+func (m *MockRepo) LoadEvents() ([]domain.Event, error) { return m.Events, m.LoadError }
 
 type MockInspector struct {
 	Exists       bool

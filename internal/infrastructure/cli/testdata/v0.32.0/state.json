@@ -1,0 +1,59 @@
+{
+  "project_id": "old",
+  "version": 8,
+  "task_states": {
+    "task-conflict": {
+      "status": "blocked",
+      "path": "",
+      "elapsed_minutes": 0,
+      "block": {
+        "kind": "spec-conflict",
+        "detail": "two rules disagree",
+        "by": "agent:roady",
+        "at": "2026-12-29T14:26:17.306517+01:00"
+      }
+    },
+    "task-declined": {
+      "status": "blocked",
+      "path": "",
+      "elapsed_minutes": 0,
+      "block": {
+        "detail": "canceled in triage (set by roady)",
+        "by": "roady",
+        "at": "2026-12-29T14:26:17.279498+01:00"
+      }
+    },
+    "task-impossible": {
+      "status": "blocked",
+      "path": "",
+      "elapsed_minutes": 0,
+      "block": {
+        "kind": "cannot-complete",
+        "detail": "no access",
+        "by": "agent:roady",
+        "at": "2026-12-29T14:26:17.314518+01:00"
+      }
+    },
+    "task-inbox": {
+      "status": "blocked",
+      "path": "",
+      "elapsed_minutes": 0,
+      "block": {
+        "detail": "in triage: nobody accepted this task yet (set by roady)",
+        "by": "roady",
+        "at": "2026-12-29T14:26:17.25948+01:00"
+      }
+    },
+    "task-waiting": {
+      "status": "blocked",
+      "path": "",
+      "elapsed_minutes": 0,
+      "block": {
+        "detail": "review",
+        "by": "agent:roady",
+        "at": "2026-12-29T14:26:17.298285+01:00"
+      }
+    }
+  },
+  "updated_at": "2026-12-29T14:26:17.314669+01:00"
+}

@@ -1,7 +1,19 @@
 {
   "project_id": "agent-handoff",
-  "version": 531,
+  "version": 532,
   "task_states": {
+    "task-a-state-for-finished-work-that-waits-to-be-read": {
+      "status": "in_progress",
+      "path": "",
+      "owner": "agent:roady",
+      "started_at": "2026-12-29T14:27:40.589026+01:00",
+      "elapsed_minutes": 0,
+      "lease": {
+        "holder": "agent:roady",
+        "expires_at": "2026-12-29T16:27:40.589026+01:00",
+        "renewed_at": "2026-12-29T14:27:40.589026+01:00"
+      }
+    },
     "task-accept-finished-without-verification": {
       "status": "verified",
       "path": "",
@@ -2766,5 +2778,5 @@
       "elapsed_minutes": 4
     }
   },
-  "updated_at": "2026-12-29T14:00:21.598721+01:00"
+  "updated_at": "2026-12-29T14:27:40.589026+01:00"
 }

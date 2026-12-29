@@ -127,8 +127,12 @@ func progressChange(e domain.Event) string {
 		switch metaString(e.Metadata, "event") {
 		case "start":
 			return "start"
-		case "complete", "block", "stop", "verify":
+		case "complete", "block", "stop", "verify", "submit":
 			return "stop"
+		case "return":
+			if metaString(e.Metadata, "status") == "in_progress" {
+				return "start"
+			}
 		}
 	}
 	return ""

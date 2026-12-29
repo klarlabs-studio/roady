@@ -9,6 +9,7 @@ type snapshotResp struct {
 	UnlockedTasks []string `json:"unlocked_tasks"`
 	BlockedTasks  []string `json:"blocked_tasks"`
 	InProgress    []string `json:"in_progress"`
+	InReview      []string `json:"in_review"`
 	Completed     []string `json:"completed"`
 	Verified      []string `json:"verified"`
 	Canceled      []string `json:"canceled"`
