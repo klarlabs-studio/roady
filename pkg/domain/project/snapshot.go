@@ -19,6 +19,7 @@ type ProjectSnapshot struct {
 	UnlockedTasks []string
 	BlockedTasks  []string
 	InProgress    []string
+	InReview      []string
 	Completed     []string
 	Verified      []string
 	Canceled      []string
@@ -50,7 +51,10 @@ type TaskSummary struct {
 	Verified bool
 	// Accepted is a done task a person took as done without verification.
 	Accepted bool
-	Labels   []string `json:"labels,omitempty"`
+	// ReviewBy and ReviewRef say who finished a task in review, and what to read.
+	ReviewBy  string   `json:"review_by,omitempty"`
+	ReviewRef string   `json:"review_ref,omitempty"`
+	Labels    []string `json:"labels,omitempty"`
 	// Private: it is kept outside the repository.
 	Private bool `json:"private,omitempty"`
 	// ImportedFrom is the issue whose title and text these are. Other people
@@ -99,6 +103,8 @@ func (c *Coordinator) GetProjectSnapshot(ctx context.Context) (*ProjectSnapshot,
 			snapshot.Backlog = append(snapshot.Backlog, task.ID)
 		case v.Status == planning.BoardInProgress:
 			snapshot.InProgress = append(snapshot.InProgress, task.ID)
+		case v.Status == planning.BoardInReview:
+			snapshot.InReview = append(snapshot.InReview, task.ID)
 		case v.Status == planning.BoardCanceled:
 			snapshot.Canceled = append(snapshot.Canceled, task.ID)
 		case v.Verified:
@@ -163,6 +169,10 @@ func (c *Coordinator) GetTaskSummaries(ctx context.Context) ([]TaskSummary, erro
 
 			NeedsPlanApproval: task.NeedsPlanApproval(),
 			Labels:            task.Labels,
+		}
+
+		if review, ok := state.Review(task.ID); ok {
+			summary.ReviewBy, summary.ReviewRef = review.By, review.Detail
 		}
 
 		summaries = append(summaries, summary)

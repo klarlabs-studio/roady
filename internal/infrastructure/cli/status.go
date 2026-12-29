@@ -100,6 +100,8 @@ type taskJSONOutput struct {
 	BlockedBy []string         `json:"blocked_by,omitempty"`
 	Verified  bool             `json:"verified,omitempty"`
 	Accepted  bool             `json:"accepted,omitempty"`
+	ReviewBy  string           `json:"review_by,omitempty"`
+	ReviewRef string           `json:"review_ref,omitempty"`
 	Labels    []string         `json:"labels,omitempty"`
 	Private   bool             `json:"private,omitempty"`
 	// ImportedFrom marks the title of an issue other people wrote.
@@ -209,7 +211,7 @@ func outputStatusJSON(productSpec *spec.ProductSpec, plan *planning.Plan, state 
 		now := time.Now()
 		filteredTasks := limitTasks(board.SortTasks(filterTasks(plan.Tasks, board, statuses, labels)))
 		for _, t := range filteredTasks {
-			planOutput.Items = append(planOutput.Items, statusItem(t, board, now))
+			planOutput.Items = append(planOutput.Items, statusItem(t, board, state, now))
 		}
 
 		output.Plan = planOutput
@@ -228,8 +230,9 @@ func outputStatusJSON(productSpec *spec.ProductSpec, plan *planning.Plan, state 
 	return enc.Encode(output)
 }
 
-func statusItem(t planning.Task, board *planning.Board, now time.Time) taskJSONOutput {
+func statusItem(t planning.Task, board *planning.Board, state *planning.ExecutionState, now time.Time) taskJSONOutput {
 	view := board.View(t)
+	review, _ := state.Review(t.ID)
 	return taskJSONOutput{
 		ID:        t.ID,
 		Title:     t.Title,
@@ -244,6 +247,8 @@ func statusItem(t planning.Task, board *planning.Board, now time.Time) taskJSONO
 		Verified:  view.Verified,
 		Accepted:  view.Accepted,
 		Labels:    t.Labels,
+		ReviewBy:  review.By,
+		ReviewRef: review.Detail,
 
 		ImportedFrom: t.ImportedFrom(),
 	}
@@ -282,6 +287,9 @@ func outputStatusText(cmd *cobra.Command, productSpec *spec.ProductSpec, plan *p
 	}
 	line("Todo", counts.By[planning.BoardTodo], "")
 	line("In Progress", counts.By[planning.BoardInProgress], "")
+	if n := counts.By[planning.BoardInReview]; n > 0 {
+		line("In Review", n, "(waiting for someone to read it)")
+	}
 	line("Blocked", counts.Blocked, "(of the ones above)")
 	line("Done", counts.By[planning.BoardDone], "")
 	if counts.By[planning.BoardDone] > 0 {
@@ -312,6 +320,10 @@ func outputStatusText(cmd *cobra.Command, productSpec *spec.ProductSpec, plan *p
 		fmt.Println("  No tasks match the current filters.")
 	}
 
+	if !hasActiveFilters() {
+		printInReview(plan, state)
+	}
+
 	if nd := application.RenderNeedsDecisions(application.NeedsDecisions(state)); nd != "" {
 		fmt.Print("\n" + nd)
 	}
@@ -325,6 +337,34 @@ func outputStatusText(cmd *cobra.Command, productSpec *spec.ProductSpec, plan *p
 
 	fmt.Printf("\nAudit Trail: %s\n", auditLogPath(currentSubProject()))
 	return nil
+}
+
+// printInReview lists the tasks that wait for a reader, with who finished
+// them and what to read.
+func printInReview(plan *planning.Plan, state *planning.ExecutionState) {
+	header := "\nIn review\n----------------\n"
+	shown, cut := 0, 0
+	for _, t := range plan.Tasks {
+		review, ok := state.Review(t.ID)
+		if !ok {
+			continue
+		}
+		if statusLimit > 0 && shown == statusLimit {
+			cut++
+			continue
+		}
+		shown++
+		fmt.Print(header)
+		header = ""
+		ref := ""
+		if review.Detail != "" {
+			ref = "; read " + review.Detail
+		}
+		fmt.Printf("%s — %s (finished by %s%s)\n", t.ID, t.Title, review.By, ref)
+	}
+	if cut > 0 {
+		fmt.Printf("and %d more\n", cut)
+	}
 }
 
 // printStatusTasks prints a line for each task; mark goes behind the titles.
@@ -410,6 +450,8 @@ func getStatusPrefix(v planning.TaskView) string {
 		return "[D]"
 	case v.Status == planning.BoardInProgress:
 		return "[W]"
+	case v.Status == planning.BoardInReview:
+		return "[R]"
 	case v.Status == planning.BoardTriage:
 		return "[?]"
 	case v.Status == planning.BoardCanceled:
@@ -453,6 +495,7 @@ func outputSnapshot(services *wiring.AppServices, jsonOut bool) error {
 			UnlockedTasks []string `json:"unlocked_tasks"`
 			BlockedTasks  []string `json:"blocked_tasks"`
 			InProgress    []string `json:"in_progress"`
+			InReview      []string `json:"in_review"`
 			Completed     []string `json:"completed"`
 			Verified      []string `json:"verified"`
 			Canceled      []string `json:"canceled"`
@@ -471,6 +514,7 @@ func outputSnapshot(services *wiring.AppServices, jsonOut bool) error {
 			UnlockedTasks: orEmptySlice(snapshot.UnlockedTasks),
 			BlockedTasks:  orEmptySlice(snapshot.BlockedTasks),
 			InProgress:    orEmptySlice(snapshot.InProgress),
+			InReview:      orEmptySlice(snapshot.InReview),
 			Completed:     orEmptySlice(snapshot.Completed),
 			Verified:      orEmptySlice(snapshot.Verified),
 			Canceled:      orEmptySlice(snapshot.Canceled),
@@ -492,6 +536,7 @@ func outputSnapshot(services *wiring.AppServices, jsonOut bool) error {
 	fmt.Printf("Total Tasks: %d\n", totalTasks)
 	fmt.Printf("Triage:      %d\n", len(snapshot.Triage))
 	fmt.Printf("Backlog:     %d\n", len(snapshot.Backlog))
+	fmt.Printf("In Review:   %d\n", len(snapshot.InReview))
 	fmt.Printf("Ready:       %d\n", len(snapshot.UnlockedTasks))
 	fmt.Printf("Blocked:     %d\n", len(snapshot.BlockedTasks))
 	fmt.Printf("In Progress: %d\n", len(snapshot.InProgress))

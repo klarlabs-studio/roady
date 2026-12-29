@@ -43,10 +43,7 @@ func createTaskCommand(use, short, event string) *cobra.Command {
 			// Same identity resolution as `roady task mine`, so ownership,
 			// per-owner WIP limits, and team-role checks all agree on who
 			// you are.
-			actor := resolveCurrentOwner(gitConfigUserName)
-			if actor == "" {
-				actor = "unknown-human"
-			}
+			actor := currentActor()
 
 			switch {
 			case event == "start":
@@ -103,6 +100,14 @@ unblocks it. Until then it shows in status and drift.`
 // claimEvents are the transitions only a claim's holder makes, unless a
 // person overrides.
 var claimEvents = map[string]bool{"complete": true, "block": true, "stop": true}
+
+// currentActor is who runs the command.
+func currentActor() string {
+	if actor := resolveCurrentOwner(gitConfigUserName); actor != "" {
+		return actor
+	}
+	return "unknown-human"
+}
 
 var taskQueryJSON bool
 

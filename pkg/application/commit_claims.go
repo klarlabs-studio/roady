@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os/exec"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -178,26 +179,39 @@ func (s *GitService) Link(ref, taskID, actor string) (hash string, linked bool, 
 	if err != nil || state == nil {
 		return "", false, fmt.Errorf("load state: %w", err)
 	}
+	if slices.Contains(state.TaskStates[taskID].Evidence, "Commit: "+hash) {
+		return hash, false, nil
+	}
+	if err := s.recordEvidence(taskID, hash, actor, "git-link"); err != nil {
+		return hash, false, err
+	}
+	return hash, true, nil
+}
+
+// recordEvidence links a commit to a task once.
+func (s *GitService) recordEvidence(taskID, hash, actor, via string) error {
+	state, err := s.repo.LoadState()
+	if err != nil || state == nil {
+		return fmt.Errorf("load state: %w", err)
+	}
 	evidence := "Commit: " + hash
-	for _, e := range state.TaskStates[taskID].Evidence {
-		if e == evidence {
-			return hash, false, nil
-		}
+	if slices.Contains(state.TaskStates[taskID].Evidence, evidence) {
+		return nil
 	}
 	state.AddEvidence(taskID, evidence)
 	if err := s.repo.SaveState(state); err != nil {
-		return "", false, fmt.Errorf("save state: %w", err)
+		return fmt.Errorf("save state: %w", err)
 	}
 	if s.taskSvc != nil && s.taskSvc.audit != nil {
 		if err := s.taskSvc.audit.Log("task.evidence", actor, map[string]any{
 			"task_id":  taskID,
 			"evidence": evidence,
-			"via":      "git-link",
+			"via":      via,
 		}); err != nil {
-			return hash, true, fmt.Errorf("linked, but the audit log was not written: %w", err)
+			return fmt.Errorf("linked, but the audit log was not written: %w", err)
 		}
 	}
-	return hash, true, nil
+	return nil
 }
 
 // commitsSince lists commits touching anything outside .roady/ since t,

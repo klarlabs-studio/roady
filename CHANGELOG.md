@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- A state for finished work that waits to be read (#190): `roady task submit`,
+  `complete` and `return`, shown as `in_review` (MCP schema 6.2.0). `roady git
+  sync` completes such a task only when its marked commit is merged into the
+  default branch. See [Waiting for review](docs/coordination.md#waiting-for-review).
+
+### Fixed
+
+- The last holder of a claim that ran out can `complete` or `submit` the task
+  in one step while nobody else has claimed or moved it since (#189). Claims
+  nobody works on still end.
+
+- `roady git sync` reads a `[roady:<task>]` mark on a line of its own in the
+  commit body, also after a squash merge (#188). A mark it finds but does not
+  count, because it is quoted or in a revert, is named with the commit and the
+  reason instead of "No markers found". Reverts inside a squash merge, and a
+  mark in backticks, no longer complete or claim anything.
+
 ## [0.32.0] - 2026-12-28
 
 **Scripts and MCP clients that read the status of a task have to change.** The

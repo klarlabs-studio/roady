@@ -22,7 +22,8 @@ func ParseCommitLog(out string) []Commit {
 			continue
 		}
 		subject, body, _ := strings.Cut(message, "\n")
-		commits = append(commits, Commit{Hash: hash, Subject: subject, Squashed: squashedSubjects(subject, body)})
+		squashed, rest := splitSquash(subject, strings.ReplaceAll(body, "\r\n", "\n"))
+		commits = append(commits, Commit{Hash: hash, Subject: subject, Body: rest, Squashed: squashed})
 	}
 	return commits
 }
@@ -37,66 +38,90 @@ var pullRequestTitle = regexp.MustCompile(`\(#\d+\)$`)
 // follow the hash.
 var squashedCommit = regexp.MustCompile(`^commit [0-9a-f]{40,64}\b`)
 
-// squashedSubjects returns the subjects of the commits a squash merge folded
-// into one, oldest first, nil for any other commit. Only the two known layouts count: text
-// in a commit's body is prose, and a marker mentioned there claims nothing.
-func squashedSubjects(subject, body string) []string {
+// splitSquash splits the body of a squash merge into the messages folded into
+// it, oldest first, and the text that belongs to none of them. Only the two
+// known layouts are split; any other body is returned whole.
+func splitSquash(subject, body string) (folded []Message, rest string) {
 	switch {
 	case subject == gitSquashSubject:
-		return gitSquashSubjects(body)
+		return gitSquashMessages(body)
 	case pullRequestTitle.MatchString(subject):
-		return gitHubSquashSubjects(body)
+		if folded = gitHubSquashMessages(body); folded != nil {
+			return folded, ""
+		}
 	}
-	return nil
+	return nil, body
 }
 
-// gitSquashSubjects reads commits as git log prints them: "commit <hash>",
-// headers, then the message indented by four spaces. Its first paragraph is
-// the subject.
-func gitSquashSubjects(body string) []string {
-	var subjects, subject []string
-	wanted := false
+// gitSquashMessages reads commits as git log prints them: "commit <hash>",
+// headers, then the message indented by four spaces.
+func gitSquashMessages(body string) (folded []Message, rest string) {
+	var message, other []string
+	inCommit := false
 	end := func() {
-		if len(subject) > 0 {
-			subjects = append(subjects, strings.Join(subject, " "))
-			subject, wanted = nil, false
+		if m := messageOf(message); m.Subject != "" {
+			folded = append(folded, m)
 		}
+		message = nil
 	}
 	for line := range strings.SplitSeq(body, "\n") {
 		text, indented := strings.CutPrefix(line, "    ")
-		text = strings.TrimSpace(text)
+		if strings.TrimSpace(text) == "" {
+			text = "" // an empty line, whatever space it holds, ends a paragraph
+		}
 		switch {
 		case squashedCommit.MatchString(line):
 			end()
-			wanted = true
-		case indented && text != "" && wanted:
-			subject = append(subject, text)
+			inCommit = true
+		case inCommit && (indented || line == ""):
+			message = append(message, text)
+		case inCommit && len(message) <= 1:
+			// a header, and the empty line that ends them
 		default:
 			end()
+			inCommit = false
+			other = append(other, line)
 		}
 	}
 	end()
-	slices.Reverse(subjects) // git lists the newest first
-	return subjects
+	slices.Reverse(folded) // git lists the newest first
+	return folded, strings.Join(other, "\n")
 }
 
-// gitHubSquashSubjects reads "* <subject>" entries, each a paragraph of its
-// own, the first at the start. A list inside a commit's text has its items on
-// neighbouring lines and is left alone.
-func gitHubSquashSubjects(body string) []string {
-	var subjects []string
-	for i, paragraph := range strings.Split(strings.TrimSpace(strings.ReplaceAll(body, "\r\n", "\n")), "\n\n") {
-		text, ok := strings.CutPrefix(strings.TrimSpace(paragraph), "* ")
-		if !ok || strings.Contains(text, "\n* ") {
-			if i == 0 {
-				return nil
-			}
-			continue
-		}
-		subjects = append(subjects, strings.Join(strings.Fields(text), " "))
+// messageOf splits the lines of a message: its first paragraph is the subject.
+func messageOf(lines []string) Message {
+	text := strings.Trim(strings.Join(lines, "\n"), "\n")
+	subject, body, _ := strings.Cut(text, "\n\n")
+	var words []string
+	for line := range strings.SplitSeq(subject, "\n") {
+		words = append(words, strings.TrimSpace(line))
 	}
-	if len(subjects) < 2 {
+	return Message{Subject: strings.TrimSpace(strings.Join(words, " ")), Body: body}
+}
+
+// gitHubSquashMessages reads "* <subject>" entries, each a paragraph of its
+// own, the first at the start, each followed by its body. A list inside a
+// commit's text has its items on neighbouring lines and is left in the body.
+func gitHubSquashMessages(body string) []Message {
+	var folded []Message
+	fence := "" // open in the text of the entry before
+	for i, paragraph := range strings.Split(strings.Trim(body, "\n"), "\n\n") {
+		text, ok := strings.CutPrefix(strings.Trim(paragraph, "\n"), "* ")
+		switch {
+		case ok && fence == "" && !strings.Contains(text, "\n* "):
+			folded = append(folded, Message{Subject: strings.Join(strings.Fields(text), " ")})
+		case i == 0:
+			return nil
+		default:
+			last := &folded[len(folded)-1]
+			last.Body = strings.TrimPrefix(last.Body+"\n\n"+paragraph, "\n\n")
+			for line := range strings.SplitSeq(paragraph, "\n") {
+				fence, _ = fenceAfter(fence, strings.TrimSpace(line))
+			}
+		}
+	}
+	if len(folded) < 2 {
 		return nil // GitHub lists the commits only when there are several
 	}
-	return subjects
+	return folded
 }

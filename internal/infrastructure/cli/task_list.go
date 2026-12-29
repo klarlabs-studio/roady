@@ -23,7 +23,7 @@ var (
 // `roady task list` printed the task help and the agent guessed again.
 var taskListCmd = &cobra.Command{
 	Use:   "list",
-	Short: "List tasks: all, or by --status (open, ready, triage, backlog, todo, in_progress, blocked, done, canceled, unassigned)",
+	Short: "List tasks: all, or by --status (open, ready, triage, backlog, todo, in_progress, in_review, blocked, done, canceled, unassigned)",
 	Args:  cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		services, err := loadServicesForCurrentDir()
@@ -92,7 +92,7 @@ var taskListCmd = &cobra.Command{
 }
 
 func init() {
-	taskListCmd.Flags().StringVar(&taskListStatus, "status", "all", "all, open (neither done nor canceled), ready, triage, backlog, todo, in_progress, blocked, done, verified, accepted, unverified, canceled or unassigned; several with commas")
+	taskListCmd.Flags().StringVar(&taskListStatus, "status", "all", "all, open (neither done nor canceled), ready, triage, backlog, todo, in_progress, in_review, blocked, done, verified, accepted, unverified, canceled or unassigned; several with commas")
 	taskListCmd.Flags().IntVar(&taskListLimit, "limit", 50, "Show at most this many (0 for all)")
 	taskListCmd.Flags().BoolVar(&taskQueryJSON, "json", false, "Output as a JSON array; private tasks only with --private, else stderr says how many are left out")
 	taskListCmd.Flags().StringVar(&taskListDue, "due", "", "Filter unfinished tasks by deadline: upcoming or overdue")

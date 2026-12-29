@@ -1,7 +1,31 @@
 {
   "project_id": "agent-handoff",
-  "version": 530,
+  "version": 533,
   "task_states": {
+    "task-a-claim-does-not-run-out-under-finished-work-189": {
+      "status": "in_progress",
+      "path": "",
+      "owner": "agent:roady",
+      "started_at": "2026-12-29T14:30:32.405994+01:00",
+      "elapsed_minutes": 0,
+      "lease": {
+        "holder": "agent:roady",
+        "expires_at": "2026-12-29T16:30:32.405994+01:00",
+        "renewed_at": "2026-12-29T14:30:32.405994+01:00"
+      }
+    },
+    "task-a-state-for-finished-work-that-waits-to-be-read": {
+      "status": "in_progress",
+      "path": "",
+      "owner": "agent:roady",
+      "started_at": "2026-12-29T14:27:40.589026+01:00",
+      "elapsed_minutes": 0,
+      "lease": {
+        "holder": "agent:roady",
+        "expires_at": "2026-12-29T16:27:40.589026+01:00",
+        "renewed_at": "2026-12-29T14:27:40.589026+01:00"
+      }
+    },
     "task-accept-finished-without-verification": {
       "status": "verified",
       "path": "",
@@ -1011,6 +1035,18 @@
           "output": "ok  \tgithub.com/felixgeelhaar/roady/pkg/application\t0.253s\n"
         }
       ]
+    },
+    "task-git-sync-reads-a-mark-on-its-own-line-in-the": {
+      "status": "in_progress",
+      "path": "",
+      "owner": "agent:roady",
+      "started_at": "2026-12-29T14:00:21.598721+01:00",
+      "elapsed_minutes": 0,
+      "lease": {
+        "holder": "agent:roady",
+        "expires_at": "2026-12-29T16:00:21.598721+01:00",
+        "renewed_at": "2026-12-29T14:00:21.598721+01:00"
+      }
     },
     "task-goal-import-explains-shape": {
       "status": "verified",
@@ -2754,5 +2790,5 @@
       "elapsed_minutes": 4
     }
   },
-  "updated_at": "2026-12-27T20:01:31.383856+01:00"
+  "updated_at": "2026-12-29T14:30:32.405994+01:00"
 }

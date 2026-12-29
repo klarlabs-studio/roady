@@ -114,7 +114,7 @@ inference and writes results back through the named tool. See
 
 ### Task Status
 
-What people see is Triage, Backlog, Todo, In Progress, Done or Canceled, with
+What people see is Triage, Backlog, Todo, In Progress, In Review, Done or Canceled, with
 blocked, verified and accepted as flags. `planning.Board` derives it from two
 places; ask it instead of reading a status out of `state.json`:
 
@@ -124,9 +124,11 @@ places; ask it instead of reading a status out of `state.json`:
   statekit:
 ```
 pending → in_progress → done → verified
-            ↓     ↑
-         blocked
+            ↓     ↑  ↘
+         blocked     in review → done (or returned to in_progress)
 ```
+
+In review is stored as `blocked` with the block kind `review`.
 
 Guards enforce:
 - WIP limits (policy.max_wip)

@@ -144,6 +144,8 @@ func (s *DispatchService) assertReady(ctx context.Context, taskID string) error 
 				return &project.UndecidedError{TaskID: taskID, Status: t.Status}
 			case t.Status == planning.BoardBacklog:
 				return fmt.Errorf("task %q is in the backlog; `roady edit %s --todo` plans it", taskID, taskID)
+			case t.Status == planning.BoardInReview:
+				return &planning.InReviewError{TaskID: taskID}
 			case t.Status == planning.BoardInProgress:
 				return fmt.Errorf("task %q is already in progress (owner: %s)", taskID, orUnowned(t.Owner))
 			case len(t.BlockedBy) > 0:

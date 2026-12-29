@@ -187,6 +187,10 @@ func (c *Coordinator) ClaimTask(ctx context.Context, taskID, owner string, opt C
 		return nil, ErrNoState
 	}
 
+	if _, ok := state.Review(taskID); ok {
+		return nil, &planning.InReviewError{TaskID: taskID}
+	}
+
 	board := c.Board(plan, state)
 	if s := board.Status(*task); s == planning.BoardTriage || s == planning.BoardCanceled {
 		return nil, &UndecidedError{TaskID: taskID, Status: s}
@@ -257,6 +261,16 @@ type Claimant struct {
 	// Override lets a person move the task whoever holds it; the caller
 	// records why.
 	Override bool
+	// FinishLapsed allows the move to the last holder of a claim that ran
+	// out, as long as nobody has claimed the task since.
+	FinishLapsed bool
+	// CompletesReview allows completing a task in review: a person or agent
+	// saying so, or git sync that has seen the work merged. Automation that
+	// has not looked must not, also when the task was submitted a moment ago.
+	CompletesReview bool
+	// Submitted, when set, is the one submission the completion was judged
+	// for: the task must still be waiting with it when the state is saved.
+	Submitted time.Time
 	// Now is the clock; nil means time.Now.
 	Now func() time.Time
 }
@@ -270,13 +284,35 @@ func (who Claimant) Check(state *planning.ExecutionState, taskID string) error {
 	if who.Now != nil {
 		now = who.Now
 	}
+	if who.lapsed(state, taskID) {
+		return nil
+	}
 	return state.CheckHolder(taskID, who.Name, who.Session, now())
+}
+
+// lapsed reports whether who is here to finish on their own run-out claim.
+func (who Claimant) lapsed(state *planning.ExecutionState, taskID string) bool {
+	now := time.Now
+	if who.Now != nil {
+		now = who.Now
+	}
+	return who.FinishLapsed && state.LapsedClaim(taskID, who.Name, who.Session, now())
+}
+
+// finishesLapsed reports whether who finishes task on their own run-out claim:
+// nobody has claimed it since, and nobody has taken it out of Todo.
+func (c *Coordinator) finishesLapsed(plan *planning.Plan, state *planning.ExecutionState, task planning.Task, who Claimant) bool {
+	if !who.lapsed(state, task.ID) {
+		return false
+	}
+	status := c.Board(plan, state).Status(task)
+	return status == planning.BoardTodo || status == planning.BoardInProgress
 }
 
 // CompleteTask completes a task and returns newly unlocked task IDs, without
 // checking who holds its claim.
 func (c *Coordinator) CompleteTask(ctx context.Context, taskID, evidence string) ([]string, error) {
-	return c.CompleteTaskAs(ctx, taskID, evidence, Claimant{})
+	return c.CompleteTaskAs(ctx, taskID, evidence, Claimant{CompletesReview: true})
 }
 
 // CompleteTaskAs completes a task for who, who must hold its live claim
@@ -310,9 +346,18 @@ func (c *Coordinator) CompleteTaskAs(ctx context.Context, taskID, evidence strin
 		return nil, err
 	}
 
-	// Check current status allows completion
+	// Check current status allows completion. Reviewed work is completed by
+	// whoever read it, or who finished it.
 	currentStatus := state.GetTaskStatus(taskID)
-	if !currentStatus.CanTransitionWith("complete") {
+	review, inReview := state.Review(taskID)
+	if !who.Submitted.IsZero() && (!inReview || !review.At.Equal(who.Submitted)) {
+		return nil, fmt.Errorf("%s was returned or submitted again meanwhile", taskID)
+	}
+	if inReview && !who.CompletesReview {
+		return nil, &planning.InReviewError{TaskID: taskID}
+	}
+	lapsed := c.finishesLapsed(plan, state, *task, who)
+	if !inReview && !lapsed && !currentStatus.CanTransitionWith("complete") {
 		return nil, &TransitionError{
 			TaskID:     taskID,
 			FromStatus: string(currentStatus),
@@ -321,7 +366,10 @@ func (c *Coordinator) CompleteTaskAs(ctx context.Context, taskID, evidence strin
 		}
 	}
 
-	// Update state
+	// Update state. A released task has no owner any more.
+	if lapsed {
+		state.SetTaskOwner(taskID, who.Name)
+	}
 	state.SetTaskStatus(taskID, planning.StatusDone)
 	state.CompleteTask(taskID)
 	if evidence != "" {
@@ -397,6 +445,10 @@ func (c *Coordinator) BlockTaskAs(ctx context.Context, taskID string, why planni
 		return err
 	}
 
+	if _, ok := state.Review(taskID); ok {
+		return &planning.InReviewError{TaskID: taskID}
+	}
+
 	currentStatus := state.GetTaskStatus(taskID)
 	if !currentStatus.CanTransitionWith("block") {
 		return &TransitionError{
@@ -434,6 +486,10 @@ func (c *Coordinator) UnblockTask(ctx context.Context, taskID string) error {
 	}
 	if state == nil {
 		return ErrNoState
+	}
+
+	if _, ok := state.Review(taskID); ok {
+		return &planning.InReviewError{TaskID: taskID}
 	}
 
 	currentStatus := state.GetTaskStatus(taskID)
@@ -482,6 +538,10 @@ func (c *Coordinator) ReopenTask(ctx context.Context, taskID string) error {
 		return ErrNoState
 	}
 
+	if _, ok := state.Review(taskID); ok {
+		return &planning.InReviewError{TaskID: taskID}
+	}
+
 	currentStatus := state.GetTaskStatus(taskID)
 	if !currentStatus.CanTransitionWith("reopen") {
 		return &TransitionError{
@@ -523,6 +583,10 @@ func (c *Coordinator) VerifyTaskAgainst(ctx context.Context, taskID, verifier, i
 	}
 	if state == nil {
 		return ErrNoState
+	}
+
+	if _, ok := state.Review(taskID); ok {
+		return &planning.InReviewError{TaskID: taskID}
 	}
 
 	currentStatus := state.GetTaskStatus(taskID)

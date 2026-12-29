@@ -603,6 +603,7 @@ func (s *Server) handleGetSnapshot(ctx context.Context, args GetSnapshotArgs) (a
 		UnlockedTasks: capSlice(orEmpty(snapshot.UnlockedTasks)),
 		BlockedTasks:  capSlice(orEmpty(snapshot.BlockedTasks)),
 		InProgress:    capSlice(orEmpty(snapshot.InProgress)),
+		InReview:      capSlice(orEmpty(snapshot.InReview)),
 		Completed:     capSlice(orEmpty(snapshot.Completed)),
 		Verified:      capSlice(orEmpty(snapshot.Verified)),
 		Canceled:      capSlice(orEmpty(snapshot.Canceled)),

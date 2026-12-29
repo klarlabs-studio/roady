@@ -97,6 +97,21 @@ General practice:
    and the holder check does not apply. Beads' close-by-commit flows behave
    the same way.
 
+## Amendment, 2026-12-29: finishing on a lapsed claim
+
+Point 4 had a holder reclaim a lapsed claim before any move. Finished work
+waits for a reader longer than a lease lasts, and between the end of the claim
+and the new start somebody else could begin it again (#189).
+
+`complete` and `submit` are now open to the last holder of a lapsed claim in
+one step, while nobody has claimed or moved the task since. A claim nobody
+works on still ends: the task goes back to Todo, unowned. The run-out lease
+stays on it as the record of who held it; a start by anyone replaces it, and
+any other move drops it. Check and write are one versioned save of the state,
+so a start in between makes the finishing fail. `block` and `stop` still need
+the claim back. Work submitted for review holds no claim
+([Waiting for review](../coordination.md#waiting-for-review)).
+
 ## Consequences
 
 - F5 `non-holder-complete`, `non-holder-block`, `stale-holder-complete` and

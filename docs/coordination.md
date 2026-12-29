@@ -46,3 +46,44 @@ think it is coordinated.
   and cannot recover a claim after a restart.
 - **One roady version per project at a time.** Releases before the M1 fixes
   use a different lock protocol.
+
+## A claim that ran out
+
+The last holder can still `roady task complete` or `submit` it in one step, as
+long as nobody has claimed or moved the task since. For anything else, start it
+again.
+
+## Waiting for review
+
+Finished work that somebody has to read is neither in progress nor done:
+
+```bash
+roady task submit task-x --ref https://github.com/o/r/pull/7   # by the claim's holder
+roady task complete task-x                                     # read and taken as done
+roady task return task-x --reason "the test is missing"        # in progress again
+```
+
+Over MCP these are the `roady_task` actions `submit` (`ref`), `complete` and
+`return` (`reason`, `unclaimed`).
+
+- A task in review holds no claim, so nothing runs out while it waits, and it
+  counts against no WIP limit. `roady status` lists it with who finished it and
+  what to read; `roady next` offers it to nobody. What depends on it waits.
+- `return` claims it for whoever finished it. When they hold other work or are
+  gone, `--unclaimed` puts it back into Todo for anybody.
+- `roady git sync` completes it only when its marked commit is merged, that is
+  reachable from the default branch: the branch in
+  `git config roady.defaultBranch` (a branch name, or a full ref where a
+  local and a remote branch share it), else the one `origin/HEAD` names. Otherwise,
+  or when neither says, it links the commit, leaves the task in review and says
+  why. It reads the commits of the checkout, so run it where the merge has
+  arrived. After a `return`, a commit made before it completes nothing; newer
+  ones count as for any task in progress. The return and its reason are noted in
+  the task's evidence, so every worktree sees them. A commit that was on the default branch before the task was
+  submitted does not complete it, and a fast-forward merge keeps the old dates
+  and reads that way: use `task complete` then. A task still in progress is
+  completed by its mark on any branch.
+- In `state.json` the task is `blocked` with the reason `review`. An older roady
+  therefore shows it as blocked and neither starts nor completes it, but its
+  `task unblock` drops it to Todo (the audit log keeps who had finished it), and
+  releases before v0.26.0 lose who and what to read when they save.

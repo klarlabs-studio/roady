@@ -172,6 +172,9 @@ func (tr triager) decide(plan *planning.Plan, task *planning.Task, ct CaptureTas
 	case step == nil, step.accept:
 		return nil
 	case step.cancel:
+		if _, ok := tr.state.Review(task.ID); ok {
+			return &planning.InReviewError{TaskID: task.ID}
+		}
 		return task.Cancel(tr.opts.Actor, tr.now, step.reason, tr.state.GetTaskStatus(task.ID))
 	case step.reopen:
 		return task.ReopenCanceled(tr.now)

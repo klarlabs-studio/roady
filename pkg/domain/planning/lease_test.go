@@ -41,7 +41,7 @@ func TestLeaseLifecycle(t *testing.T) {
 		t.Errorf("ExpiredClaims = %v", ids)
 	}
 	s.ReleaseClaim("t")
-	if r := s.TaskStates["t"]; r.Status != StatusPending || r.Lease != nil || r.Owner != "" {
+	if r := s.TaskStates["t"]; r.Status != StatusPending || !r.Lease.Expired(now.Add(3*time.Hour)) || r.Owner != "" {
 		t.Errorf("released: %+v", r)
 	}
 	s.ReleaseClaim("missing") // no panic, no entry

@@ -75,7 +75,7 @@ every agent's prompt.
 |------|---------------|
 | `roady_next` | — the task in progress, or the one to start: why it exists (doc:line), what done means, dependencies |
 | `roady_capture` | — goals, features, requirements and tasks in one write, from one task to a whole plan (`roady capture`, `add`, `edit`, `split`, `move`) |
-| `roady_task` | `start` `complete` `block` `unblock` `stop` `reopen` `verify` `check` `dispatch` `list` `renew` — `list` filters by `labels` (has all) and `without_labels` (has none), and `status: open` is everything not done; start claims the task with an expiring lease that `roady_next` renews; `block` with `reason: spec-conflict` or `cannot-complete` hands work that cannot be done as specified to a person |
+| `roady_task` | `start` `complete` `block` `unblock` `stop` `reopen` `verify` `check` `dispatch` `list` `renew` — `list` filters by `labels` (has all) and `without_labels` (has none), and `status: open` is everything not done; start claims the task with an expiring lease that `roady_next` renews; `block` with `reason: spec-conflict` or `cannot-complete` hands work that cannot be done as specified to a person — `submit` `return`: [work that waits to be read](coordination.md#waiting-for-review) |
 | `roady_plan` | `get` `generate` `import` `prioritize` `decompose` · **`approve` `reject` `prune`** |
 | `roady_spec` | `get` `add` `explain` `review` `validate` · **`analyze` `import` `lock`** |
 | `roady_drift` | `detect` (`checks: true` re-runs verified tasks' checks) `explain` `semantic` `record` · **`accept`** |
@@ -199,6 +199,7 @@ Example event:
 2. **Record new work with `roady_capture`**, never in a markdown file
 3. **Run the acceptance check** (`roady_task` action `check`) before calling a task done
 4. **Provide evidence** when completing tasks, and commit with `[roady:task-id]`
+   ([where it goes](acceptance-checks.md#where-the-mark-goes))
 5. **Let the user decide** — approval, drift acceptance and re-baselining run only on the user's confirmation
 
 ---

@@ -70,7 +70,8 @@ func TestExpiredHolderCannotCompleteTheTaskItLost(t *testing.T) {
 }
 
 // A claim whose lease ran out, not yet taken over, is no longer live: its
-// holder reclaims it with start before moving it.
+// holder reclaims it with start before moving it, unless the move ends the
+// work (lapsed_claim_test.go).
 func TestLapsedClaimMustBeReclaimed(t *testing.T) {
 	dir := claimsProject(t, "1h", "task-a")
 	alpha, repo := agentIn(dir, "a1")
@@ -78,9 +79,9 @@ func TestLapsedClaimMustBeReclaimed(t *testing.T) {
 		t.Fatal(err)
 	}
 	expireLease(t, repo, "task-a")
-	err := alpha.TransitionTask("task-a", "complete", "alpha", "x")
+	err := alpha.TransitionTask("task-a", "stop", "alpha", "")
 	if err == nil || !strings.Contains(err.Error(), "expired") || !strings.Contains(err.Error(), "roady task start task-a") {
-		t.Fatalf("complete on a lapsed claim: %v", err)
+		t.Fatalf("stop on a lapsed claim: %v", err)
 	}
 }
 

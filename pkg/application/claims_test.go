@@ -146,7 +146,7 @@ func TestExpiredClaimIsReleased(t *testing.T) {
 	}
 	st, _ := repo.LoadState()
 	for _, id := range []string{"task-a", "task-b"} {
-		if r := st.TaskStates[id]; r.Status != planning.StatusPending || r.Owner != "" || r.Lease != nil {
+		if r := st.TaskStates[id]; r.Status != planning.StatusPending || r.Owner != "" || (r.Lease != nil && !r.Lease.Expired(time.Now())) {
 			t.Errorf("%s was not released: %+v", id, r)
 		}
 	}

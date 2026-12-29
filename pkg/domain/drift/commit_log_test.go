@@ -25,16 +25,24 @@ func TestSquashedSubjects(t *testing.T) {
 		"GitHub":                            {"Add both (#7)", "* one [roady:a]\n\nWhy.\n\n* two [roady:b]\n", []string{"one [roady:a]", "two [roady:b]"}},
 		"GitHub, a list in a commit's text": {"Add both (#7)", "* one\n\nLeft over:\n* later [roady:x]\n* much later [roady:y]\n\n* two\n", []string{"one", "two"}},
 		"GitHub, a subject on two lines":    {"Add both (#7)", "* one\n  [roady:a]\n\n* two [roady:b]\n", []string{"one [roady:a]", "two [roady:b]"}},
-		"a pull request with a list":        {"Docs (#7)", "* still open [roady:x]\n* also open [roady:y]\n", nil},
-		"a pull request that ends in one":   {"Docs (#7)", "Still open:\n\n* later [roady:x]\n", nil},
-		"a pull request with one point":     {"Docs (#7)", "* later [roady:x]\n", nil},
-		"no pull request":                   {"Docs", "* one [roady:x]\n", nil},
+		"GitHub, two empty lines":           {"Add both (#7)", "* one\n\n\n* two [roady:b]\n", []string{"one", "two [roady:b]"}},
+		"git, spaces on the empty line": {"Squashed commit of the following:",
+			"commit " + h1 + "\nAuthor: a\n\n    one\n      \n    not [roady:x]\n", []string{"one"}},
+		"a pull request with a list":      {"Docs (#7)", "* still open [roady:x]\n* also open [roady:y]\n", nil},
+		"a pull request that ends in one": {"Docs (#7)", "Still open:\n\n* later [roady:x]\n", nil},
+		"a pull request with one point":   {"Docs (#7)", "* later [roady:x]\n", nil},
+		"no pull request":                 {"Docs", "* one [roady:x]\n", nil},
 		"git, a subject on two lines": {"Squashed commit of the following:",
 			"commit " + h1 + "\nAuthor: a\nDate:   b\n\n    one\n    [roady:a]\n    \n    not [roady:x]\n\ncommit " + h2 + "\nAuthor: a\n\n    two [roady:b]\n",
 			[]string{"two [roady:b]", "one [roady:a]"}},
 		"git, no commit": {"Squashed commit of the following:", "commit guidelines\n\n    example [roady:x]\n", nil},
 	} {
-		if got := squashedSubjects(tc.subject, tc.body); !slices.Equal(got, tc.want) {
+		folded, _ := splitSquash(tc.subject, tc.body)
+		var got []string
+		for _, m := range folded {
+			got = append(got, m.Subject)
+		}
+		if !slices.Equal(got, tc.want) {
 			t.Errorf("%s: got %q, want %q", name, got, tc.want)
 		}
 	}

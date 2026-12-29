@@ -21,6 +21,17 @@ type TaskService struct {
 	// claimOverride is a person's reason for moving a task someone else
 	// holds; set through OverridingClaim, CLI only.
 	claimOverride string
+	// sawMerge is the submission git sync found merged; it lets automation
+	// complete that one (completingMerged).
+	sawMerge time.Time
+}
+
+// completingMerged returns a service for git sync to complete reviewed work it
+// has found merged.
+func (s *TaskService) completingMerged(submitted time.Time) *TaskService {
+	c := *s
+	c.sawMerge = submitted
+	return &c
 }
 
 // OverridingClaim returns a service whose complete, block and stop act on a
@@ -45,7 +56,21 @@ func (s *TaskService) TransitionTask(taskID string, event string, actor string, 
 	if err := refusePrivateText(s.repo, actor, evidence, s.claimOverride); err != nil {
 		return err
 	}
+	if planning.IsReturnNote(evidence) {
+		return errReturnNote
+	}
 	ctx := context.Background()
+
+	// A task in review is completed or returned; nothing else moves it.
+	finisher := ""
+	if st, err := s.repo.LoadState(); err == nil && st != nil {
+		if review, ok := st.Review(taskID); ok {
+			if event != "complete" {
+				return &planning.InReviewError{TaskID: taskID}
+			}
+			finisher = review.By
+		}
+	}
 
 	if event == "start" {
 		// Claims that ran out no longer count against WIP or block a start.
@@ -83,17 +108,24 @@ func (s *TaskService) TransitionTask(taskID string, event string, actor string, 
 
 	case "complete":
 		holder := s.claimHolder(taskID)
-		unlocked, err := s.coordinator.CompleteTaskAs(ctx, taskID, evidence, s.claimant(actor))
+		unlocked, err := s.coordinator.CompleteTaskAs(ctx, taskID, evidence, s.finisher(actor))
 		if err != nil {
 			return s.mapCoordinatorError(err, event)
 		}
-		return s.audit.Log("task.transition", actor, s.withOverride(map[string]interface{}{
+		meta := map[string]interface{}{
 			"task_id":  taskID,
 			"event":    event,
 			"status":   string(planning.StatusDone),
 			"evidence": evidence,
 			"unlocked": unlocked,
-		}, actor, holder))
+		}
+		if finisher == "" {
+			finisher = s.ownerOf(taskID) // a rebuild of the state reads it
+		}
+		if finisher != "" {
+			meta["finished_by"] = finisher
+		}
+		return s.audit.Log("task.transition", actor, s.withOverride(meta, actor, holder))
 
 	case "block":
 		return s.BlockWithReason(taskID, "", evidence, actor)
@@ -146,6 +178,14 @@ func (s *TaskService) TransitionTask(taskID string, event string, actor string, 
 		// Fallback to FSM for unsupported events
 		return s.transitionWithFSM(taskID, event, actor, evidence)
 	}
+}
+
+func (s *TaskService) ownerOf(taskID string) string {
+	st, err := s.repo.LoadState()
+	if err != nil || st == nil {
+		return ""
+	}
+	return st.TaskStates[taskID].Owner
 }
 
 // mapCoordinatorError converts coordinator errors to user-friendly messages.

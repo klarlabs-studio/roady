@@ -231,6 +231,13 @@ func applyEventToState(state *planning.ExecutionState, e *domain.Event) bool {
 				}
 			}
 		}
+		// A claim released before took the owner with it; the move names
+		// who finished.
+		if unclaimed, _ := e.Metadata["unclaimed"].(bool); unclaimed {
+			state.SetTaskOwner(taskID, "")
+		} else if finisher := metaString(e.Metadata, "finished_by"); finisher != "" {
+			state.SetTaskOwner(taskID, finisher)
+		}
 		appendEvidence(state, taskID, metaString(e.Metadata, "evidence"))
 		return true
 	}
@@ -270,6 +277,9 @@ func setBlock(state *planning.ExecutionState, taskID string, e *domain.Event) {
 	block := planning.Block{Kind: planning.BlockKind(metaString(e.Metadata, "kind")), Detail: metaString(e.Metadata, "reason"), At: e.Timestamp}
 	if e.Actor != "system" {
 		block.By = e.Actor
+	}
+	if finisher := metaString(e.Metadata, "finished_by"); block.Kind == planning.BlockReview && finisher != "" {
+		block.By = finisher
 	}
 	if block.Detail == "" && block.Kind == "" && block.By == "" && result.Block != nil {
 		return

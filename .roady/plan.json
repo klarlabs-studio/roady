@@ -1080,10 +1080,76 @@
       "goal": "goal-tasks-live-in-roady",
       "origin": "human",
       "source": {}
+    },
+    {
+      "id": "task-status-no-priority",
+      "title": "Status shows no priority for a task that has none",
+      "description": "roady status prints Priority: medium for a task in triage that has no priority yet, while roady triage says it needs one. Show that the priority is missing, in the text and in the JSON and MCP answers if they do the same.",
+      "priority": "low",
+      "estimate": "",
+      "depends_on": [],
+      "feature_id": "",
+      "origin": "human",
+      "source": {}
+    },
+    {
+      "id": "task-status-plan-hint",
+      "title": "Status suggests ways to a plan that exist",
+      "description": "With a spec and no plan, roady status suggests only roady plan generate, with a hint about a configured AI provider. Roady calls no model. Name roady capture, roady add and roady import github as well, and say that --ai prints a prompt.",
+      "priority": "low",
+      "estimate": "",
+      "depends_on": [],
+      "feature_id": "",
+      "origin": "human",
+      "source": {}
+    },
+    {
+      "id": "task-record-acting-agent",
+      "title": "Record the agent that acts, not the person from the git config",
+      "description": "On the command line, a decision made in an agent session, such as accepting a task, is recorded under git user.name unless ROADY_USER is set, so the log names a person who did not decide. Over MCP, triage records the agent argument, or ai-agent without one, and ROADY_USER is not read. In an agent session and over MCP, show who acts, or ask for it, and never record the person from the git config for what an agent did.",
+      "priority": "medium",
+      "estimate": "",
+      "depends_on": [],
+      "feature_id": "",
+      "origin": "human",
+      "source": {}
+    },
+    {
+      "id": "task-git-sync-reads-a-mark-on-its-own-line-in-the",
+      "title": "git sync reads a mark on its own line in the commit body (#188)",
+      "description": "",
+      "priority": "high",
+      "estimate": "",
+      "depends_on": [],
+      "feature_id": "",
+      "origin": "human",
+      "source": {}
+    },
+    {
+      "id": "task-a-state-for-finished-work-that-waits-to-be-read",
+      "title": "A state for finished work that waits to be read (#190)",
+      "description": "",
+      "priority": "high",
+      "estimate": "",
+      "depends_on": [],
+      "feature_id": "",
+      "origin": "human",
+      "source": {}
+    },
+    {
+      "id": "task-a-claim-does-not-run-out-under-finished-work-189",
+      "title": "A claim does not run out under finished work (#189)",
+      "description": "",
+      "priority": "high",
+      "estimate": "",
+      "depends_on": [],
+      "feature_id": "",
+      "origin": "human",
+      "source": {}
     }
   ],
   "approval_status": "approved",
   "created_at": "2026-01-31T18:00:00+01:00",
-  "updated_at": "2026-12-27T18:07:38.227456+01:00",
-  "version": 6
+  "updated_at": "2026-12-29T14:00:10.949521+01:00",
+  "version": 12
 }

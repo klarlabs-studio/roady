@@ -58,9 +58,17 @@ var systemActors = map[string]bool{"git-automation": true}
 // claimant is who is asking to move a claimed task.
 func (s *TaskService) claimant(actor string) project.Claimant {
 	if systemActors[actor] {
-		return project.Claimant{}
+		return project.Claimant{CompletesReview: !s.sawMerge.IsZero(), Submitted: s.sawMerge}
 	}
-	return project.Claimant{Name: actor, Session: s.claimSession(actor), Override: s.claimOverride != ""}
+	return project.Claimant{Name: actor, Session: s.claimSession(actor), Override: s.claimOverride != "", CompletesReview: true}
+}
+
+// finisher is the claimant of a move that ends the work: it is also open to
+// whoever held a claim that ran out, while nobody has taken the task since.
+func (s *TaskService) finisher(actor string) project.Claimant {
+	who := s.claimant(actor)
+	who.FinishLapsed = who.Name != ""
+	return who
 }
 
 // claimHolder is the holder of taskID's claim, if it is in progress under

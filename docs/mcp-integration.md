@@ -284,7 +284,9 @@ roady mcp --transport ws --addr :8080
 
 ## Tips
 
-1. **Commit with task IDs**: `git commit -m "feat: ... [roady:task-id]"`
+1. **Commit with task IDs**: `git commit -m "feat: ... [roady:task-id]"`, in
+   the subject or on a line of its own in the body
+   ([what counts](acceptance-checks.md#where-the-mark-goes))
 2. **Check drift before starting**: `roady drift detect`
 3. **Prove it done**: `roady task check <task-id>` before calling a task complete
 4. **Disable built-in tasks**: Set `CLAUDE_CODE_ENABLE_TASKS=false` to prevent conflicts
