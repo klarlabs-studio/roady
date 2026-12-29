@@ -56,7 +56,9 @@ func (s *TaskService) Return(taskID, actor, reason string, unclaimed bool) error
 				return fmt.Errorf("%s cannot take %s back: %w. Return it --unclaimed instead", review.By, taskID, err)
 			}
 		}
-		if strings.EqualFold(review.By, actor) {
+		// An unnamed agent's claim is told apart by session, and the one that
+		// did the work is not known any more: bind none.
+		if strings.EqualFold(review.By, actor) && !planning.IsAnonymousHolder(actor) {
 			opt.Session = s.claimSession(actor)
 		}
 	}

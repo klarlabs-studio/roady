@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/felixgeelhaar/roady/pkg/application"
 	"github.com/felixgeelhaar/roady/pkg/domain"
@@ -165,41 +166,46 @@ func TestSyncCompletesReviewedWorkOnlyWhenMerged(t *testing.T) {
 	type git = func(...string)
 	for name, tc := range map[string]struct {
 		arrange func(git)
+		at      time.Duration // after an hour ago, when the work was submitted
 		done    bool
 		says    string
 	}{
-		"unmerged":          {func(g git) { g("config", "roady.defaultBranch", "main"); g("checkout", "-q", "work") }, false, "not merged into main"},
-		"default unknown":   {func(g git) { g("merge", "-q", "work") }, false, "default branch is unknown"},
-		"set but not there": {func(g git) { g("config", "roady.defaultBranch", "trunk"); g("merge", "-q", "work") }, false, `"trunk"`},
-		"merged":            {func(g git) { g("config", "roady.defaultBranch", "main"); g("merge", "-q", "work") }, true, "merged into main"},
-		"squashed": {func(g git) {
+		"unmerged":          {arrange: func(g git) { g("config", "roady.defaultBranch", "main"); g("checkout", "-q", "work") }, done: false, says: "not merged into main"},
+		"default unknown":   {arrange: func(g git) { g("merge", "-q", "work") }, done: false, says: "default branch is unknown"},
+		"set but not there": {arrange: func(g git) { g("config", "roady.defaultBranch", "trunk"); g("merge", "-q", "work") }, done: false, says: `"trunk"`},
+		"merged":            {arrange: func(g git) { g("config", "roady.defaultBranch", "main"); g("merge", "-q", "work") }, done: true, says: "merged into main"},
+		"squashed": {arrange: func(g git) {
 			g("config", "roady.defaultBranch", "main")
 			g("merge", "-q", "--squash", "work")
 			g("commit", "-q", "-m", "Both (#7)", "-m", "* feat: one [roady:t1]\n\n* feat: two [roady:t2]")
-		}, true, "merged into main"},
-		"origin/HEAD": {func(g git) {
+		}, done: true, says: "merged into main"},
+		"origin/HEAD": {arrange: func(g git) {
 			g("merge", "-q", "work")
 			g("update-ref", "refs/remotes/origin/main", "HEAD")
 			g("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
-		}, true, "merged into origin/main"},
-		"merged here, not pushed": {func(g git) {
+		}, done: true, says: "merged into origin/main"},
+		"merged here, not pushed": {arrange: func(g git) {
 			g("update-ref", "refs/remotes/origin/main", "HEAD")
 			g("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
 			g("merge", "-q", "work")
-		}, false, "not merged into origin/main"},
-		"more to come": {func(g git) {
+		}, done: false, says: "not merged into origin/main"},
+		// An older part of the work was merged before this was submitted: it
+		// does not say the submitted work is in.
+		"merged before it was submitted": {arrange: func(g git) { g("config", "roady.defaultBranch", "main"); g("merge", "-q", "work") },
+			at: 2 * time.Hour, says: "was merged before the task was submitted"},
+		"more to come": {arrange: func(g git) {
 			g("config", "roady.defaultBranch", "main")
 			g("merge", "-q", "work")
 			g("checkout", "-q", "-b", "more")
 			g("commit", "-q", "--allow-empty", "-m", "more [roady:t1]")
-		}, false, "not merged into main"},
+		}, done: false, says: "not merged into main"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			g := branchWithTwoTasks(t)
 			tc.arrange(g)
 			repo, svc := threeTaskService(t)
 			repo.State.TaskStates["t1"] = planning.TaskResult{Status: planning.StatusBlocked, Owner: "ana",
-				Block: &planning.Block{Kind: planning.BlockReview, By: "ana"}}
+				Block: &planning.Block{Kind: planning.BlockReview, By: "ana", At: time.Now().Add(tc.at - time.Hour)}}
 			results, err := svc.SyncMarkers(5)
 			must(t, err)
 			out := strings.Join(results, "\n")
@@ -229,5 +235,40 @@ func TestSyncCompletesWorkInProgressFromAnUnmergedBranch(t *testing.T) {
 	must(t, err)
 	if got := repo.State.GetTaskStatus("t1"); got != planning.StatusDone {
 		t.Errorf("t1 is %s", got)
+	}
+}
+
+// A merge commit brings in commits older than the submission.
+func TestSyncCompletesWorkMergedAfterItWasSubmitted(t *testing.T) {
+	t.Setenv("GIT_COMMITTER_DATE", time.Now().Add(-2*time.Hour).Format(time.RFC3339))
+	g := branchWithTwoTasks(t)
+	g("config", "roady.defaultBranch", "main")
+	t.Setenv("GIT_COMMITTER_DATE", time.Now().Format(time.RFC3339))
+	g("merge", "-q", "--no-ff", "--no-edit", "work")
+	repo, svc := threeTaskService(t)
+	repo.State.TaskStates["t1"] = planning.TaskResult{Status: planning.StatusBlocked,
+		Block: &planning.Block{Kind: planning.BlockReview, By: "ana", At: time.Now().Add(-time.Hour)}}
+	results, err := svc.SyncMarkers(5)
+	must(t, err)
+	if got := repo.State.GetTaskStatus("t1"); got != planning.StatusDone {
+		t.Errorf("t1 is %s\n%s", got, strings.Join(results, "\n"))
+	}
+}
+
+// Whoever returns the work of an agent that gave no name, the claim is not
+// bound to their session.
+func TestReturnToAnUnnamedAgent(t *testing.T) {
+	for _, returner := range []string{"ben", planning.AnonymousHolder} {
+		repo, _ := reviewProject(t)
+		audit := application.NewAuditService(repo)
+		svc := application.NewTaskService(repo, audit, application.NewPolicyService(repo))
+		audit.SetProvenance(audit.Provenance().WithSession("of-the-worker", ""))
+		must(t, svc.TransitionTask("a", "start", planning.AnonymousHolder, ""))
+		must(t, svc.Submit("a", planning.AnonymousHolder, ""))
+		audit.SetProvenance(audit.Provenance().WithSession("of-the-returner", ""))
+		must(t, svc.Return("a", returner, "again", false))
+		if l := repo.State.TaskStates["a"].Lease; l == nil || l.Session != "" {
+			t.Errorf("returned by %s: %+v", returner, l)
+		}
 	}
 }

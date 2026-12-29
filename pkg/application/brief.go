@@ -102,6 +102,10 @@ type BriefReview struct {
 	Title string `json:"title"`
 	By    string `json:"by,omitempty"`
 	Ref   string `json:"ref,omitempty"`
+	// Private: keep its id out of commits, as for the brief's own task.
+	Private bool `json:"private,omitempty"`
+	// ImportedFrom is the issue the title is from: other people's words.
+	ImportedFrom string `json:"imported_from,omitempty"`
 }
 
 // briefWhyLimit bounds the description so a brief stays within a small token
@@ -147,7 +151,8 @@ func (s *TaskService) BriefWithDueOrder(ctx context.Context, owner string, sortD
 			ready = append(ready, sum)
 		}
 		if sum.Status == planning.BoardInReview {
-			brief.InReview = append(brief.InReview, BriefReview{ID: sum.ID, Title: sum.Title, By: sum.ReviewBy, Ref: sum.ReviewRef})
+			brief.InReview = append(brief.InReview, BriefReview{ID: sum.ID, Title: sum.Title, By: sum.ReviewBy, Ref: sum.ReviewRef,
+				Private: isPrivate(s.repo), ImportedFrom: sum.ImportedFrom})
 		}
 		if sum.IsBlocked {
 			brief.Blocked++
@@ -332,7 +337,11 @@ func (b *TaskBrief) Render() string {
 			out += fmt.Sprintf("- and %d more in review; see `roady status`\n", len(b.InReview)-i)
 			break
 		}
-		out += fmt.Sprintf("- in review, not yours to start: %s (finished by %s%s)\n", r.ID, r.By, optional(", read ", r.Ref))
+		id := r.ID
+		if r.Private {
+			id += " (private: keep it out of commits and pull requests)"
+		}
+		out += fmt.Sprintf("- in review, not yours to start: %s (finished by %s%s)\n", id, r.By, optional(", read ", r.Ref))
 	}
 	if n := len(b.NeedsDecision); n > 0 {
 		out += fmt.Sprintf("- %d task(s) wait on a person's decision (spec-conflict / cannot-complete); see `roady status`\n", n)

@@ -5,8 +5,10 @@ import (
 	"fmt"
 	"os/exec"
 	"strings"
+	"time"
 
 	"github.com/felixgeelhaar/roady/pkg/domain/drift"
+	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 )
 
 // Work in review is done when it is merged: its marked commit is reachable
@@ -27,13 +29,32 @@ type reviewGate struct {
 	unmerged map[string]bool
 }
 
-func (s *GitService) inReview(taskID string) bool {
+func (s *GitService) review(taskID string) (planning.Block, bool) {
 	state, err := s.repo.LoadState()
 	if err != nil || state == nil {
-		return false
+		return planning.Block{}, false
 	}
-	_, ok := state.Review(taskID)
+	return state.Review(taskID)
+}
+
+func (s *GitService) inReview(taskID string) bool {
+	_, ok := s.review(taskID)
 	return ok
+}
+
+// mergedBefore reports whether branch already had hash at the time at: whether
+// the newest commit of its own line from before then reaches it. A squash, a
+// merge or a rebase made later is newer than that; a fast-forward keeps the
+// old dates and reads as merged before, so the task waits for `task complete`.
+func (s *GitService) mergedBefore(hash, branch string, at time.Time) (bool, error) {
+	out, err := runGitIn(s.root, "rev-list", "--first-parent", "-1", "--before="+at.Add(-time.Second).Format(time.RFC3339), branch, "--")
+	if err != nil {
+		return false, fmt.Errorf("git could not read the history of %s: %w", branch, err)
+	}
+	if tip := strings.TrimSpace(out); tip != "" {
+		return s.merged(hash, tip)
+	}
+	return false, nil
 }
 
 // reviewGate looks at the scanned commits, unless no task is in review.
@@ -114,6 +135,14 @@ func (s *GitService) syncReviewed(taskID, hash string, gate reviewGate) string {
 		return wait(gate.err.Error())
 	case gate.unmerged[taskID]:
 		return wait("work with its mark is not merged into " + gate.branch)
+	}
+	// An earlier part of the work, merged before, says nothing about what
+	// was submitted.
+	review, _ := s.review(taskID)
+	if old, err := s.mergedBefore(hash, gate.branch, review.At); err != nil {
+		return wait(err.Error())
+	} else if old {
+		return wait("it was merged before the task was submitted; `roady task complete` takes it as done")
 	}
 	if err := s.taskSvc.TransitionTask(taskID, "complete", "git-automation", ""); err != nil {
 		return wait(err.Error())
