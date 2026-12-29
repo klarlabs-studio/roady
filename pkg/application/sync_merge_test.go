@@ -2,6 +2,7 @@ package application_test
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -155,6 +156,38 @@ func TestSyncDoesNotCompleteByAnOldMarkWhatIsReopenedWhileItRuns(t *testing.T) {
 		results, err := svc.SyncMarkers(5)
 		must(t, err)
 		if n <= 0 && mock.State.GetTaskStatus("t1") == planning.StatusDone {
+			t.Errorf("after %d: %s", after, strings.Join(results, "\n"))
+		}
+	}
+}
+
+// planUnread fails one read of the plan.
+type planUnread struct {
+	*MockRepo
+	after *int
+}
+
+func (r planUnread) LoadPlan() (*planning.Plan, error) {
+	if *r.after--; *r.after == 0 {
+		return nil, errors.New("plan.json is busy")
+	}
+	return r.MockRepo.LoadPlan()
+}
+
+// Whichever read of the plan fails, an unmerged commit completes nothing.
+func TestSyncDoesNotSkipTheGateWhenThePlanCannotBeRead(t *testing.T) {
+	for after := 1; after <= 8; after++ {
+		g := branchWithTwoTasks(t)
+		g("config", "roady.defaultBranch", "main")
+		g("checkout", "-q", "work")
+		mock, _ := threeTaskService(t)
+		mock.State.TaskStates["t1"] = planning.TaskResult{Status: planning.StatusInProgress}
+		n := after
+		repo := planUnread{mock, &n}
+		svc := application.NewGitService(repo, "", application.NewTaskService(repo, application.NewAuditService(repo), application.NewPolicyService(repo)))
+		results, err := svc.SyncMarkers(5)
+		must(t, err)
+		if got := mock.State.GetTaskStatus("t1"); got == planning.StatusDone {
 			t.Errorf("after %d: %s", after, strings.Join(results, "\n"))
 		}
 	}

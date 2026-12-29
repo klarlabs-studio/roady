@@ -59,14 +59,15 @@ func (s *GitService) mergedBefore(hash, branch string, at time.Time) (bool, erro
 	return false, nil
 }
 
-// inPlan reports whether the plan has the task.
-func (s *GitService) inPlan(taskID string) bool {
+// unknown reports that the plan was read and has no such task. A plan that
+// cannot be read says nothing, so the merge gate still applies.
+func (s *GitService) unknown(taskID string) bool {
 	plan, err := s.repo.LoadPlan()
 	if err != nil || plan == nil {
 		return false
 	}
 	_, ok := findTask(plan, taskID)
-	return ok
+	return !ok
 }
 
 // finished reports whether there is nothing left to complete.
@@ -81,7 +82,7 @@ func (s *GitService) mergeGate(commits []drift.Commit) mergeGate {
 	waiting := false
 	for _, c := range commits {
 		for _, id := range markedTasks(c) {
-			waiting = waiting || (s.inPlan(id) && !s.finished(id))
+			waiting = waiting || (!s.unknown(id) && !s.finished(id))
 		}
 	}
 	if !waiting {
