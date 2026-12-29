@@ -156,8 +156,8 @@ func (s *GitService) sentBack(taskID, hash string) string {
 	if err != nil {
 		return "could not tell whether it was returned from review: " + err.Error()
 	}
-	if state == nil {
-		return ""
+	if state == nil || state.GetTaskStatus(taskID).IsComplete() {
+		return "" // nothing left to complete; the commit is evidence
 	}
 	returned, _, _, ok := state.TaskStates[taskID].LastReturn()
 	if !ok {

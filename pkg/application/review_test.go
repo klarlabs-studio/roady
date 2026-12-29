@@ -424,3 +424,16 @@ func TestSubmitOfAReleasedClaimKeepsTheOwner(t *testing.T) {
 		t.Errorf("owner %q", got)
 	}
 }
+
+// Once the task is done, a commit from before a return is linked as any other.
+func TestSyncLinksAnOldCommitToFinishedReturnedWork(t *testing.T) {
+	branchWithTwoTasks(t)("merge", "-q", "work")
+	repo, svc := threeTaskService(t)
+	repo.State.TaskStates["t1"] = planning.TaskResult{Status: planning.StatusDone,
+		Evidence: []string{planning.ReturnNote(time.Now().Add(time.Hour), "ben", "not yet")}}
+	results, err := svc.SyncMarkers(5)
+	must(t, err)
+	if out := strings.Join(results, "\n"); strings.Contains(out, "Task t1: not completed") || len(repo.State.TaskStates["t1"].Evidence) != 2 {
+		t.Errorf("%v\n%s", repo.State.TaskStates["t1"].Evidence, out)
+	}
+}
