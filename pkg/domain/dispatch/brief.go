@@ -44,7 +44,8 @@ type Brief struct {
 	// dispatchable when it is ready.
 	DependsOn []string `json:"depends_on,omitempty"`
 	// Titles are the titles of those tasks, by id.
-	Titles map[string]string `json:"titles,omitempty"`
+	Titles             map[string]string `json:"titles,omitempty"`
+	TitlesImportedFrom map[string]string `json:"titles_imported_from,omitempty"`
 
 	// Completion is how the agent reports back.
 	Completion CompletionContract `json:"completion"`

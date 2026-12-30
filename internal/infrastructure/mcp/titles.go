@@ -13,7 +13,7 @@ import (
 
 // mcpTitles are the titles of the project's tasks, none when they cannot be
 // read: an answer never fails for the want of a title.
-func mcpTitles(svc *wiring.AppServices) map[string]string {
+func mcpTitles(svc *wiring.AppServices) map[string]planning.TaskTitle {
 	if svc == nil || svc.Plan == nil {
 		return nil
 	}

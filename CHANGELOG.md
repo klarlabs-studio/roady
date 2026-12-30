@@ -11,7 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Every place that shows a task shows its title beside its id, and the commit
   roady suggests says both: `Fix the login [roady:task-7c1e09ab]`. JSON and
-  MCP answers have the title in a field of its own.
+  MCP answers have the title in a field of its own. A title that comes from an
+  issue says so beside the id.
 - `roady drift detect` names a requirement that two tasks were made from, as
   two branches that both generate the plan can do.
 
@@ -50,6 +51,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `roady plan generate` keeps the order of the tasks that do not come from the
   spec; it shuffled them.
+- A change that loosens the check of started work is refused when the plan
+  cannot be read, and looks at every task of the requirement.
 
 ### What changes for you
 

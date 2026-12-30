@@ -271,7 +271,7 @@ func showValue(v any) string {
 }
 
 // RenderHistory formats a history for the terminal.
-func RenderHistory(taskID, title string, entries []HistoryEntry) string {
+func RenderHistory(taskID string, title planning.TaskTitle, entries []HistoryEntry) string {
 	if len(entries) == 0 {
 		return fmt.Sprintf("No recorded history for %s.\n", planning.Ref(taskID, title))
 	}

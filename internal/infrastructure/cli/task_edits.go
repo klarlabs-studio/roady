@@ -71,7 +71,7 @@ func printEdit(cmd *cobra.Command, result *application.CaptureResult, summary st
 		}
 	} else {
 		if summary != "" && result.Changed() && len(result.Rejected) == 0 {
-			_, _ = fmt.Fprintln(out, planning.Annotate(summary, result.Titles))
+			_, _ = fmt.Fprintln(out, planning.Annotate(summary, result.Refs()))
 		}
 		printCaptureResult(out, result)
 	}
@@ -370,16 +370,16 @@ func planTask(plan *planning.Plan, id string) (planning.Task, bool) {
 }
 
 // addTitles names the task `add` is about, which may be one that was there.
-func addTitles(plan *planning.Plan, id, title string) map[string]string {
+func addTitles(plan *planning.Plan, id, title string) map[string]planning.TaskTitle {
 	if t, ok := planTask(plan, id); ok {
-		title = t.Title
+		return map[string]planning.TaskTitle{id: t.TitleRef()}
 	}
-	return map[string]string{id: strings.TrimSpace(title)}
+	return map[string]planning.TaskTitle{id: {Text: strings.TrimSpace(title)}}
 }
 
 // runAdd applies the capture of `add` and says which task it is, also when the
 // title was there already and nothing changed.
-func runAdd(cmd *cobra.Command, ws *wiring.PlanStore, doc application.CaptureDoc, id string, titles map[string]string, assignment *application.ProjectAssignmentEdit) error {
+func runAdd(cmd *cobra.Command, ws *wiring.PlanStore, doc application.CaptureDoc, id string, titles map[string]planning.TaskTitle, assignment *application.ProjectAssignmentEdit) error {
 	result, err := application.NewCaptureService(ws.Repo, ws.Audit).Capture(doc, application.CaptureOptions{
 		Actor: currentActor(), DryRun: editDryRun, Origin: planning.OriginHuman, Note: "Task " + id,
 		CreateLabels: editCreate, ProjectAssignment: assignment,
@@ -388,7 +388,17 @@ func runAdd(cmd *cobra.Command, ws *wiring.PlanStore, doc application.CaptureDoc
 		return MapError(err)
 	}
 	if len(result.Rejected) == 0 {
-		result.TaskID, result.Titles = id, titles
+		// Added by another since this one looked: that task is the one.
+		if there := result.IDs[id]; there != "" {
+			delete(result.IDs, id)
+			titles = map[string]planning.TaskTitle{there: result.Ref(there)}
+			id = there
+			if !editJSON {
+				result.Existing = nil // said below
+			}
+		}
+		result.TaskID, result.Titles = id, nil
+		result.SetTitles(titles)
 		if !result.Changed() && !editJSON {
 			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Task %s is there already.\n", planning.Ref(id, titles[id]))
 		}

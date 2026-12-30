@@ -156,6 +156,16 @@ func identify(tasks []CaptureTask, plan *planning.Plan, requirements []string, p
 			}
 			out.names[name] = ct.ID
 		case ct.generated:
+			// Built from a plan read before the lock: another `roady add` of
+			// the title may have been written since.
+			if ct.byTitle {
+				if id, ok := titles.find(*ct.Title); ok {
+					ct.ID, out.names[name] = id, id
+					out.sameTitle = append(out.sameTitle, id)
+					break
+				}
+				titles = append(titles, titledTask{*ct.Title, name})
+			}
 			if exists[name] {
 				result.Rejected = append(result.Rejected, CaptureRejection{Item: "task:" + name, Reason: "another task has taken this id meanwhile; send it again"})
 				continue

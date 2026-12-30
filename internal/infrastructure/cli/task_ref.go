@@ -7,7 +7,7 @@ import (
 
 // taskTitles are the titles of the tasks in the store, none when it cannot be
 // read: what a title is beside never fails for the want of it.
-func taskTitles(store *wiring.PlanStore) map[string]string {
+func taskTitles(store *wiring.PlanStore) map[string]planning.TaskTitle {
 	plan, err := store.Repo.LoadPlan()
 	if err != nil {
 		return nil

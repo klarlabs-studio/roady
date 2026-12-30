@@ -73,8 +73,9 @@ type BriefTask struct {
 	DependsOn []BriefRef       `json:"depends_on,omitempty"`
 	Unblocks  []string         `json:"unblocks,omitempty"`
 	// Titles are the titles of the tasks in unblocks, by id.
-	Titles map[string]string `json:"titles,omitempty"`
-	Labels []string          `json:"labels,omitempty"`
+	Titles             map[string]string `json:"titles,omitempty"`
+	TitlesImportedFrom map[string]string `json:"titles_imported_from,omitempty"`
+	Labels             []string          `json:"labels,omitempty"`
 	// Private: it is kept outside the repository, and nothing there names it.
 	Private bool `json:"private,omitempty"`
 	// ImportedFrom is the issue whose title and text these are. Other people
@@ -96,6 +97,10 @@ type BriefRef struct {
 	// What decides between two that could be next.
 	priority planning.TaskPriority
 	waits    bool // for the plan's approval
+}
+
+func (r BriefRef) title() planning.TaskTitle {
+	return planning.TaskTitle{Text: r.Title, ImportedFrom: r.ImportedFrom}
 }
 
 // BriefReview is a task in review.
@@ -219,25 +224,24 @@ func (s *TaskService) BriefWithDueOrder(ctx context.Context, owner string, sortD
 			bt.Source = task.Source.String()
 		}
 		status := map[string]string{}
-		titles := map[string]string{}
+		titles := map[string]planning.TaskTitle{}
 		for _, sum := range summaries {
 			status[sum.ID] = sum.View().Word()
-			titles[sum.ID] = sum.Title
+			titles[sum.ID] = planning.TaskTitle{Text: sum.Title, ImportedFrom: sum.ImportedFrom}
 		}
 		for _, dep := range task.DependsOn {
-			bt.DependsOn = append(bt.DependsOn, BriefRef{ID: dep, Title: titles[dep], Status: status[dep], Private: bt.Private})
+			bt.DependsOn = append(bt.DependsOn, BriefRef{ID: dep, Title: titles[dep].Text, ImportedFrom: titles[dep].ImportedFrom, Status: status[dep], Private: bt.Private})
 		}
+		unblocks := map[string]planning.TaskTitle{}
 		for _, other := range plan.Tasks {
 			for _, dep := range other.DependsOn {
 				if dep == focus.ID {
 					bt.Unblocks = append(bt.Unblocks, other.ID)
-					if bt.Titles == nil {
-						bt.Titles = map[string]string{}
-					}
-					bt.Titles[other.ID] = titles[other.ID]
+					unblocks[other.ID] = titles[other.ID]
 				}
 			}
 		}
+		bt.Titles, bt.TitlesImportedFrom = planning.TitleFields(unblocks)
 		brief.Task = bt
 		brief.Coordination = s.CoordinationNote()
 		brief.WaitsForPlan = brief.Mode == "suggested" && focus.NeedsPlanApproval && !plan.ApprovalStatus.IsApproved()
@@ -343,7 +347,7 @@ func (b *TaskBrief) Render() string {
 			out += fmt.Sprintf("- and %d more in review; see `roady status`\n", len(b.InReview)-i)
 			break
 		}
-		id := planning.Ref(r.ID, r.Title)
+		id := planning.Ref(r.ID, planning.TaskTitle{Text: r.Title, ImportedFrom: r.ImportedFrom})
 		if r.Private {
 			id += " (private: keep it out of commits and pull requests)"
 		}
@@ -453,28 +457,28 @@ func (b *TaskBrief) render() string {
 	if len(t.DependsOn) > 0 {
 		parts := make([]string, 0, len(t.DependsOn))
 		for _, d := range t.DependsOn {
-			parts = append(parts, fmt.Sprintf("%s (%s)", planning.Ref(d.ID, d.Title), d.Status))
+			parts = append(parts, fmt.Sprintf("%s (%s)", planning.Ref(d.ID, d.title()), d.Status))
 		}
 		fmt.Fprintf(&w, "Depends on: %s\n", strings.Join(parts, ", "))
 	}
 	if len(t.Unblocks) > 0 {
 		refs := make([]string, 0, len(t.Unblocks))
 		for _, id := range t.Unblocks {
-			refs = append(refs, planning.Ref(id, t.Titles[id]))
+			refs = append(refs, planning.Ref(id, planning.TaskTitle{Text: t.Titles[id], ImportedFrom: t.TitlesImportedFrom[id]}))
 		}
 		fmt.Fprintf(&w, "Unblocks: %s\n", strings.Join(refs, ", "))
 	}
 	if len(b.AlsoActive) > 0 {
 		ids := make([]string, 0, len(b.AlsoActive))
 		for _, a := range b.AlsoActive {
-			ids = append(ids, planning.Ref(a.ID, a.Title))
+			ids = append(ids, planning.Ref(a.ID, a.title()))
 		}
 		fmt.Fprintf(&w, "Also in progress for you: %s\n", strings.Join(ids, ", "))
 	}
 	if b.Next != nil {
 		title := b.Next.Title
 		if b.Next.ImportedFrom != "" {
-			title = strconv.Quote(title) + " (title of an issue)"
+			title = b.Next.title().Quoted()
 		}
 		if b.Next.Private {
 			title += " (private)"

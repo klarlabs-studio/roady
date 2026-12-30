@@ -171,7 +171,10 @@ func (s *DriftService) AcceptDriftWith(allowCheckChange bool, actor string) erro
 	}
 
 	guard := NewCheckGuard(s.repo, s.audit)
-	guarded := guard.Inspect(spec, nil)
+	guarded, err := guard.Inspect(spec, nil)
+	if err != nil {
+		return err
+	}
 	if err := guard.Authorize(guarded, allowCheckChange); err != nil {
 		return err
 	}

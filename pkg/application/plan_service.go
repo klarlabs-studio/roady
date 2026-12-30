@@ -134,7 +134,10 @@ func (s *PlanService) reconcile(generated []planning.Task) (*planning.Plan, erro
 		newPlan.ApprovalStatus = planning.ApprovalApproved
 	}
 	guard := NewCheckGuard(s.repo, s.audit)
-	guarded := guard.Inspect(spec, newPlan)
+	guarded, err := guard.Inspect(spec, newPlan)
+	if err != nil {
+		return nil, err
+	}
 	if err := guard.Authorize(guarded, s.allowCheckChange); err != nil {
 		return nil, err
 	}

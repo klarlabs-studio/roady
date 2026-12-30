@@ -21,7 +21,9 @@ and `titles` (id to title). `id` of a captured task is optional. Under such a
 name, a title that a task already has means that task, listed in `existing`, so
 `roady_capture` stays idempotent.
 Tasks, briefs, decisions, figures, history and dispatch answers carry titles
-beside ids, and tasks have `made_from` where roady makes them again.
+beside ids, and tasks have `made_from` where roady makes them again. A title
+from an issue is marked in text, and in fields by `imported_from` or
+`titles_imported_from`.
 
 ## v6.2.1 — Who acts, and merged work
 

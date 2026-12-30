@@ -105,7 +105,9 @@ type CaptureTask struct {
 	// generated says that a builder made the id; madeFrom names the step of a
 	// plan file the task is. Neither comes from a document.
 	generated bool
-	madeFrom  string
+	// byTitle: a task of this title that is there by now is the one meant.
+	byTitle  bool
+	madeFrom string
 	// Source cites where the task came from (doc:line), e.g. a step in an
 	// imported plan file.
 	Source *planning.TaskSource `json:"source,omitempty" yaml:"source,omitempty" jsonschema:"description=Where the task came from: doc and line"`
@@ -141,10 +143,32 @@ type CaptureResult struct {
 	Existing []string `json:"existing,omitempty"`
 	// Titles are the titles of the tasks the answer names, by id.
 	Titles map[string]string `json:"titles,omitempty"`
+	// TitlesImportedFrom are the issues the titles of those are from that come
+	// from one: other people wrote them.
+	TitlesImportedFrom map[string]string `json:"titles_imported_from,omitempty"`
 }
 
 // Changed reports whether the capture altered anything.
 func (r *CaptureResult) Changed() bool { return len(r.Created)+len(r.Updated) > 0 }
+
+// SetTitles sets the titles the answer carries.
+func (r *CaptureResult) SetTitles(titles map[string]planning.TaskTitle) {
+	r.Titles, r.TitlesImportedFrom = planning.TitleFields(titles)
+}
+
+// Ref is the title of a task the answer names.
+func (r *CaptureResult) Ref(id string) planning.TaskTitle {
+	return planning.TaskTitle{Text: r.Titles[id], ImportedFrom: r.TitlesImportedFrom[id]}
+}
+
+// Refs are the titles of the tasks the answer names.
+func (r *CaptureResult) Refs() map[string]planning.TaskTitle {
+	out := make(map[string]planning.TaskTitle, len(r.Titles))
+	for id := range r.Titles {
+		out[id] = r.Ref(id)
+	}
+	return out
+}
 
 // CaptureService applies CaptureDocs to the spec and plan.
 type CaptureService struct {
@@ -305,6 +329,11 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 		edit.Task = named.id(edit.Task)
 		opts.ProjectAssignment = &edit
 	}
+	for name, id := range named.names { // the note of `roady add` names its task
+		if opts.Note == "Task "+name {
+			opts.Note = "Task " + id
+		}
+	}
 	labelsBefore := len(planning.CountLabels(&planning.Plan{LabelSet: nextPlan.LabelSet}, nil))
 	decisions := newTriager(doc, opts, tracker, s.repo)
 	var missing *planning.StateMissingError
@@ -320,7 +349,10 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 	}
 	validateCapture(nextSpec, prevPlan, nextPlan, result)
 	guard := NewCheckGuard(s.repo, s.audit)
-	guarded := guard.Inspect(nextSpec, nextPlan)
+	guarded, err := guard.Inspect(nextSpec, nextPlan)
+	if err != nil {
+		return nil, err
+	}
 	if err := guard.Authorize(guarded, opts.AllowCheckChange); err != nil {
 		result.Rejected = append(result.Rejected, CaptureRejection{Item: "checks", Reason: err.Error()})
 	}
@@ -330,7 +362,7 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 	if len(result.Rejected) == 0 {
 		result.Existing = named.thereBefore(prevPlan)
 	}
-	result.Titles = namedTasks(nextPlan, result)
+	result.SetTitles(namedTasks(nextPlan, result))
 	if len(result.Rejected) > 0 {
 		named.asNamed(result.Rejected)
 		return result, nil
@@ -567,8 +599,8 @@ func cloneDecision(d spec.Decision) spec.Decision {
 }
 
 // namedTasks are the titles of the tasks a capture's answer names.
-func namedTasks(plan *planning.Plan, result *CaptureResult) map[string]string {
-	all, out := plan.Titles(), map[string]string{}
+func namedTasks(plan *planning.Plan, result *CaptureResult) map[string]planning.TaskTitle {
+	all, out := plan.Titles(), map[string]planning.TaskTitle{}
 	items := append(append([]string{}, result.Created...), result.Updated...)
 	for _, r := range result.Rejected {
 		items = append(items, r.Item)
@@ -577,12 +609,9 @@ func namedTasks(plan *planning.Plan, result *CaptureResult) map[string]string {
 		items = append(items, "task:"+id)
 	}
 	for _, item := range items {
-		if id, ok := strings.CutPrefix(item, "task:"); ok && all[id] != "" {
+		if id, ok := strings.CutPrefix(item, "task:"); ok && all[id].Text != "" {
 			out[id] = all[id]
 		}
-	}
-	if len(out) == 0 {
-		return nil
 	}
 	return out
 }

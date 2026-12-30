@@ -87,7 +87,7 @@ func addPrivateTask(cmd *cobra.Command, ws *wiring.PlanStore, a application.AddT
 		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Task %s has this title already.\n", id)
 	}
 	if len(result.Rejected) == 0 {
-		result.Titles = map[string]string{id: strings.TrimSpace(a.Title)}
+		result.SetTitles(map[string]planning.TaskTitle{id: {Text: strings.TrimSpace(a.Title)}})
 	}
 	return printEdit(cmd, result, "Task "+id)
 }

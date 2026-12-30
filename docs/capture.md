@@ -296,7 +296,8 @@ read `tasks.json` and would add it: update them.
 Because ids are random, two branches that each make the task of the same requirement, issue or plan step give two tasks after a merge (`roady drift detect` names them for a requirement; cancel one).
 
 The commit roady suggests says both: `Fix the login [roady:task-7c1e09ab]`.
-Only the mark counts.
+Only the mark counts. The suggested title carries no square brackets, so that
+it cannot hold a mark of another task.
 
 ## Sending a task again
 

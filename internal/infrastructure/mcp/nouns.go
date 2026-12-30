@@ -379,7 +379,11 @@ func (s *Server) handleGit(ctx context.Context, a GitArgs) (any, error) {
 		if err != nil {
 			return mcpErr(err.Error()), nil
 		}
-		return map[string]any{"commit": hash, "task_id": a.TaskID, "title": mcpTitles(svc)[a.TaskID], "linked": linked}, nil
+		answer := map[string]any{"commit": hash, "task_id": a.TaskID, "title": mcpTitles(svc)[a.TaskID].Text, "linked": linked}
+		if from := mcpTitles(svc)[a.TaskID].ImportedFrom; from != "" {
+			answer["imported_from"] = from
+		}
+		return answer, nil
 	}
 	return actionError("roady_git", a.Action)
 }

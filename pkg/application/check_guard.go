@@ -1,7 +1,9 @@
 package application
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
 	"sort"
 	"strings"
 
@@ -53,8 +55,10 @@ func NewCheckGuard(repo domain.Repository, audit domain.AuditLogger) *CheckGuard
 
 // Inspect lists the guarded changes between what is locked and planned now
 // and nextSpec / nextPlan. Either may be nil to skip that side. Adding a check
-// is never guarded, nor is any change to a task that has not started.
-func (g *CheckGuard) Inspect(nextSpec *spec.ProductSpec, nextPlan *planning.Plan) []GuardedCheckChange {
+// is never guarded, nor is any change to a task that has not started. A plan that
+// cannot be read is an error: which tasks a change is about is then unknown,
+// and the caller must write nothing.
+func (g *CheckGuard) Inspect(nextSpec *spec.ProductSpec, nextPlan *planning.Plan) ([]GuardedCheckChange, error) {
 	state, _ := g.repo.LoadState()
 	status := func(taskID string) planning.TaskStatus {
 		if state == nil {
@@ -76,20 +80,42 @@ func (g *CheckGuard) Inspect(nextSpec *spec.ProductSpec, nextPlan *planning.Plan
 		})
 	}
 
+	var current *planning.Plan
+	read := false
+	load := func() (*planning.Plan, error) {
+		if read {
+			return current, nil
+		}
+		plan, err := g.repo.LoadPlan()
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, fmt.Errorf("check the acceptance checks of started work: %w", err)
+		}
+		current, read = plan, true
+		return current, nil
+	}
 	if nextSpec != nil {
 		if lock, err := g.repo.LoadSpecLock(); err == nil && lock != nil {
 			for _, c := range spec.DiffChecks(lock, nextSpec) {
-				if c.Kind.Weakens() {
-					if id := g.requirementTask(nextPlan, c.RequirementID); id != "" {
-						add(id, string(c.Kind), "requirement", renderSpecCheck(c.Old), renderSpecCheck(c.New))
-					}
+				if !c.Kind.Weakens() {
+					continue
+				}
+				saved, err := load()
+				if err != nil {
+					return nil, err
+				}
+				for _, id := range requirementTasks(c.RequirementID, nextPlan, saved) {
+					add(id, string(c.Kind), "requirement", renderSpecCheck(c.Old), renderSpecCheck(c.New))
 				}
 			}
 		}
 	}
 	if nextPlan != nil {
-		if current, err := g.repo.LoadPlan(); err == nil && current != nil {
-			for _, c := range planning.DiffTaskChecks(current, nextPlan) {
+		saved, err := load()
+		if err != nil {
+			return nil, err
+		}
+		if saved != nil {
+			for _, c := range planning.DiffTaskChecks(saved, nextPlan) {
 				if c.Weakens() {
 					add(c.TaskID, c.Kind, "task", renderTaskCheck(c.Old), renderTaskCheck(c.New))
 				}
@@ -97,7 +123,7 @@ func (g *CheckGuard) Inspect(nextSpec *spec.ProductSpec, nextPlan *planning.Plan
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].TaskID < out[j].TaskID })
-	return out
+	return out, nil
 }
 
 // Authorize refuses guarded changes unless allow is set.
@@ -166,15 +192,21 @@ func renderTaskCheck(c *planning.Check) string {
 	}
 }
 
-// requirementTask is the id of the requirement's task, in the plan about to be
-// saved or else in the one that is saved.
-func (g *CheckGuard) requirementTask(next *planning.Plan, requirement string) string {
-	if id := requirementTaskID(next, requirement); id != "" {
-		return id
+// requirementTasks are the ids of every task made from the requirement, in any
+// of the plans: two branches that each made one leave two, and the started one
+// may be either. The id an earlier release built is always among them, also
+// when the plan no longer has that task.
+func requirementTasks(requirement string, plans ...*planning.Plan) []string {
+	ids := []string{"task-" + requirement}
+	for _, p := range plans {
+		if p == nil {
+			continue
+		}
+		for _, t := range p.Tasks {
+			if t.MadeFrom == planning.FromRequirement+requirement {
+				ids = append(ids, t.ID)
+			}
+		}
 	}
-	current, err := g.repo.LoadPlan()
-	if err != nil {
-		return ""
-	}
-	return requirementTaskID(current, requirement)
+	return ids
 }

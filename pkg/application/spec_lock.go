@@ -123,7 +123,10 @@ func (s *SpecService) WriteLockWith(opts LockOptions) (*LockResult, error) {
 	locked, lErr := s.repo.LoadSpecLock()
 	if lErr != nil || locked == nil || !specsMatch(locked, productSpec) {
 		guard := NewCheckGuard(s.repo, opts.Audit)
-		guarded := guard.Inspect(productSpec, nil)
+		guarded, err := guard.Inspect(productSpec, nil)
+		if err != nil {
+			return nil, err
+		}
 		if err := guard.Authorize(guarded, opts.AllowCheckChange); err != nil {
 			return nil, err
 		}

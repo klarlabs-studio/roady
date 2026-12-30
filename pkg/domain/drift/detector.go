@@ -137,7 +137,7 @@ func (d *DriftDetector) DetectPlanDrift(s *spec.ProductSpec, plan *planning.Plan
 					Category:    CategoryOrphan,
 					Severity:    SeverityMedium,
 					ComponentID: t.ID,
-					Message:     fmt.Sprintf("Task '%s' (ID: %s) exists in Plan but corresponds to no active Feature or Requirement in Spec.", t.Title, t.ID),
+					Message:     fmt.Sprintf("Task %s exists in Plan but corresponds to no active Feature or Requirement in Spec.", planning.Ref(t.ID, t.TitleRef())),
 					Hint:        "Run 'roady plan prune' to remove orphan tasks or update your Spec to include this intent.",
 				})
 			}
@@ -197,7 +197,7 @@ func (d *DriftDetector) DetectCodeDrift(plan *planning.Plan, state *planning.Exe
 					Category:    CategoryImplementation,
 					Severity:    SeverityCritical,
 					ComponentID: task.ID,
-					Message:     fmt.Sprintf("Task '%s' (%s) is DONE but path '%s' is missing.", task.Title, task.ID, result.Path),
+					Message:     fmt.Sprintf("Task %s is DONE but path '%s' is missing.", planning.Ref(task.ID, task.TitleRef()), result.Path),
 					Hint:        "Restore the missing file or mark the task as incomplete using 'roady task reopen'.",
 				})
 			} else {
@@ -210,7 +210,7 @@ func (d *DriftDetector) DetectCodeDrift(plan *planning.Plan, state *planning.Exe
 						Category:    CategoryImplementation,
 						Severity:    SeverityHigh,
 						ComponentID: task.ID,
-						Message:     fmt.Sprintf("Task '%s' (%s) is DONE but file '%s' is empty.", task.Title, task.ID, result.Path),
+						Message:     fmt.Sprintf("Task %s is DONE but file '%s' is empty.", planning.Ref(task.ID, task.TitleRef()), result.Path),
 						Hint:        "Ensure the task implementation is committed to the file.",
 					})
 				}
@@ -224,7 +224,7 @@ func (d *DriftDetector) DetectCodeDrift(plan *planning.Plan, state *planning.Exe
 						Category:    CategoryImplementation,
 						Severity:    SeverityMedium,
 						ComponentID: task.ID,
-						Message:     fmt.Sprintf("Task '%s' (%s) is DONE but file '%s' is %s (not committed).", task.Title, task.ID, result.Path, gitStatus),
+						Message:     fmt.Sprintf("Task %s is DONE but file '%s' is %s (not committed).", planning.Ref(task.ID, task.TitleRef()), result.Path, gitStatus),
 						Hint:        "Commit your changes to verify the task completion.",
 					})
 				}

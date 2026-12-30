@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"strconv"
 	"time"
 )
 
@@ -159,7 +158,7 @@ func (t Task) QuotedTitle() string {
 	if t.ImportedFrom() == "" {
 		return t.Title
 	}
-	return strconv.Quote(t.Title) + " (title of an issue)"
+	return t.TitleRef().Quoted()
 }
 
 // Hash returns a deterministic hash of the plan structure.

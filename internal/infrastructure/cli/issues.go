@@ -165,7 +165,7 @@ func printClosings(w io.Writer, lists []*application.IssueClosings, applied bool
 				if i.Private {
 					mark = " (private)"
 				}
-				say("  %s  %s%s: %s", oneLine(i.Link), planning.Ref(oneLine(i.TaskID), oneLine(i.Title)), mark, oneLine(i.Why))
+				say("  %s  %s%s: %s", oneLine(i.Link), planning.Ref(oneLine(i.TaskID), planning.TaskTitle{Text: oneLine(i.Title), ImportedFrom: i.Link}), mark, oneLine(i.Why))
 			}
 		}
 		return n

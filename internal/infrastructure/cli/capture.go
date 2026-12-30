@@ -163,7 +163,7 @@ func printExisting(w io.Writer, r *application.CaptureResult) {
 			}
 		}
 		slices.Sort(names)
-		text := planning.Ref(id, r.Titles[id]) + " was there already"
+		text := planning.Ref(id, r.Ref(id)) + " was there already"
 		if len(names) > 0 {
 			text += " (" + strings.Join(names, ", ") + " in this capture)"
 		}
@@ -177,7 +177,7 @@ func printCaptureResult(w io.Writer, r *application.CaptureResult) {
 	case len(r.Rejected) > 0:
 		_, _ = fmt.Fprintln(w, "Nothing written: the capture was rejected.")
 		for _, rej := range r.Rejected {
-			_, _ = fmt.Fprintf(w, "  ✗ %s: %s\n", planning.Annotate(rej.Item, r.Titles), rej.Reason)
+			_, _ = fmt.Fprintf(w, "  ✗ %s: %s\n", planning.Annotate(rej.Item, r.Refs()), rej.Reason)
 		}
 		return
 	case !r.Changed():
@@ -195,7 +195,7 @@ func printCaptureResult(w io.Writer, r *application.CaptureResult) {
 		}
 	}
 	line := func(sign, item string) {
-		text := planning.Annotate(item, r.Titles)
+		text := planning.Annotate(item, r.Refs())
 		if name := names[item]; name != "" && sign == "+" {
 			text += " (" + name + " in this capture)"
 		}
