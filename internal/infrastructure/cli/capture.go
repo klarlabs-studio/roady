@@ -172,7 +172,12 @@ func printExisting(w io.Writer, r *application.CaptureResult) {
 }
 
 func printCaptureResult(w io.Writer, r *application.CaptureResult) {
-	defer printExisting(w, r)
+	defer func() {
+		printExisting(w, r)
+		if r.Note != "" {
+			_, _ = fmt.Fprintln(w, "  ("+r.Note+")")
+		}
+	}()
 	switch {
 	case len(r.Rejected) > 0:
 		_, _ = fmt.Fprintln(w, "Nothing written: the capture was rejected.")
@@ -206,9 +211,6 @@ func printCaptureResult(w io.Writer, r *application.CaptureResult) {
 	}
 	for _, u := range r.Updated {
 		line("~", u)
-	}
-	if r.DryRun && len(r.IDs) > 0 {
-		_, _ = fmt.Fprintln(w, "  (new tasks get their ids when they are written)")
 	}
 	if r.Unchanged > 0 {
 		_, _ = fmt.Fprintf(w, "  (%d unchanged)\n", r.Unchanged)

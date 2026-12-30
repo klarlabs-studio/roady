@@ -70,7 +70,7 @@ func AddTaskDoc(plan *planning.Plan, a AddTask) (CaptureDoc, string, error) {
 		}
 	}
 
-	ct := CaptureTask{ID: id, generated: generated, byTitle: generated, Title: &title, DueDate: a.DueDate, Accept: a.Accept}
+	ct := CaptureTask{ID: id, generated: generated, byTitle: generated, adds: true, Title: &title, DueDate: a.DueDate, Accept: a.Accept}
 	if a.Backlog {
 		ct.Status = strPtr(string(planning.BoardBacklog))
 	}

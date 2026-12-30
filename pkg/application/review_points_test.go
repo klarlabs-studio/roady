@@ -30,7 +30,7 @@ func TestTwoAddsAtOnceAreOneTask(t *testing.T) {
 	second, late := build()
 	capture(t, repo, first)
 	res := capture(t, repo, second)
-	if len(res.Rejected) > 0 || len(repo.Plan.Tasks) != 2 || res.IDs[late] != id {
+	if len(res.Rejected) > 0 || len(repo.Plan.Tasks) != 2 || res.TaskID != id || res.IDs[late] != "" {
 		t.Fatalf("%+v %+v", res, repo.Plan.Tasks)
 	}
 	if deps := taskIn(t, repo.Plan, "task-after").DependsOn; len(deps) != 1 || deps[0] != id {

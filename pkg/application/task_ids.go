@@ -79,13 +79,17 @@ func identifyDerived(existing *planning.Plan, generated []planning.Task) []plann
 // of the plan reports, and keeps a reference into a separate plan as it was.
 func dependencyTask(plan *planning.Plan, made map[string]string, id string) string {
 	id = strings.TrimSpace(id)
+	// A requirement first, then a feature without any; in what is being made,
+	// then in the plan.
 	for _, kind := range []string{planning.FromRequirement, planning.FromFeature} {
 		if task, ok := made[kind+id]; ok {
 			return task
 		}
 	}
-	if i := plan.TaskMadeFrom(planning.FromRequirement + id); i >= 0 {
-		return plan.Tasks[i].ID
+	for _, kind := range []string{planning.FromRequirement, planning.FromFeature} {
+		if i := plan.TaskMadeFrom(kind + id); i >= 0 {
+			return plan.Tasks[i].ID
+		}
 	}
 	return "task-" + id
 }
@@ -106,6 +110,9 @@ type identified struct {
 	tasks []CaptureTask
 	// names maps the names the capture gave tasks to their ids.
 	names map[string]string
+	// added is the id of the task `roady add` is about; addedAs the name its
+	// entry had, when that was not yet the id.
+	added, addedAs string
 	// sameTitle are the tasks an entry was taken for because of its title.
 	sameTitle []string
 	// fresh maps each id made here to what the caller calls the task.
@@ -152,7 +159,7 @@ func identify(tasks []CaptureTask, plan *planning.Plan, requirements []string, p
 				ct.ID, ct.madeFrom = plan.Tasks[i].ID, ""
 			} else {
 				ct.ID = ids.next(ct.madeFrom)
-				out.fresh[ct.ID] = name
+				out.fresh[ct.ID] = strconv.Quote(*ct.Title)
 			}
 			out.names[name] = ct.ID
 		case ct.generated:
@@ -194,6 +201,12 @@ func identify(tasks []CaptureTask, plan *planning.Plan, requirements []string, p
 			result.Rejected = append(result.Rejected, CaptureRejection{Item: "task:" + name, Reason: fmt.Sprintf("%q is not in the plan, and a new task needs a title", name)})
 			continue
 		}
+		if ct.adds {
+			out.added = ct.ID
+			if name != ct.ID {
+				out.addedAs = name
+			}
+		}
 		out.tasks = append(out.tasks, ct)
 	}
 
@@ -210,23 +223,6 @@ func identify(tasks []CaptureTask, plan *planning.Plan, requirements []string, p
 		out.tasks[i].DependsOn = &deps
 	}
 	return out
-}
-
-// asNamed says the answer to a refused capture in the caller's names, or by
-// the titles where it gave none. Nothing was written, so an id made for a new
-// task does not exist.
-func (n identified) asNamed(result *CaptureResult) {
-	for id, name := range n.fresh {
-		for _, items := range [][]string{result.Created, result.Updated} {
-			for i := range items {
-				items[i] = strings.ReplaceAll(items[i], id, name)
-			}
-		}
-		for i := range result.Rejected {
-			result.Rejected[i].Item = strings.ReplaceAll(result.Rejected[i].Item, id, name)
-			result.Rejected[i].Reason = strings.ReplaceAll(result.Rejected[i].Reason, id, name)
-		}
-	}
 }
 
 type titledTask struct{ title, id string }

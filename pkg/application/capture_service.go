@@ -105,7 +105,9 @@ type CaptureTask struct {
 	// plan file the task is. Neither comes from a document.
 	generated bool
 	// byTitle: a task of this title that is there by now is the one meant.
-	byTitle  bool
+	byTitle bool
+	// adds marks the entry `roady add` is about.
+	adds     bool
 	madeFrom string
 	// Source cites where the task came from (doc:line), e.g. a step in an
 	// imported plan file.
@@ -135,6 +137,8 @@ type CaptureResult struct {
 	ApprovalReason string `json:"approval_reason,omitempty"`
 	// TaskID is the task `roady add` added, or that has the title already.
 	TaskID string `json:"task_id,omitempty"`
+	// Note says why an answer to a dry run or a refused capture shows no ids.
+	Note string `json:"note,omitempty"`
 	// IDs maps the names the capture gave new tasks to the ids they have.
 	IDs map[string]string `json:"ids,omitempty"`
 	// Existing are the tasks an entry was taken for because of its title: they
@@ -257,8 +261,8 @@ func (s *CaptureService) AddPrivate(a AddTask, opts CaptureOptions) (*CaptureRes
 		doc, id, err = AddTaskDoc(plan, a)
 		return doc, "Task " + id, err
 	}, opts)
-	if result != nil && len(result.Rejected) == 0 && (result.Applied || !result.Changed()) {
-		result.TaskID = id
+	if result != nil {
+		id = result.TaskID
 	}
 	return result, id, err
 }
@@ -294,9 +298,9 @@ func (s *CaptureService) captureFrom(build func() (CaptureDoc, string, error), o
 	return result, nil
 }
 
-func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureResult, error) {
+func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (result *CaptureResult, err error) {
 	dryRun := opts.DryRun
-	result := &CaptureResult{Created: []string{}, Updated: []string{}, DryRun: dryRun}
+	result = &CaptureResult{Created: []string{}, Updated: []string{}, DryRun: dryRun}
 
 	current, err := s.repo.LoadSpec()
 	if err != nil {
@@ -321,8 +325,17 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 	applyGoals(doc.Goals, nextSpec, tracker, result)
 	applyDecisions(doc.Decisions, nextSpec, tracker, result)
 	s.applyFeatures(doc.Features, nextSpec, nextPlan, tracker, result)
+	var added string // the task `roady add` is about
+	made := map[string]string{}
+	answered := result
+	defer func() {
+		if result != nil { // nil only with an error that wrote nothing
+			answered.answer(added, nextPlan, made)
+		}
+	}()
 	named := identify(doc.Tasks, nextPlan, listedRequirements(doc.Features), isPrivate(s.repo), result)
 	doc.Tasks = named.tasks
+	added = named.added
 	if a := opts.ProjectAssignment; a != nil {
 		edit := *a
 		edit.Task = named.id(edit.Task)
@@ -346,6 +359,7 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 			tracker.compare("label:"+l.Name, nil, l)
 		}
 	}
+	made = named.unwritten(prevPlan, nextPlan, nextSpec)
 	validateCapture(nextSpec, prevPlan, nextPlan, result)
 	guard := NewCheckGuard(s.repo, s.audit)
 	guarded, err := guard.Inspect(nextSpec, nextPlan)
@@ -362,13 +376,18 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 		result.Existing = named.thereBefore(prevPlan)
 	}
 	if len(result.Rejected) > 0 {
-		named.asNamed(result)
 		result.SetTitles(namedTasks(nextPlan, result))
 		return result, nil
 	}
 	result.SetTitles(namedTasks(nextPlan, result))
 	if len(named.names) > 0 {
 		result.IDs = named.names
+		if named.addedAs != "" { // a name the builder of `add` used, not the caller
+			delete(result.IDs, named.addedAs)
+			if len(result.IDs) == 0 {
+				result.IDs = nil
+			}
+		}
 	}
 	written, err := json.Marshal([]any{nextSpec, nextPlan, opts.Actor, opts.Note})
 	if err != nil {

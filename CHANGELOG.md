@@ -51,6 +51,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A title given to `roady add`, a capture or a split never means a task that
   was imported from an issue, and `roady status` and `plan generate` show ids.
+- A dry run and a refused capture, add or split show no id that was not
+  written.
+- A capture finds the task of a feature without requirements when a
+  requirement waits for that feature, as `plan generate` does.
 - `roady plan generate` keeps the order of the tasks that do not come from the
   spec; it shuffled them.
 - A change that loosens the check of started work is refused when the plan

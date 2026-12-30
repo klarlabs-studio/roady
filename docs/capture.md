@@ -301,6 +301,10 @@ it cannot hold a mark of another task.
 
 ## Sending a task again
 
+A dry run and a refused capture write no ids, so they show none: `ids` and
+`task_id` are left out, a new task is named by your name for it, its title or
+its requirement, and `note` says that the ids are given when it is written.
+
 A title never means a task that was imported from an issue: whoever opens an
 issue chooses its title. Name such a task by its id.
 

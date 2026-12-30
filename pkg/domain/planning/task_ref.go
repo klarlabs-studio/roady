@@ -133,3 +133,19 @@ func CommitSubject(title, id string) string {
 	title = strings.Join(strings.Fields(title), " ")
 	return strings.TrimSpace(title + " [roady:" + id + "]")
 }
+
+// Rename puts for each id in the text what names maps it to. An id in quotes
+// loses them when the replacement brings its own quotes or brackets.
+func Rename(text string, names map[string]string) string {
+	for id, name := range names {
+		if strings.HasPrefix(name, `"`) || strings.HasPrefix(name, "(") {
+			text = strings.ReplaceAll(text, `"`+id+`"`, name)
+		}
+	}
+	return idLike.ReplaceAllStringFunc(text, func(word string) string {
+		if name, ok := names[word]; ok {
+			return name
+		}
+		return word
+	})
+}

@@ -437,8 +437,8 @@ func TestSplitProjectTask(t *testing.T) {
 	review := c.addMilestoneID(summer, "Review")
 	c.roady("edit", "base-one", "--project", summer, "--milestone", review)
 	before := checkoutFiles(t, c.dir)
-	if out := c.roady("split", "base-one", "Draft", "Proof", "--dry-run"); !strings.Contains(out, "assignment:task-base-one-draft \"Draft\" (project "+summer+", milestone "+review+")") ||
-		!strings.Contains(out, "assignment:task-base-one-proof \"Proof\" (project "+summer+", milestone "+review+")") {
+	if out := c.roady("split", "base-one", "Draft", "Proof", "--dry-run"); !strings.Contains(out, "assignment:\"Draft\" (project "+summer+", milestone "+review+")") ||
+		!strings.Contains(out, "assignment:\"Proof\" (project "+summer+", milestone "+review+")") {
 		t.Errorf("dry run should show the parts' assignments:\n%s", out)
 	}
 	if !maps.Equal(before, checkoutFiles(t, c.dir)) {

@@ -23,7 +23,8 @@ name, a title that a task already has means that task, listed in `existing`, so
 Tasks, briefs, decisions, figures, history and dispatch answers carry titles
 beside ids, and tasks have `made_from` where roady makes them again. A title
 from an issue is marked in text, and in fields by `imported_from` or
-`titles_imported_from`.
+`titles_imported_from`. A dry run or refused capture has no `ids` and no made
+id; `note` says why.
 
 ## v6.2.1 — Who acts, and merged work
 

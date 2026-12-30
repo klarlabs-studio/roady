@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/felixgeelhaar/roady/internal/infrastructure/wiring"
@@ -174,7 +175,7 @@ moved or dispatched.`,
 		if assignment != nil {
 			assignment.Task = id
 		}
-		return runAdd(cmd, ws, doc, id, addTitles(plan, id, args[0]), assignment)
+		return runAdd(cmd, ws, doc, id, args[0], assignment)
 	},
 }
 
@@ -369,17 +370,8 @@ func planTask(plan *planning.Plan, id string) (planning.Task, bool) {
 	return planning.Task{}, false
 }
 
-// addTitles names the task `add` is about, which may be one that was there.
-func addTitles(plan *planning.Plan, id, title string) map[string]planning.TaskTitle {
-	if t, ok := planTask(plan, id); ok {
-		return map[string]planning.TaskTitle{id: t.TitleRef()}
-	}
-	return map[string]planning.TaskTitle{id: {Text: strings.TrimSpace(title)}}
-}
-
-// runAdd applies the capture of `add` and says which task it is, also when the
-// title was there already and nothing changed.
-func runAdd(cmd *cobra.Command, ws *wiring.PlanStore, doc application.CaptureDoc, id string, titles map[string]planning.TaskTitle, assignment *application.ProjectAssignmentEdit) error {
+// runAdd applies the capture of `add`.
+func runAdd(cmd *cobra.Command, ws *wiring.PlanStore, doc application.CaptureDoc, id, title string, assignment *application.ProjectAssignmentEdit) error {
 	result, err := application.NewCaptureService(ws.Repo, ws.Audit).Capture(doc, application.CaptureOptions{
 		Actor: currentActor(), DryRun: editDryRun, Origin: planning.OriginHuman, Note: "Task " + id,
 		CreateLabels: editCreate, ProjectAssignment: assignment,
@@ -387,21 +379,19 @@ func runAdd(cmd *cobra.Command, ws *wiring.PlanStore, doc application.CaptureDoc
 	if err != nil {
 		return MapError(err)
 	}
-	if len(result.Rejected) == 0 {
-		// Added by another since this one looked: that task is the one.
-		if there := result.IDs[id]; there != "" {
-			delete(result.IDs, id)
-			titles = map[string]planning.TaskTitle{there: result.Ref(there)}
-			id = there
-			if !editJSON {
-				result.Existing = nil // said below
-			}
-		}
-		result.TaskID, result.Titles = id, nil
-		result.SetTitles(titles)
+	return printAdded(cmd, result, title, "is there already")
+}
+
+// printAdded says which task `add` is about, also when the title was there
+// already and nothing changed. One that was not written has no id to say.
+func printAdded(cmd *cobra.Command, result *application.CaptureResult, title, there string) error {
+	task := strconv.Quote(strings.TrimSpace(title))
+	if id := result.TaskID; id != "" {
+		task = planning.Ref(id, result.Ref(id))
 		if !result.Changed() && !editJSON {
-			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Task %s is there already.\n", planning.Ref(id, titles[id]))
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Task %s %s.\n", task, there)
+			result.Existing = nil // said here
 		}
 	}
-	return printEdit(cmd, result, "Task "+planning.Ref(id, titles[id]))
+	return printEdit(cmd, result, "Task "+task)
 }
