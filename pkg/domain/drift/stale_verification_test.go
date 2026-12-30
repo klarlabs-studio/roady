@@ -18,13 +18,16 @@ func TestVerifiedAgainstOldIntentIsReported(t *testing.T) {
 	// Verified before intent revisions were recorded: nothing to compare.
 	state.TaskStates["task-legacy"] = planning.TaskResult{Status: planning.StatusVerified}
 
+	// Made before the link was recorded, so known by their ids.
+	plan := &planning.Plan{Tasks: []planning.Task{{ID: "task-hello"}, {ID: "task-bye"}, {ID: "task-legacy"}}}
+
 	d := drift.NewDriftDetector()
-	if issues := d.DetectStaleVerification(sp, state); len(issues) != 0 {
+	if issues := d.DetectStaleVerification(sp, plan, state); len(issues) != 0 {
 		t.Fatalf("unchanged intent: %+v", issues)
 	}
 
 	sp.Features[0].Requirements[0].Title = "hello.txt contains HELLO in capitals"
-	issues := d.DetectStaleVerification(sp, state)
+	issues := d.DetectStaleVerification(sp, plan, state)
 	if len(issues) != 1 {
 		t.Fatalf("want 1 issue, got %+v", issues)
 	}
@@ -40,7 +43,7 @@ func TestVerifiedAgainstOldIntentIsReported(t *testing.T) {
 	r := state.TaskStates["task-hello"]
 	r.Status = planning.StatusDone
 	state.TaskStates["task-hello"] = r
-	if issues := d.DetectStaleVerification(sp, state); len(issues) != 0 {
+	if issues := d.DetectStaleVerification(sp, plan, state); len(issues) != 0 {
 		t.Errorf("a reopened task is still reported: %+v", issues)
 	}
 }

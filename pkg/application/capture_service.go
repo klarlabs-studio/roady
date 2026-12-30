@@ -1,6 +1,7 @@
 package application
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -83,7 +84,7 @@ type CaptureRequirement struct {
 // or feature_id it traces to the spec; without, it is unplanned work — in
 // the inbox, or under a goal.
 type CaptureTask struct {
-	ID          string          `json:"id" yaml:"id" jsonschema:"description=Task ID"`
+	ID          string          `json:"id,omitempty" yaml:"id,omitempty" jsonschema:"description=A task in the plan; or for a new one a name of your own that holds only in this call, so that depends_on can point at it. roady gives a new task its id: see ids in the answer"`
 	Title       *string         `json:"title,omitempty" yaml:"title,omitempty" jsonschema:"description=Task title (required for a new task)"`
 	Description *string         `json:"description,omitempty" yaml:"description,omitempty"`
 	Priority    *string         `json:"priority,omitempty" yaml:"priority,omitempty" jsonschema:"description=low, medium or high"`
@@ -101,6 +102,10 @@ type CaptureTask struct {
 	Status      *string         `json:"status,omitempty" yaml:"status,omitempty" jsonschema:"description=todo or backlog: where an accepted task goes. Work moves on through roady_task"`
 	// triage is set by the builders in triage.go, never by a document.
 	triage *triageStep
+	// generated says that a builder made the id; madeFrom names the step of a
+	// plan file the task is. Neither comes from a document.
+	generated bool
+	madeFrom  string
 	// Source cites where the task came from (doc:line), e.g. a step in an
 	// imported plan file.
 	Source *planning.TaskSource `json:"source,omitempty" yaml:"source,omitempty" jsonschema:"description=Where the task came from: doc and line"`
@@ -127,8 +132,10 @@ type CaptureResult struct {
 	PlanID         string `json:"plan_id,omitempty"`
 	PlanApproval   string `json:"plan_approval,omitempty"`
 	ApprovalReason string `json:"approval_reason,omitempty"`
-	// TaskID is the private task that was added, or that has the title already.
+	// TaskID is the task `roady add` added, or that has the title already.
 	TaskID string `json:"task_id,omitempty"`
+	// IDs maps the names the capture gave new tasks to the ids they have.
+	IDs map[string]string `json:"ids,omitempty"`
 }
 
 // Changed reports whether the capture altered anything.
@@ -206,8 +213,7 @@ func (s *CaptureService) Split(id string, parts []string, sequential bool, opts 
 }
 
 // AddPrivate adds a task to a project's private tasks and returns its id. The
-// id says nothing about the title, so the title is looked up under the lock: a
-// title that is there is the same task.
+// title is looked up under the lock: one that is there is the same task.
 func (s *CaptureService) AddPrivate(a AddTask, opts CaptureOptions) (*CaptureResult, string, error) {
 	if !isPrivate(s.repo) {
 		return nil, "", fmt.Errorf("this is not the place for private tasks")
@@ -218,18 +224,7 @@ func (s *CaptureService) AddPrivate(a AddTask, opts CaptureOptions) (*CaptureRes
 		if err != nil {
 			return CaptureDoc{}, "", fmt.Errorf("load plan: %w", err)
 		}
-		plan = orEmptyPlan(plan)
-		a.ID = planning.NewPrivateID()
-		for taken := true; taken; {
-			if _, taken = findTask(plan, a.ID); taken {
-				a.ID = planning.NewPrivateID()
-			}
-		}
-		for _, t := range plan.Tasks {
-			if strings.EqualFold(strings.TrimSpace(t.Title), strings.TrimSpace(a.Title)) {
-				a.ID = t.ID
-			}
-		}
+		a.private = true
 		var doc CaptureDoc
 		doc, id, err = AddTaskDoc(plan, a)
 		return doc, "Task " + id, err
@@ -297,14 +292,21 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 	tracker := newChangeTracker()
 	applyGoals(doc.Goals, nextSpec, tracker, result)
 	applyDecisions(doc.Decisions, nextSpec, tracker, result)
-	derived := s.applyFeatures(doc.Features, nextSpec, nextPlan, tracker, result)
+	s.applyFeatures(doc.Features, nextSpec, nextPlan, tracker, result)
+	named := identify(doc.Tasks, nextPlan, listedRequirements(doc.Features), isPrivate(s.repo), result)
+	doc.Tasks = named.tasks
+	if a := opts.ProjectAssignment; a != nil {
+		edit := *a
+		edit.Task = named.id(edit.Task)
+		opts.ProjectAssignment = &edit
+	}
 	labelsBefore := len(planning.CountLabels(&planning.Plan{LabelSet: nextPlan.LabelSet}, nil))
 	decisions := newTriager(doc, opts, tracker, s.repo)
 	var missing *planning.StateMissingError
 	if decisions.unread != nil && !dryRun && !errors.As(decisions.unread, &missing) {
 		return nil, fmt.Errorf("load state: %w; nothing was written", decisions.unread)
 	}
-	s.applyTasks(doc.Tasks, nextSpec, nextPlan, derived, decisions, tracker, result)
+	s.applyTasks(doc.Tasks, nextSpec, nextPlan, decisions, tracker, result)
 	if nextPlan.LabelSet != nil {
 		for _, l := range nextPlan.LabelSet.Labels[labelsBefore:] {
 			tracker.created("label:" + l.Name)
@@ -322,6 +324,9 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 	result.PlanID = nextPlan.ID
 	if len(result.Rejected) > 0 {
 		return result, nil
+	}
+	if len(named.names) > 0 {
+		result.IDs = named.names
 	}
 	written, err := json.Marshal([]any{nextSpec, nextPlan, opts.Actor, opts.Note})
 	if err != nil {
@@ -551,6 +556,17 @@ func cloneDecision(d spec.Decision) spec.Decision {
 	return d
 }
 
+// listedRequirements are the ids of the requirements the features name.
+func listedRequirements(features []CaptureFeature) []string {
+	var out []string
+	for _, f := range features {
+		for _, r := range f.Requirements {
+			out = append(out, strings.TrimSpace(r.ID))
+		}
+	}
+	return out
+}
+
 // applyGoals upserts roadmap goals. Goals order work rather than define it,
 // so a goal change never reopens the plan's approval.
 func applyGoals(goals []CaptureGoal, sp *spec.ProductSpec, t *changeTracker, result *CaptureResult) {
@@ -601,10 +617,15 @@ func applyGoals(goals []CaptureGoal, sp *spec.ProductSpec, t *changeTracker, res
 }
 
 // applyFeatures upserts features and requirements, and derives a task for
-// each requirement created or changed. It returns the derived task IDs, which
-// an explicit task in the same document may refine.
-func (s *CaptureService) applyFeatures(features []CaptureFeature, sp *spec.ProductSpec, plan *planning.Plan, t *changeTracker, result *CaptureResult) map[string]bool {
-	derived := map[string]bool{}
+// each requirement created or changed, which an explicit task in the same
+// document may refine.
+func (s *CaptureService) applyFeatures(features []CaptureFeature, sp *spec.ProductSpec, plan *planning.Plan, t *changeTracker, result *CaptureResult) {
+	type changed struct {
+		feature   int
+		id        string
+		depsGiven bool
+	}
+	var toDerive []changed
 	reqOwner := map[string]string{} // requirement ID -> feature ID
 	for _, f := range sp.Features {
 		for _, r := range f.Requirements {
@@ -656,7 +677,7 @@ func (s *CaptureService) applyFeatures(features []CaptureFeature, sp *spec.Produ
 				continue
 			}
 			if cr.Title != nil && planning.IsStatusTitle(*cr.Title) {
-				result.Rejected = append(result.Rejected, CaptureRejection{Item: "requirement:" + rid, Reason: statusTitleReason(*cr.Title, "task-"+rid)})
+				result.Rejected = append(result.Rejected, CaptureRejection{Item: "requirement:" + rid, Reason: statusTitleReason(*cr.Title, cmp.Or(requirementTaskID(plan, rid), "<task-id>"))})
 				continue
 			}
 			ri := requirementIndex(sp.Features[fi], rid)
@@ -688,17 +709,30 @@ func (s *CaptureService) applyFeatures(features []CaptureFeature, sp *spec.Produ
 			if !t.isCreated("requirement:"+rid) && req.Goal != oldGoal {
 				t.mark("link:requirement:"+rid, "updated")
 			}
-			cmp := *req
-			cmp.Goal = oldGoal
-			if !t.compare("requirement:"+rid, before, cmp) && !t.isCreated("requirement:"+rid) {
+			compared := *req
+			compared.Goal = oldGoal
+			if !t.compare("requirement:"+rid, before, compared) && !t.isCreated("requirement:"+rid) {
 				continue
 			}
-			taskID := "task-" + rid
-			upsertDerivedTask(plan, sp.Features[fi], *req, cr.DependsOn != nil, t)
-			derived[taskID] = true
+			toDerive = append(toDerive, changed{fi, rid, cr.DependsOn != nil})
 		}
 	}
-	return derived
+
+	// Every task first, so that one can wait for another that comes later.
+	ids := newIDs(plan, isPrivate(s.repo))
+	for i, c := range toDerive {
+		if requirementTaskID(plan, c.id) != "" {
+			continue
+		}
+		id := ids.next(planning.FromRequirement + c.id)
+		plan.Tasks = append(plan.Tasks, planning.Task{ID: id, MadeFrom: planning.FromRequirement + c.id, DependsOn: []string{}, Origin: planning.OriginHeuristic})
+		t.created("task:" + id)
+		toDerive[i].depsGiven = true
+	}
+	for _, c := range toDerive {
+		f := sp.Features[c.feature]
+		upsertDerivedTask(plan, f, f.Requirements[requirementIndex(f, c.id)], c.depsGiven, t)
+	}
 }
 
 // upsertDerivedTask keeps a requirement's task in step with the requirement,
@@ -706,15 +740,8 @@ func (s *CaptureService) applyFeatures(features []CaptureFeature, sp *spec.Produ
 // the capture stated the requirement's dependencies, so ones set on the task
 // directly are not wiped by an unrelated edit.
 func upsertDerivedTask(plan *planning.Plan, f spec.Feature, req spec.Requirement, depsGiven bool, t *changeTracker) {
-	id := "task-" + req.ID
-	ti := taskIndex(plan, id)
-	if ti < 0 {
-		plan.Tasks = append(plan.Tasks, planning.Task{ID: id, DependsOn: []string{}, Origin: planning.OriginHeuristic})
-		ti = len(plan.Tasks) - 1
-		t.created("task:" + id)
-		depsGiven = true
-	}
-	task := &plan.Tasks[ti]
+	id := requirementTaskID(plan, req.ID)
+	task := &plan.Tasks[taskIndex(plan, id)]
 	before := cloneTask(*task)
 	task.Title = fmt.Sprintf("%s (%s)", req.Title, f.Title)
 	task.Description = req.Description
@@ -729,24 +756,20 @@ func upsertDerivedTask(plan *planning.Plan, f spec.Feature, req spec.Requirement
 	if depsGiven {
 		deps := make([]string, 0, len(req.DependsOn))
 		for _, d := range req.DependsOn {
-			deps = append(deps, "task-"+d)
+			deps = append(deps, dependencyTask(plan, nil, d))
 		}
 		task.DependsOn = deps
 	}
 	t.compare("task:"+id, before, *task)
 }
 
-func (s *CaptureService) applyTasks(tasks []CaptureTask, sp *spec.ProductSpec, plan *planning.Plan, _ map[string]bool, decisions triager, t *changeTracker, result *CaptureResult) {
+func (s *CaptureService) applyTasks(tasks []CaptureTask, sp *spec.ProductSpec, plan *planning.Plan, decisions triager, t *changeTracker, result *CaptureResult) {
 	origin, createLabels := decisions.opts.Origin, decisions.opts.CreateLabels
 	if origin == "" {
 		origin = planning.OriginAI
 	}
 	for _, ct := range tasks {
 		id := strings.TrimSpace(ct.ID)
-		if id == "" {
-			result.Rejected = append(result.Rejected, CaptureRejection{Item: "task:", Reason: "a task needs an id"})
-			continue
-		}
 		item := "task:" + id
 
 		featureID := ""
@@ -796,7 +819,7 @@ func (s *CaptureService) applyTasks(tasks []CaptureTask, sp *spec.ProductSpec, p
 				result.Rejected = append(result.Rejected, CaptureRejection{Item: item, Reason: "a new task needs a title"})
 				continue
 			}
-			plan.Tasks = append(plan.Tasks, planning.Task{ID: id, DependsOn: []string{}, Origin: origin})
+			plan.Tasks = append(plan.Tasks, planning.Task{ID: id, DependsOn: []string{}, Origin: origin, MadeFrom: ct.madeFrom})
 			ti = len(plan.Tasks) - 1
 			t.created(item)
 		}

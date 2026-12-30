@@ -2,6 +2,7 @@ package application
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
@@ -15,7 +16,7 @@ import (
 // AddTask describes a task to add.
 type AddTask struct {
 	Title       string
-	ID          string // derived from the title when empty
+	ID          string // of a task that is there; a new one gets its own
 	Description string
 	Requirement string
 	Feature     string
@@ -35,12 +36,12 @@ type AddTask struct {
 	Labels []string
 	// Accept takes the task out of triage at once, to the backlog if asked.
 	Accept, Backlog bool
+	private         bool // the id of a private task
 }
 
 // AddTaskDoc builds the capture for a new task and returns its id.
 //
-// Adding the same title again is a no-op, not a duplicate: the derived id is
-// reused when the task it names already has that title.
+// Adding the same title again is the same task, not a second one.
 func AddTaskDoc(plan *planning.Plan, a AddTask) (CaptureDoc, string, error) {
 	plan = orEmptyPlan(plan)
 	title := strings.TrimSpace(a.Title)
@@ -48,8 +49,15 @@ func AddTaskDoc(plan *planning.Plan, a AddTask) (CaptureDoc, string, error) {
 		return CaptureDoc{}, "", fmt.Errorf("a task needs a title")
 	}
 	id := strings.TrimSpace(a.ID)
-	if id == "" {
-		id = derivedTaskID(plan, title)
+	generated := false
+	switch {
+	case id != "": // a task that is there, or else a name as in any capture
+	default:
+		if i := slices.IndexFunc(plan.Tasks, func(t planning.Task) bool { return strings.EqualFold(strings.TrimSpace(t.Title), title) }); i >= 0 {
+			id = plan.Tasks[i].ID
+		} else {
+			id, generated = newIDs(plan, a.private).next(title), true
+		}
 	}
 
 	feature, requirement := a.Feature, a.Requirement
@@ -62,7 +70,7 @@ func AddTaskDoc(plan *planning.Plan, a AddTask) (CaptureDoc, string, error) {
 		}
 	}
 
-	ct := CaptureTask{ID: id, Title: &title, DueDate: a.DueDate, Accept: a.Accept}
+	ct := CaptureTask{ID: id, generated: generated, Title: &title, DueDate: a.DueDate, Accept: a.Accept}
 	if a.Backlog {
 		ct.Status = strPtr(string(planning.BoardBacklog))
 	}
@@ -106,24 +114,6 @@ func AddTaskDoc(plan *planning.Plan, a AddTask) (CaptureDoc, string, error) {
 		doc.Tasks = append(doc.Tasks, CaptureTask{ID: waiter, DependsOn: &deps})
 	}
 	return doc, id, nil
-}
-
-// derivedTaskID is task-<slug of title>, suffixed when another task already
-// holds it under a different title.
-func derivedTaskID(plan *planning.Plan, title string) string {
-	slug := shortSlug(title)
-	if slug == "" {
-		slug = "task"
-	}
-	base := "task-" + slug
-	id := base
-	for n := 2; ; n++ {
-		t, ok := findTask(plan, id)
-		if !ok || strings.EqualFold(strings.TrimSpace(t.Title), title) {
-			return id
-		}
-		id = fmt.Sprintf("%s-%d", base, n)
-	}
 }
 
 // EditTask names the fields to change; nil leaves a field as it is.
@@ -207,35 +197,24 @@ func SplitTaskDoc(plan *planning.Plan, id string, parts []string, sequential boo
 	if len(titles) < 2 {
 		return CaptureDoc{}, nil, fmt.Errorf("split %s into at least two parts", id)
 	}
-	base := id
-	if !strings.HasPrefix(base, "task-") {
-		base = "task-" + base
+	for _, dep := range t.DependsOn {
+		other, ok := findTask(plan, dep)
+		if ok && slices.ContainsFunc(titles, func(title string) bool { return strings.EqualFold(strings.TrimSpace(other.Title), title) }) {
+			return CaptureDoc{}, nil, fmt.Errorf("%s already waits for %s %q: it looks split already; give the part another title", id, other.ID, other.Title)
+		}
 	}
 	var doc CaptureDoc
 	ids := make([]string, 0, len(titles))
-	used := map[string]bool{id: true}
+	free := newIDs(plan, false)
 	for i, title := range titles {
-		pid := base + "-" + shortSlug(title)
-		for n := 2; ; n++ {
-			// A part is a new task. It never takes the id of one that exists,
-			// which it would overwrite.
-			other, exists := findTask(plan, pid)
-			if exists && strings.EqualFold(strings.TrimSpace(other.Title), title) {
-				return CaptureDoc{}, nil, fmt.Errorf("%s already exists with the title %q: %s looks split already; give the part another title, or make the task wait for it with `roady edit %s --add-dep %s`", pid, title, id, id, pid)
-			}
-			if !exists && !used[pid] {
-				break
-			}
-			pid = fmt.Sprintf("%s-%s-%d", base, shortSlug(title), n)
-		}
-		used[pid] = true
+		pid := free.next(id + " " + title)
 		deps := append([]string{}, t.DependsOn...)
 		if sequential && i > 0 {
 			deps = []string{ids[i-1]}
 		}
 		feature := t.FeatureID
 		title := title
-		ct := CaptureTask{ID: pid, Title: &title, FeatureID: &feature, DependsOn: &deps}
+		ct := CaptureTask{ID: pid, generated: true, Title: &title, FeatureID: &feature, DependsOn: &deps}
 		if t.Priority != "" && !needsPriority(t) {
 			pr := string(t.Priority)
 			ct.Priority = &pr

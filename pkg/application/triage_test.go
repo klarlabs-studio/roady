@@ -304,27 +304,26 @@ func TestWhatDoesNotGoThroughTriage(t *testing.T) {
 
 	file := filepath.Join(t.TempDir(), "plan.md")
 	for i, steps := range []string{"- [ ] First step\n", "- [ ] First step\n- [ ] Second step\n"} {
-		if err := os.WriteFile(file, []byte("# Release\n\n## Tasks\n\n"+steps), 0o600); err != nil {
-			t.Fatal(err)
-		}
-		sp, _ := p.repo.LoadSpec()
 		for feature, want := range map[string]planning.BoardStatus{"": planning.BoardTodo, "f": planning.BoardTriage} {
+			// Another plan file, so other steps than those of the first.
+			heading := "# Release\n\n## Tasks\n\n"
+			if feature != "" {
+				heading = "# Attached\n\n## Tasks\n\n"
+			}
+			if err := os.WriteFile(file, []byte(heading+steps), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			sp, _ := p.repo.LoadSpec()
 			imp, err := application.ImportPlanFile(file, sp, application.PlanImportOptions{FeatureID: feature})
 			if err != nil {
 				t.Fatal(err)
-			}
-			if feature != "" {
-				for j := range imp.Doc.Tasks {
-					imp.Doc.Tasks[j].ID += "-attached"
-					imp.Doc.Tasks[j].DependsOn = nil
-				}
 			}
 			res, err := p.capture.Capture(imp.Doc, application.CaptureOptions{Actor: "ana", Via: application.ViaPlanImport})
 			if err != nil || len(res.Rejected) > 0 {
 				t.Fatalf("%+v %v", res, err)
 			}
 			for _, ct := range imp.Doc.Tasks {
-				if got := p.status(ct.ID); got != want {
+				if got := p.status(res.IDs[ct.ID]); got != want {
 					t.Errorf("import %d, feature %q: %s is in %s, want %s", i+1, feature, ct.ID, got, want)
 				}
 			}
@@ -1000,7 +999,7 @@ func TestImportedStepsNextToAForeignFeature(t *testing.T) {
 		if err != nil || len(res.Rejected) > 0 {
 			t.Fatalf("%v %+v", err, res)
 		}
-		return p.status(imp.Doc.Tasks[0].ID)
+		return p.status(res.IDs[imp.Doc.Tasks[0].ID])
 	}
 	if got := imported("Release"); got != planning.BoardTriage {
 		t.Errorf("steps of an unrelated file are in %s", got)

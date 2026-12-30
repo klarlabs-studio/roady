@@ -84,23 +84,15 @@ func describeIntentChange(c spec.IntentChange) string {
 func (d *DriftDetector) DetectPlanDrift(s *spec.ProductSpec, plan *planning.Plan) []Issue {
 	issues := make([]Issue, 0)
 
-	taskIDMap := make(map[string]bool)
 	specRequirementIDs := make(map[string]bool)
 	specFeatureIDs := make(map[string]bool)
-
-	if plan != nil {
-		for _, t := range plan.Tasks {
-			taskIDMap[t.ID] = true
-		}
-	}
 
 	// Detect missing tasks for requirements
 	for _, f := range s.Features {
 		specFeatureIDs[f.ID] = true
 		for _, r := range f.Requirements {
-			taskID := fmt.Sprintf("task-%s", r.ID)
-			specRequirementIDs[taskID] = true
-			if !taskIDMap[taskID] {
+			specRequirementIDs[r.ID] = true
+			if plan == nil || plan.TaskMadeFrom(planning.FromRequirement+r.ID) < 0 {
 				issues = append(issues, Issue{
 					ID:          fmt.Sprintf("missing-task-%s", r.ID),
 					Type:        DriftTypePlan,
@@ -121,20 +113,21 @@ func (d *DriftDetector) DetectPlanDrift(s *spec.ProductSpec, plan *planning.Plan
 		for _, t := range plan.Tasks {
 			// A task with no feature stands on its own, as most do. Triage
 			// decided about it, not the spec, so there is nothing to report.
-			if t.FeatureID == "" && !specRequirementIDs[t.ID] {
+			fromSpec := specRequirementIDs[t.RequirementID()]
+			if t.FeatureID == "" && !fromSpec {
 				continue
 			}
 			// A feature named by its title rather than its id is a link to
 			// repair, not a feature the spec lost: reporting it as an orphan
 			// sent finished work to history under features that exist.
-			if !specRequirementIDs[t.ID] && !specFeatureIDs[t.FeatureID] {
+			if !fromSpec && !specFeatureIDs[t.FeatureID] {
 				if _, ok := aliases.Resolve(t.FeatureID); ok {
 					titleLinked = append(titleLinked, t.ID)
 					continue
 				}
 			}
 			// A task is an orphan only if it doesn't match a Requirement AND doesn't match a Feature
-			if !specRequirementIDs[t.ID] && !specFeatureIDs[t.FeatureID] {
+			if !fromSpec && !specFeatureIDs[t.FeatureID] {
 				issues = append(issues, Issue{
 					ID:          fmt.Sprintf("orphan-task-%s", t.ID),
 					Type:        DriftTypePlan,
@@ -291,9 +284,13 @@ func (d *DriftDetector) SettleFinishedOrphans(issues []Issue, state *planning.Ex
 // when the requirement moves on, "verified" no longer says the work meets it.
 // Tasks verified before revisions were recorded are not reported: there is
 // nothing to compare.
-func (d *DriftDetector) DetectStaleVerification(s *spec.ProductSpec, state *planning.ExecutionState) []Issue {
-	if s == nil || state == nil {
+func (d *DriftDetector) DetectStaleVerification(s *spec.ProductSpec, plan *planning.Plan, state *planning.ExecutionState) []Issue {
+	if s == nil || plan == nil || state == nil {
 		return nil
+	}
+	requirement := make(map[string]string, len(plan.Tasks))
+	for _, t := range plan.Tasks {
+		requirement[t.ID] = t.RequirementID()
 	}
 	ids := make([]string, 0, len(state.TaskStates))
 	for id := range state.TaskStates {
@@ -306,7 +303,7 @@ func (d *DriftDetector) DetectStaleVerification(s *spec.ProductSpec, state *plan
 		if r.Status != planning.StatusVerified || r.VerifiedIntent == "" {
 			continue
 		}
-		req, feature, ok := s.FindRequirement(strings.TrimPrefix(id, "task-"))
+		req, feature, ok := s.FindRequirement(requirement[id])
 		if !ok || req.IntentHash() == r.VerifiedIntent {
 			continue
 		}

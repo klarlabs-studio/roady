@@ -58,7 +58,7 @@ func TestTaskListShowsAccepted(t *testing.T) {
 func TestTaskListRefusesAFilterThatNamesNothing(t *testing.T) {
 	_, cleanup := withPlainTempDir(t)
 	defer cleanup()
-	for _, args := range [][]string{{"init", "list"}, {"add", "Only one", "--id", "only-one"}} {
+	for _, args := range [][]string{{"init", "list"}, {"add", "Only one"}} {
 		if out, err := runRoady(t, "", args...); err != nil {
 			t.Fatalf("%v: %v\n%s", args, err, out)
 		}

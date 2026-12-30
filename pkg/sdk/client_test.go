@@ -2,6 +2,7 @@ package sdk
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net"
 	"os"
@@ -165,15 +166,20 @@ func TestIntegrationCaptureAndNext(t *testing.T) {
 	if err != nil {
 		t.Fatalf("capture: %v", err)
 	}
-	if !strings.Contains(msg, "task:task-sdk-next") {
-		t.Fatalf("unexpected capture result: %s", msg)
+	// The requirement's task has an id of its own; the answer says which.
+	var captured struct {
+		IDs map[string]string `json:"ids"`
 	}
+	if err := json.Unmarshal([]byte(msg), &captured); err != nil || captured.IDs["task-sdk-next"] == "" {
+		t.Fatalf("unexpected capture result: %v %s", err, msg)
+	}
+	task := captured.IDs["task-sdk-next"]
 
 	brief, err := c.Next(ctx, "")
 	if err != nil {
 		t.Fatalf("next: %v", err)
 	}
-	if !strings.Contains(brief, "task-sdk-next") {
+	if !strings.Contains(brief, task) {
 		t.Fatalf("the brief should name the captured task: %s", brief)
 	}
 

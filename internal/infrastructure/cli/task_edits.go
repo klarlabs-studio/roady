@@ -124,8 +124,11 @@ The task belongs to --req (which implies its feature) or --feature; with
 neither, it joins the feature of the first --after task. With none of them it
 is unplanned work — a chore or quick fix outside the spec — kept in the
 inbox, or under a roadmap goal with --goal; drift notes it but never prunes it. --after tasks become
-its dependencies; --before tasks come to depend on it. The id is
-task-<title>, or --id. Adding the same title again changes nothing.
+its dependencies; --before tasks come to depend on it.
+
+roady gives the task its id, task- and eight letters and digits, and prints
+it; the title is its name and can change. Adding a title that a task has
+already adds no second one.
 
 A --private task is kept outside the repository, in your data directory, and
 git never sees it (docs/private-tasks.md). It has a random id, which the
@@ -159,6 +162,9 @@ moved or dispatched.`,
 		}
 		if addPrivate {
 			return addPrivateTask(cmd, ws, task)
+		}
+		if _, ok := planTask(plan, addID); addID != "" && !ok {
+			return fmt.Errorf("no task %q: a new task gets its id from roady, so leave --id out and read the id from the answer", addID)
 		}
 		doc, id, err := application.AddTaskDoc(plan, task)
 		if err != nil {
@@ -305,7 +311,7 @@ func init() {
 	}
 
 	f := addCmd.Flags()
-	f.StringVar(&addID, "id", "", "Task id (default task-<title>)")
+	f.StringVar(&addID, "id", "", "A task in the plan to add to; a new task gets its id from roady")
 	f.BoolVar(&addPrivate, "private", false, "Keep the task outside the repository, where git never sees it")
 	f.StringVar(&addReq, "req", "", "Requirement the task serves (implies its feature)")
 	f.StringVar(&addFeature, "feature", "", "Feature the task belongs to")
@@ -349,4 +355,15 @@ func init() {
 
 	moveCmd.Flags().StringVar(&moveReq, "req", "", "Requirement to move the task under")
 	moveCmd.Flags().StringVar(&moveFeature, "feature", "", "Feature to move the task to")
+}
+
+func planTask(plan *planning.Plan, id string) (planning.Task, bool) {
+	if plan != nil {
+		for _, t := range plan.Tasks {
+			if t.ID == id {
+				return t, true
+			}
+		}
+	}
+	return planning.Task{}, false
 }

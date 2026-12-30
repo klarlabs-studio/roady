@@ -174,6 +174,7 @@ func (a *projectAdoption) mergeTasks(project AdoptedProject, source storage.Adop
 		task.ID, task.DependsOn = project.Tasks[task.ID], deps
 		task.FeatureID = translatedID(project.Features, task.FeatureID)
 		task.Goal = translatedID(project.Goals, task.Goal)
+		task.MadeFrom = translateMadeFrom(project, task.MadeFrom)
 		a.root.Plan.Tasks = append(a.root.Plan.Tasks, task)
 		a.root.Catalog.Tasks[task.ID] = planning.Assignment{Project: project.ID}
 	}
@@ -215,4 +216,15 @@ func (a *projectAdoption) mergeLabels(source string, labels *planning.LabelSet) 
 
 func (a *projectAdoption) warnLabel(source, name string) {
 	a.report.Warnings = append(a.report.Warnings, fmt.Sprintf("Label definition %q differs in %s. The earlier definition applies.", name, source))
+}
+
+// translateMadeFrom follows the requirement or feature a task was made from to
+// its id in the repository plan.
+func translateMadeFrom(ids AdoptedProject, made string) string {
+	for kind, renamed := range map[string]map[string]string{planning.FromRequirement: ids.Requirements, planning.FromFeature: ids.Features} {
+		if id, ok := strings.CutPrefix(made, kind); ok {
+			return kind + translatedID(renamed, id)
+		}
+	}
+	return made
 }

@@ -80,7 +80,9 @@ func (g *CheckGuard) Inspect(nextSpec *spec.ProductSpec, nextPlan *planning.Plan
 		if lock, err := g.repo.LoadSpecLock(); err == nil && lock != nil {
 			for _, c := range spec.DiffChecks(lock, nextSpec) {
 				if c.Kind.Weakens() {
-					add("task-"+c.RequirementID, string(c.Kind), "requirement", renderSpecCheck(c.Old), renderSpecCheck(c.New))
+					if id := g.requirementTask(nextPlan, c.RequirementID); id != "" {
+						add(id, string(c.Kind), "requirement", renderSpecCheck(c.Old), renderSpecCheck(c.New))
+					}
 				}
 			}
 		}
@@ -162,4 +164,17 @@ func renderTaskCheck(c *planning.Check) string {
 	default:
 		return "manual: " + c.Manual
 	}
+}
+
+// requirementTask is the id of the requirement's task, in the plan about to be
+// saved or else in the one that is saved.
+func (g *CheckGuard) requirementTask(next *planning.Plan, requirement string) string {
+	if id := requirementTaskID(next, requirement); id != "" {
+		return id
+	}
+	current, err := g.repo.LoadPlan()
+	if err != nil {
+		return ""
+	}
+	return requirementTaskID(current, requirement)
 }

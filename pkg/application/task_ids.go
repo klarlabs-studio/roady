@@ -1,0 +1,183 @@
+package application
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/felixgeelhaar/roady/pkg/domain/planning"
+)
+
+// MakeTaskID makes the id of a new task. Tests replace it to get ids they can
+// name. roady ignores what it is given: what the task is made for, as
+// "name:<name in the capture>", a made_from key, or words such as its title.
+var MakeTaskID = func(madeFor string) string { return planning.NewTaskID() }
+
+// idSource gives new tasks ids that no task of the plan has.
+type idSource struct {
+	taken map[string]bool
+	make  func(name string) string
+}
+
+// newIDs takes the ids of plan as used. Private tasks have their own ids.
+func newIDs(plan *planning.Plan, private bool) *idSource {
+	s := &idSource{taken: map[string]bool{}, make: MakeTaskID}
+	if private {
+		s.make = func(string) string { return planning.NewPrivateID() }
+	}
+	if plan != nil {
+		for _, t := range plan.Tasks {
+			s.taken[t.ID] = true
+		}
+	}
+	return s
+}
+
+func (s *idSource) next(name string) string {
+	id := s.make(name)
+	for s.taken[id] {
+		id = s.make("")
+	}
+	s.taken[id] = true
+	return id
+}
+
+// identifyDerived gives the tasks made from the spec their ids. They arrive
+// without one, naming in MadeFrom what each was made from, and in DependsOn the
+// requirements it waits for. One that was made before keeps its task.
+func identifyDerived(existing *planning.Plan, generated []planning.Task) []planning.Task {
+	existing = orEmptyPlan(existing)
+	ids := newIDs(existing, false)
+	made := map[string]string{} // what it was made from -> task id
+	used := map[string]bool{}
+	out := append([]planning.Task{}, generated...)
+	for i := range out {
+		t := &out[i]
+		key := t.MadeFrom
+		if j := existing.TaskMadeFrom(key); j >= 0 && !used[existing.Tasks[j].ID] {
+			t.ID, t.MadeFrom = existing.Tasks[j].ID, existing.Tasks[j].MadeFrom
+		} else {
+			t.ID = ids.next(key)
+		}
+		used[t.ID] = true
+		made[key] = t.ID
+	}
+	for i := range out {
+		deps := make([]string, len(out[i].DependsOn))
+		for j, d := range out[i].DependsOn {
+			deps[j] = dependencyTask(existing, made, d)
+		}
+		out[i].DependsOn = deps
+	}
+	return out
+}
+
+// dependencyTask is the task of the requirement, or feature without any, that
+// another waits for. One that has no task stays as task-<id>, which the check
+// of the plan reports, and keeps a reference into a separate plan as it was.
+func dependencyTask(plan *planning.Plan, made map[string]string, id string) string {
+	id = strings.TrimSpace(id)
+	for _, kind := range []string{planning.FromRequirement, planning.FromFeature} {
+		if task, ok := made[kind+id]; ok {
+			return task
+		}
+	}
+	if i := plan.TaskMadeFrom(planning.FromRequirement + id); i >= 0 {
+		return plan.Tasks[i].ID
+	}
+	return "task-" + id
+}
+
+// requirementTaskID is the id of the requirement's task, "" when it has none.
+func requirementTaskID(plan *planning.Plan, requirement string) string {
+	if plan == nil {
+		return ""
+	}
+	if i := plan.TaskMadeFrom(planning.FromRequirement + requirement); i >= 0 {
+		return plan.Tasks[i].ID
+	}
+	return ""
+}
+
+// identified is a capture's tasks with their real ids.
+type identified struct {
+	tasks []CaptureTask
+	// names maps the names the capture gave tasks to their ids.
+	names map[string]string
+}
+
+// id is the task a name of the capture stands for, or the name itself.
+func (n identified) id(name string) string {
+	if id, ok := n.names[strings.TrimSpace(name)]; ok {
+		return id
+	}
+	return name
+}
+
+// identify gives every task of a capture its id. An id that is in the plan
+// means that task. Any other is a name that holds inside this capture, so that
+// depends_on can point at a task made in the same one. requirements are those
+// the capture lists: task-<requirement id> names the task of each. plan has
+// their tasks already.
+func identify(tasks []CaptureTask, plan *planning.Plan, requirements []string, private bool, result *CaptureResult) identified {
+	ids := newIDs(plan, private)
+	exists := make(map[string]bool, len(plan.Tasks))
+	for _, t := range plan.Tasks {
+		exists[t.ID] = true
+	}
+	out := identified{names: map[string]string{}}
+	for _, r := range requirements {
+		if id := requirementTaskID(plan, r); id != "" && !exists["task-"+r] {
+			out.names["task-"+r] = id
+		}
+	}
+
+	for _, ct := range tasks {
+		name := strings.TrimSpace(ct.ID)
+		titled := ct.Title != nil && strings.TrimSpace(*ct.Title) != ""
+		switch {
+		case ct.madeFrom != "":
+			// A step of a plan file is found by the link, not by its name.
+			if i := plan.TaskMadeFrom(ct.madeFrom); i >= 0 {
+				ct.ID, ct.madeFrom = plan.Tasks[i].ID, ""
+			} else {
+				ct.ID = ids.next(ct.madeFrom)
+			}
+			out.names[name] = ct.ID
+		case ct.generated:
+			if exists[name] {
+				result.Rejected = append(result.Rejected, CaptureRejection{Item: "task:" + name, Reason: "another task has taken this id meanwhile; send it again"})
+				continue
+			}
+		case exists[name]:
+			ct.ID = name
+		case out.names[name] != "":
+			ct.ID = out.names[name]
+		case titled:
+			ct.ID = ids.next("name:" + name)
+			if name != "" {
+				out.names[name] = ct.ID
+			}
+		case name == "":
+			result.Rejected = append(result.Rejected, CaptureRejection{Item: "task:", Reason: "a new task needs a title"})
+			continue
+		default:
+			result.Rejected = append(result.Rejected, CaptureRejection{Item: "task:" + name, Reason: fmt.Sprintf("%q is not in the plan, and a new task needs a title", name)})
+			continue
+		}
+		out.tasks = append(out.tasks, ct)
+	}
+
+	for i := range out.tasks {
+		if out.tasks[i].DependsOn == nil {
+			continue
+		}
+		deps := append([]string{}, (*out.tasks[i].DependsOn)...)
+		for j, d := range deps {
+			if !exists[strings.TrimSpace(d)] {
+				deps[j] = out.id(d)
+			}
+		}
+		out.tasks[i].DependsOn = &deps
+	}
+	return out
+}

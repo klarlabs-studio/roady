@@ -20,9 +20,10 @@ func TestATextThatNamesAPrivateTaskChangesNothing(t *testing.T) {
 	bin := roadyBinary(t)
 	dir := t.TempDir()
 	run := func(user, stdin string, args ...string) (string, error) {
+		args, id := named(args)
 		cmd := exec.Command(bin, args...) // #nosec G204 -- the binary under test
 		cmd.Dir, cmd.Stdin = dir, strings.NewReader(stdin)
-		cmd.Env = append(os.Environ(), "ROADY_USER="+user)
+		cmd.Env = append(append(os.Environ(), "ROADY_USER="+user), id...)
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}

@@ -482,16 +482,20 @@ func buildPlanImport(format, title, path string, steps []planStep, current *spec
 		}
 	}
 
+	// A step is known to a later import by its plan and its words, which is
+	// recorded on the task. Its name here only holds inside this capture.
 	ids := make([]string, len(steps))
+	keys := make([]string, len(steps))
 	used := map[string]bool{}
 	for i, st := range steps {
-		base := "task-" + planSlug + "-" + shortSlug(stepTitle(st.title))
-		id := base
-		for n := 2; used[id]; n++ {
-			id = fmt.Sprintf("%s-%d", base, n)
+		base := planSlug + "/" + shortSlug(stepTitle(st.title))
+		key := base
+		for n := 2; used[key]; n++ {
+			key = fmt.Sprintf("%s-%d", base, n)
 		}
-		used[id] = true
-		ids[i] = id
+		used[key] = true
+		keys[i] = planning.FromStep + key
+		ids[i] = fmt.Sprintf("step#%d", i+1) // no task id looks like this
 	}
 
 	prev := ""
@@ -514,6 +518,7 @@ func buildPlanImport(format, title, path string, steps []planStep, current *spec
 		fid := featureID
 		t := CaptureTask{
 			ID:        ids[i],
+			madeFrom:  keys[i],
 			Title:     &title,
 			FeatureID: &fid,
 			DependsOn: &deps,

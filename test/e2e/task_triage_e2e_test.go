@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"encoding/json"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -13,8 +14,10 @@ func TestTriageCLI(t *testing.T) {
 	bin := roadyBinary(t)
 	dir := pendingPlanProject(t, bin) // its plan is not approved
 	exe := func(args ...string) (string, error) {
+		args, id := named(args)
 		cmd := exec.Command(bin, args...)
 		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), id...)
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}

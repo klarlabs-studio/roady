@@ -36,10 +36,12 @@ func newCheckout(t *testing.T) checkout {
 }
 
 func (c checkout) run(name string, args ...string) (string, error) {
+	args, id := named(args)
 	cmd := exec.Command(name, args...)
 	cmd.Dir = c.dir
 	cmd.Env = append(os.Environ(), "ROADY_USER="+c.user, "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_SYSTEM=/dev/null",
 		"GIT_AUTHOR_NAME="+c.user, "GIT_AUTHOR_EMAIL=t@example.com", "GIT_COMMITTER_NAME="+c.user, "GIT_COMMITTER_EMAIL=t@example.com", "GIT_EDITOR=true")
+	cmd.Env = append(cmd.Env, id...)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
