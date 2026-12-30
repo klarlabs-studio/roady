@@ -54,7 +54,7 @@ func runTriageList(cmd *cobra.Command, _ []string) error {
 	if err != nil {
 		return MapError(err)
 	}
-	err = readPrivate(services.Workspace, cmd.ErrOrStderr(), func(private *wiring.PlanStore) error {
+	err = readPrivate(services.PlanStore, cmd.ErrOrStderr(), func(private *wiring.PlanStore) error {
 		theirs, err := taskServiceFor(private).Inbox(triageSnoozed)
 		if err != nil {
 			return err

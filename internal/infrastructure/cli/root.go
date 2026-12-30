@@ -14,10 +14,6 @@ var (
 	Commit      = "none"
 	Date        = "unknown"
 	projectPath string
-	// workspaceFlag scopes commands to a named workspace under
-	// <root>/.roady/projects/<name>/. Empty = the root project.
-	// Falls back to ROADY_WORKSPACE when empty.
-	workspaceFlag string
 )
 
 // RootCmd represents the base command when called without any subcommands
@@ -39,7 +35,7 @@ It helps individuals and teams answer:
 func Execute() error {
 	var err error
 	if _, set := os.LookupEnv("ROADY_PROJECT"); set {
-		err = errors.New("unset ROADY_PROJECT and use ROADY_WORKSPACE or --workspace")
+		err = errors.New("unset ROADY_PROJECT and run roady project adopt")
 	} else {
 		assignCommandGroups()
 		err = RootCmd.Execute()
@@ -64,19 +60,17 @@ func Execute() error {
 func init() {
 	RootCmd.PersistentFlags().StringVarP(&projectPath, "path", "C", "",
 		"Path to the roady project directory (defaults to current directory)")
-	RootCmd.PersistentFlags().StringVarP(&workspaceFlag, "workspace", "W", "",
-		"Workspace name under .roady/projects/ (defaults to ROADY_WORKSPACE or the root project)")
-	RootCmd.SetFlagErrorFunc(workspaceFlagError)
+	RootCmd.SetFlagErrorFunc(repositoryFlagError)
 }
 
-func workspaceFlagError(_ *cobra.Command, err error) error {
+func repositoryFlagError(_ *cobra.Command, err error) error {
 	var unknown *pflag.NotExistError
 	if !errors.As(err, &unknown) {
 		return err
 	}
 	name := unknown.GetSpecifiedName()
 	if name == "project" || (name == "P" && unknown.GetSpecifiedShortnames() != "") {
-		return errors.New("use --workspace or -W in place of --project or -P")
+		return errors.New("the project selector referred to a separate plan. Run roady project adopt")
 	}
 	return err
 }

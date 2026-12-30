@@ -163,14 +163,14 @@ func selectFigureTasks(plan *planning.Plan, catalog *planning.ProjectCatalog, op
 	if private {
 		for _, id := range opts.PrivateIDs {
 			if !named[id] {
-				return nil, fmt.Errorf("no private task %q in this workspace", id)
+				return nil, fmt.Errorf("no private task %q in this repository", id)
 			}
 		}
 	}
 	return out, nil
 }
 
-func readFigureTasks(repo FigureTaskRepository, catalog *planning.ProjectCatalog, opts FiguresOptions, labels planning.LabelFilter, plan *planning.Plan, external *SubProjectResolver, private bool) (figureSelection, figureHistory, error) {
+func readFigureTasks(repo FigureTaskRepository, catalog *planning.ProjectCatalog, opts FiguresOptions, labels planning.LabelFilter, plan *planning.Plan, private bool) (figureSelection, figureHistory, error) {
 	tasks, err := selectFigureTasks(plan, catalog, opts, labels, private)
 	if err != nil {
 		return figureSelection{}, figureHistory{}, err
@@ -185,12 +185,6 @@ func readFigureTasks(repo FigureTaskRepository, catalog *planning.ProjectCatalog
 		return figureSelection{}, figureHistory{}, err
 	}
 	board := planning.NewBoard(plan, state)
-	if external != nil {
-		board.External = func(workspace, taskID string) bool {
-			status, found := external.ExternalTaskStatus(workspace, taskID)
-			return found && status.IsComplete()
-		}
-	}
 	if opts.Statuses.Active() {
 		tasks = slices.DeleteFunc(tasks, func(t planning.Task) bool { return !opts.Statuses.Match(board.View(t)) })
 	}
@@ -215,7 +209,7 @@ func ReadFigures(repo FiguresRepository, private FigureTaskRepository, opts Figu
 	if err != nil {
 		return Figures{}, err
 	}
-	selection, history, err := readFigureTasks(repo, catalog, opts, labels, plan, NewSubProjectResolver(repo.Root()), false)
+	selection, history, err := readFigureTasks(repo, catalog, opts, labels, plan, false)
 	if err != nil {
 		return Figures{}, err
 	}
@@ -225,14 +219,14 @@ func ReadFigures(repo FiguresRepository, private FigureTaskRepository, opts Figu
 	out.addProjects(catalog, history, groups, opts.Project)
 	if len(opts.PrivateIDs) > 0 {
 		if private == nil {
-			return Figures{}, fmt.Errorf("no private tasks in this workspace")
+			return Figures{}, fmt.Errorf("no private tasks in this repository")
 		}
 		plan, err := private.LoadPlan()
 		if err != nil {
 			return Figures{}, fmt.Errorf("read the private plan: %w", err)
 		}
 		noProjects := planning.NewProjectCatalog()
-		selection, history, err := readFigureTasks(private, noProjects, opts, labels, plan, nil, true)
+		selection, history, err := readFigureTasks(private, noProjects, opts, labels, plan, true)
 		if err != nil {
 			return Figures{}, fmt.Errorf("read private figures: %w", err)
 		}

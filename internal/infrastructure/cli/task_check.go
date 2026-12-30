@@ -30,11 +30,11 @@ A "manual" check is a person's confirmation: pass --confirm to record it.
 command is for checking progress before then.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		workspace, err := planStoreForTask(args[0])
+		store, err := planStoreForTask(args[0])
 		if err != nil {
 			return err
 		}
-		service := taskServiceFor(workspace)
+		service := taskServiceFor(store)
 		actor := resolveCurrentOwner(gitConfigUserName)
 		if actor == "" {
 			actor = "unknown-human"

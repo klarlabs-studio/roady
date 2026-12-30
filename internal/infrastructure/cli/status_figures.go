@@ -31,7 +31,7 @@ func addFiguresFlags(cmd *cobra.Command) {
 func checkFiguresFlags(cmd *cobra.Command) error {
 	if !statusFigures {
 		if cmd.Flags().Changed("project") {
-			return fmt.Errorf("--project requires --figures --json. Use --workspace to select a workspace")
+			return fmt.Errorf("the project selector referred to a separate plan. Run roady project adopt")
 		}
 		for _, name := range []string{"since", "by", "private-task"} {
 			if cmd.Flags().Changed(name) {
@@ -39,6 +39,9 @@ func checkFiguresFlags(cmd *cobra.Command) error {
 			}
 		}
 		return nil
+	}
+	if _, _, err := projectFlags(cmd); err != nil {
+		return err
 	}
 	if !statusJSON {
 		return fmt.Errorf("--figures requires --json")
@@ -95,7 +98,7 @@ func runStatusFigures(cmd *cobra.Command, statuses planning.StatusFilter) error 
 	if err != nil {
 		return err
 	}
-	opt.Project, _, err = projectFlags(cmd, root)
+	opt.Project, _, err = projectFlags(cmd)
 	if err != nil {
 		return err
 	}

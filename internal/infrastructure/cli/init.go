@@ -15,31 +15,27 @@ import (
 var initCmd = &cobra.Command{
 	Use:   "init [name]",
 	Args:  cobra.MaximumNArgs(1),
-	Short: "Initialize a roady project or workspace",
+	Short: "Initialize planning in a repository",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cwd, cErr := getProjectRoot()
 		if cErr != nil {
 			return fmt.Errorf("resolve project path: %w", cErr)
 		}
-		workspaceName := currentWorkspaceName()
-		workspace, wsErr := wiring.NewPlanStoreForProject(cwd, workspaceName)
+		store, wsErr := wiring.OpenPlanStore(cwd)
 		if wsErr != nil {
-			return fmt.Errorf("resolve workspace: %w", wsErr)
+			return fmt.Errorf("open plan store: %w", wsErr)
 		}
-		repo := workspace.Repo
-		audit := workspace.Audit
+		repo := store.Repo
+		audit := store.Audit
 		service := application.NewInitService(repo, audit)
 
-		kind, name := "Project", "new-project"
-		if workspaceName != "" {
-			kind, name = "Workspace", workspaceName
-		}
+		name := "new-project"
 		if len(args) > 0 {
 			name = args[0]
 		}
 
 		if shouldRunInteractive() {
-			return runOnboarding(service, kind, name)
+			return runOnboarding(service, name)
 		}
 
 		if initTemplate != "" {
@@ -48,10 +44,10 @@ var initCmd = &cobra.Command{
 
 		err := service.InitializeProject(name)
 		if err != nil {
-			return MapError(fmt.Errorf("failed to initialize %s: %w", strings.ToLower(kind), err))
+			return MapError(fmt.Errorf("failed to initialize project: %w", err))
 		}
 
-		fmt.Printf("Successfully initialized roady %s: %s\n", strings.ToLower(kind), name)
+		fmt.Printf("Successfully initialized roady project: %s\n", name)
 		printNextSteps()
 		return nil
 	},
@@ -98,16 +94,16 @@ func printNextSteps() {
 	fmt.Println()
 }
 
-func runOnboarding(service *application.InitService, kind, projectName string) error {
+func runOnboarding(service *application.InitService, projectName string) error {
 	reader := bufio.NewReader(os.Stdin)
 
 	fmt.Println()
 	fmt.Println("Welcome to Roady!")
-	fmt.Printf("Let's set up your %s step by step.\n", strings.ToLower(kind))
+	fmt.Println("Let's set up your project step by step.")
 	fmt.Println()
 
 	// Step 1: Name
-	fmt.Printf("  %s name [%s]: ", kind, projectName)
+	fmt.Printf("  Project name [%s]: ", projectName)
 	if input := readLine(reader); input != "" {
 		projectName = input
 	}
@@ -134,11 +130,11 @@ func runOnboarding(service *application.InitService, kind, projectName string) e
 
 	// Step 3: Initialize
 	if err := service.InitializeProject(projectName); err != nil {
-		return MapError(fmt.Errorf("failed to initialize %s: %w", strings.ToLower(kind), err))
+		return MapError(fmt.Errorf("failed to initialize project: %w", err))
 	}
 
 	fmt.Println()
-	fmt.Printf("%s '%s' initialized with template '%s'.\n", kind, projectName, templates[templateIdx].Name)
+	fmt.Printf("Project '%s' initialized with template '%s'.\n", projectName, templates[templateIdx].Name)
 	fmt.Println()
 
 	// Step 4: Next steps walkthrough

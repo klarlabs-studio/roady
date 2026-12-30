@@ -85,7 +85,7 @@ func outputEmptyState(cmd *cobra.Command, hint emptyStateStep, statuses planning
 		if err != nil {
 			return err
 		}
-		if private, err = readPrivateStatus(cmd, services.Workspace, statuses, nil); err != nil {
+		if private, err = readPrivateStatus(cmd, services.PlanStore, statuses, nil); err != nil {
 			return err
 		}
 	}

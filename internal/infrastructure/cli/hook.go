@@ -121,7 +121,7 @@ var hookGuardWriteCmd = &cobra.Command{
 		}
 		// plan_files_allow is about files in the checkout, which belong to
 		// the repository, so it is read from the root project's policy
-		// whichever workspace the session works in.
+		// whichever store the session works in.
 		var allow []string
 		if pol, err := wiring.NewPlanStore(root).Repo.LoadPolicy(); err == nil && pol != nil {
 			allow = pol.PlanFilesAllow

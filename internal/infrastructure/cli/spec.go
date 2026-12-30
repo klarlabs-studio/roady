@@ -124,11 +124,11 @@ var specAnalyzeCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("resolve project path: %w", err)
 		}
-		workspace, err := planStoreFor(cwd)
+		store, err := planStoreFor(cwd)
 		if err != nil {
 			return err
 		}
-		repo := workspace.Repo
+		repo := store.Repo
 		service := application.NewSpecService(repo)
 
 		spec, err := service.AnalyzeDirectory(dir)

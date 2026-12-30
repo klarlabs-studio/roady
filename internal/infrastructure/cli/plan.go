@@ -52,7 +52,7 @@ var planGenerateCmd = &cobra.Command{
 		fmt.Printf("Status: %s\n", plan.ApprovalStatus)
 		fmt.Printf("Tasks generated: %d\n", len(plan.Tasks))
 
-		state, _ := services.Workspace.Repo.LoadState()
+		state, _ := services.PlanStore.Repo.LoadState()
 		board := services.Plan.Board(plan, state)
 		for _, t := range plan.Tasks {
 			status := board.View(t).Word()

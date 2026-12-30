@@ -143,3 +143,22 @@ func TestAuditService_GetTimeline(t *testing.T) {
 		t.Fatalf("expected %d events in timeline, got %d", len(events), len(timeline))
 	}
 }
+
+func TestAuditTrailReportsDamagedLogWhenEventStoreIsWired(t *testing.T) {
+	repo := storage.NewFilesystemRepository(t.TempDir())
+	if err := repo.Initialize(); err != nil {
+		t.Fatal(err)
+	}
+	store, err := storage.NewFileEventStore(repo.ProjectBase())
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(repo.ProjectBase(), storage.EventsFile)
+	if err := os.WriteFile(path, []byte("{damaged}\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	service := application.NewAuditTrailService(application.NewEventSourcedAuditService(store), application.NewAuditService(repo), nil, repo)
+	if _, err := service.BuildTrail(t.Context(), application.TrailQuery{}); err == nil {
+		t.Fatal("damaged log was read without an error")
+	}
+}

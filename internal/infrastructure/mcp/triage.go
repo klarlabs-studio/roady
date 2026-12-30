@@ -23,11 +23,10 @@ type TriageArgs struct {
 	Detail      bool     `json:"detail,omitempty" jsonschema:"description=list: with each task's full description"`
 	Agent       string   `json:"agent,omitempty" jsonschema:"description=Who decides; recorded on the task and in the audit trail"`
 	ProjectPath string   `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Workspace   string   `json:"workspace,omitempty" jsonschema:"description=Workspace in .roady/projects (default: root)"`
 }
 
 func (s *Server) handleTriage(_ context.Context, a TriageArgs) (any, error) {
-	ws, err := s.servicesForPath(a.ProjectPath, a.Workspace)
+	ws, err := s.servicesForPath(a.ProjectPath)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -57,7 +56,7 @@ func (s *Server) handleTriage(_ context.Context, a TriageArgs) (any, error) {
 		return mcpErr(err.Error()), nil
 	}
 	actor := actingAs(a.Agent)
-	result, err := application.NewCaptureService(ws.Workspace.Repo, ws.Workspace.Audit).Capture(doc, application.CaptureOptions{Actor: actor, Origin: planning.OriginAI, Note: "Triage: " + a.Action + " " + a.TaskID})
+	result, err := application.NewCaptureService(ws.PlanStore.Repo, ws.PlanStore.Audit).Capture(doc, application.CaptureOptions{Actor: actor, Origin: planning.OriginAI, Note: "Triage: " + a.Action + " " + a.TaskID})
 	if err != nil {
 		return mcpErr(err.Error()), nil
 	}

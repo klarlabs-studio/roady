@@ -13,7 +13,6 @@ import (
 func TestProjectIDCommands(t *testing.T) {
 	_, cleanup := withPlainTempDir(t)
 	t.Cleanup(cleanup)
-	t.Setenv("ROADY_WORKSPACE", "")
 	run := func(t *testing.T, args ...string) string {
 		t.Helper()
 		out, err := roady(t, args...)

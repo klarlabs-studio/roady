@@ -19,7 +19,7 @@ func TestNewPlanStoreProvidesRepoAndAudit(t *testing.T) {
 	if !ws.Repo.IsInitialized() {
 		t.Fatal("expected repository to be initialized")
 	}
-	if err := ws.Audit.Log("test.workspace", "tester", nil); err != nil {
+	if err := ws.Audit.Log("test.store", "tester", nil); err != nil {
 		t.Fatalf("audit log failed: %v", err)
 	}
 }

@@ -7,9 +7,9 @@ import (
 	"github.com/felixgeelhaar/roady/pkg/storage"
 )
 
-// AppServices exposes the application layer services wired together with a workspace.
+// AppServices exposes the application layer services wired together with a store.
 type AppServices struct {
-	Workspace  *PlanStore
+	PlanStore  *PlanStore
 	Init       *application.InitService
 	Spec       *application.SpecService
 	Plan       *application.PlanService
@@ -29,25 +29,17 @@ type AppServices struct {
 // Roady runs no inference of its own: PromptService assembles the context a
 // model needs and hands it to the caller, which already has one.
 func BuildAppServices(root string) (*AppServices, error) {
-	return BuildAppServicesForProject(root, "")
-}
-
-// BuildAppServicesForProject constructs services scoped to a workspace under
-// <root>/.roady/projects/<name>/. When name is empty, behaves like
-// BuildAppServices and uses the root project at <root>/.roady/.
-func BuildAppServicesForProject(root, name string) (*AppServices, error) {
-	workspace, err := NewPlanStoreForProject(root, name)
+	store, err := OpenPlanStore(root)
 	if err != nil {
 		return nil, err
 	}
-	return buildServices(workspace)
+	return buildServices(store)
 }
 
-// buildServices is the shared implementation for building app services.
-func buildServices(workspace *PlanStore) (*AppServices, error) {
+func buildServices(store *PlanStore) (*AppServices, error) {
 	// Create event store and publisher for event-sourced audit.
-	// Events live next to the project's other files (so workspaces have isolated event streams).
-	eventStore, err := workspace.Repo.EventStore()
+	// Events live next to the project's other files.
+	eventStore, err := store.Repo.EventStore()
 	if err != nil {
 		return nil, fmt.Errorf("create event store: %w", err)
 	}
@@ -57,39 +49,34 @@ func buildServices(workspace *PlanStore) (*AppServices, error) {
 	auditSvc.SetProvenance(AmbientProvenance())
 
 	// Create services in dependency order
-	policySvc := application.NewPolicyService(workspace.Repo)
-	planSvc := application.NewPlanService(workspace.Repo, auditSvc)
-	// Workspace dependencies (@workspace:task-id) resolve against sibling
-	// workspaces under .roady/projects/.
-	planSvc.GetCoordinator().SetExternalResolver(application.NewSubProjectResolver(workspace.Repo.Root()))
-	taskSvc := application.NewTaskService(workspace.Repo, auditSvc, policySvc)
-	driftSvc := application.NewDriftService(workspace.Repo, auditSvc, storage.NewCodebaseInspector(workspace.Repo.Root()), policySvc)
+	policySvc := application.NewPolicyService(store.Repo)
+	planSvc := application.NewPlanService(store.Repo, auditSvc)
+	taskSvc := application.NewTaskService(store.Repo, auditSvc, policySvc)
+	driftSvc := application.NewDriftService(store.Repo, auditSvc, storage.NewCodebaseInspector(store.Repo.Root()), policySvc)
 	// Staleness detection needs to know how far the repository has moved.
-	driftSvc.SetActivityInspector(storage.NewGitActivityInspector(workspace.Repo.Root()))
+	driftSvc.SetActivityInspector(storage.NewGitActivityInspector(store.Repo.Root()))
 	// The roadmap is rendered to ROADMAP.md at the repository root, or where
 	// policy.yaml's roadmap says; a hand edit or a stale copy there is drift.
-	pol, _ := workspace.Repo.LoadPolicy()
-	if path, ok := application.RoadmapPath(workspace.Repo.Root(), pol, workspace.Repo.IsSubProject()); ok {
-		driftSvc.SetRoadmapPath(path)
-	}
+	pol, _ := store.Repo.LoadPolicy()
+	driftSvc.SetRoadmapPath(application.RoadmapPath(store.Repo.Root(), pol))
 
-	dispatchSvc := application.NewDispatchService(workspace.Repo, planSvc, taskSvc)
+	dispatchSvc := application.NewDispatchService(store.Repo, planSvc, taskSvc)
 	// Attribute a dispatched claim to the subagent, not to the dispatcher.
-	dispatchSvc.SetAuditProvenance(workspace.Audit, auditSvc)
+	dispatchSvc.SetAuditProvenance(store.Audit, auditSvc)
 
 	services := &AppServices{
-		Workspace:  workspace,
-		Init:       application.NewInitService(workspace.Repo, auditSvc),
-		Spec:       application.NewSpecService(workspace.Repo),
+		PlanStore:  store,
+		Init:       application.NewInitService(store.Repo, auditSvc),
+		Spec:       application.NewSpecService(store.Repo),
 		Plan:       planSvc,
 		Drift:      driftSvc,
 		Policy:     policySvc,
 		Task:       taskSvc,
-		Capture:    application.NewCaptureService(workspace.Repo, auditSvc),
-		Git:        application.NewGitService(workspace.Repo, workspace.Repo.Root(), taskSvc),
+		Capture:    application.NewCaptureService(store.Repo, auditSvc),
+		Git:        application.NewGitService(store.Repo, store.Repo.Root(), taskSvc),
 		Audit:      auditSvc,
-		Prompt:     application.NewPromptService(workspace.Repo),
-		AuditTrail: application.NewAuditTrailService(auditSvc, workspace.Audit, planSvc, workspace.Repo),
+		Prompt:     application.NewPromptService(store.Repo),
+		AuditTrail: application.NewAuditTrailService(auditSvc, store.Audit, planSvc, store.Repo),
 		Dispatch:   dispatchSvc,
 	}
 

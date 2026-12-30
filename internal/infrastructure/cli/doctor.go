@@ -21,11 +21,11 @@ var doctorCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("resolve project path: %w", err)
 		}
-		workspace, err := planStoreFor(cwd)
+		store, err := planStoreFor(cwd)
 		if err != nil {
 			return err
 		}
-		repo := workspace.Repo
+		repo := store.Repo
 
 		hasIssues := false
 		check := func(name string, fn func() error) {
@@ -123,7 +123,7 @@ var doctorCmd = &cobra.Command{
 		})
 
 		if doctorFix {
-			fixes, err := application.NewPlanService(repo, workspace.Audit).RepairFeatureLinks()
+			fixes, err := application.NewPlanService(repo, store.Audit).RepairFeatureLinks()
 			if err != nil {
 				return MapError(fmt.Errorf("repair feature links: %w", err))
 			}

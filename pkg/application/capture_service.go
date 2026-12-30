@@ -871,7 +871,8 @@ func validateCapture(sp *spec.ProductSpec, plan *planning.Plan, result *CaptureR
 		ids[task.ID] = true
 	}
 	for _, task := range plan.Tasks {
-		for _, dep := range task.LocalDependencies() {
+		for _, raw := range task.DependsOn {
+			dep := strings.TrimSpace(raw)
 			if !ids[dep] {
 				result.Rejected = append(result.Rejected, CaptureRejection{Item: "task:" + task.ID, Reason: fmt.Sprintf("depends on %q, which is not in the plan", dep)})
 			}

@@ -56,7 +56,6 @@ func figureFixture(t *testing.T, now string, tasks ...planning.Task) *storage.Fi
 	t.Helper()
 	dir, cleanup := withTempDir(t)
 	t.Cleanup(cleanup)
-	t.Setenv("ROADY_WORKSPACE", "")
 	fixFiguresClock(t, now)
 	repo := storage.NewFilesystemRepository(dir)
 	if len(tasks) == 0 {
@@ -422,7 +421,6 @@ func snapshotTree(t *testing.T, roots ...string) map[string]string {
 func TestStatusFiguresGitAndFilters(t *testing.T) {
 	dir, cleanup := withPlainTempDir(t)
 	t.Cleanup(cleanup)
-	t.Setenv("ROADY_WORKSPACE", "")
 	fixFiguresClock(t, "2027-01-15T17:00:00Z")
 	repo := storage.NewFilesystemRepository(dir)
 	figuresGit(t, dir, "init", "-q")
@@ -521,7 +519,6 @@ func TestStatusFiguresDoesNotCreditWorkFromBeforeRecreation(t *testing.T) {
 func TestStatusFiguresSplitUsesCurrentAssignments(t *testing.T) {
 	_, cleanup := withPlainTempDir(t)
 	t.Cleanup(cleanup)
-	t.Setenv("ROADY_WORKSPACE", "")
 	fixFiguresClock(t, "2027-01-15T17:00:00Z")
 	run := func(args ...string) string {
 		t.Helper()

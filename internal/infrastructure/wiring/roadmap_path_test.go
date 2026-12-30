@@ -55,13 +55,10 @@ func TestRoadmapPathFromPolicy(t *testing.T) {
 		t.Errorf("stale memory/roadmap.md not reported: %+v", report.Issues)
 	}
 
-	if p, ok := application.RoadmapPath(root, nil, false); !ok || p != filepath.Join(root, "ROADMAP.md") {
-		t.Errorf("default %s %v", p, ok)
+	if p := application.RoadmapPath(root, nil); p != filepath.Join(root, "ROADMAP.md") {
+		t.Errorf("default %s", p)
 	}
-	if _, ok := application.RoadmapPath(root, &domain.PolicyConfig{}, true); ok {
-		t.Error("a sub-project has no default roadmap file")
-	}
-	if p, ok := application.RoadmapPath(root, &domain.PolicyConfig{Roadmap: "docs/r.md"}, true); !ok || p != filepath.Join(root, "docs/r.md") {
-		t.Errorf("sub-project with a setting: %s %v", p, ok)
+	if p := application.RoadmapPath(root, &domain.PolicyConfig{Roadmap: "docs/r.md"}); p != filepath.Join(root, "docs/r.md") {
+		t.Errorf("custom roadmap %s", p)
 	}
 }

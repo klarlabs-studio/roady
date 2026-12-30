@@ -19,30 +19,23 @@ type PlanStore struct {
 	Audit *application.AuditService
 }
 
-// NewPlanStore constructs a workspace scoped to the root project at <root>/.roady/.
-// For a workspace (<root>/.roady/projects/<name>/) use NewPlanStoreForProject.
+// NewPlanStore constructs a store scoped to the root project at <root>/.roady/.
 func NewPlanStore(root string) *PlanStore {
 	return planStoreOf(storage.NewFilesystemRepository(root))
 }
 
-// NewPlanStoreForProject constructs a workspace scoped to a named workspace
-// at <root>/.roady/projects/<name>/. When name is empty, behaves like
-// NewPlanStore. Returns an error if the workspace name is invalid, or when one
-// of the project's files is not an ordinary file.
-func NewPlanStoreForProject(root, name string) (*PlanStore, error) {
-	repo, err := storage.NewFilesystemRepositoryForProject(root, name)
-	if err != nil {
+// OpenPlanStore checks the plan files before returning the store.
+func OpenPlanStore(root string) (*PlanStore, error) {
+	store := NewPlanStore(root)
+	if err := store.Repo.CheckFiles(); err != nil {
 		return nil, err
 	}
-	if err := repo.CheckFiles(); err != nil {
-		return nil, err
-	}
-	return planStoreOf(repo), nil
+	return store, nil
 }
 
 func planStoreOf(repo *storage.FilesystemRepository) *PlanStore {
 	auditSvc := application.NewAuditService(repo)
-	// Every event recorded through this workspace carries the agent and
+	// Every event recorded through this store carries the agent and
 	// session behind it. The CLI builds task services from here rather than
 	// from BuildAppServices, so stamping only the event-sourced service
 	// would leave CLI-driven history unattributed.
@@ -54,7 +47,7 @@ func planStoreOf(repo *storage.FilesystemRepository) *PlanStore {
 	}
 }
 
-// Private returns the workspace of the project's private tasks, or nil when
+// Private returns the store of the project's private tasks, or nil when
 // it has none.
 func (w *PlanStore) Private() (*PlanStore, error) {
 	repo, err := storage.OpenPrivate(w.Repo)
@@ -84,7 +77,7 @@ func hasPlan(repo *storage.FilesystemRepository) (bool, error) {
 	return plan != nil, err
 }
 
-// CreatePrivate returns the workspace of the project's private tasks, making
+// CreatePrivate returns the store of the project's private tasks, making
 // it when there is none.
 func (w *PlanStore) CreatePrivate() (*PlanStore, error) {
 	repo, err := storage.CreatePrivate(w.Repo)

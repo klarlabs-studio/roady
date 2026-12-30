@@ -36,7 +36,7 @@ Use --dry-run first to see what would change.`,
 			return err
 		}
 
-		svc := application.NewStateRebuildService(services.Workspace.Repo)
+		svc := application.NewStateRebuildService(services.PlanStore.Repo)
 
 		if stateRebuildDryRun {
 			_, result, rErr := svc.Rebuild()

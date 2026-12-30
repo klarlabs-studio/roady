@@ -28,15 +28,15 @@ var taskListCmd = &cobra.Command{
 	Short: "List tasks: all, or by --status (open, ready, triage, backlog, todo, in_progress, in_review, blocked, done, canceled, unassigned)",
 	Args:  cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		projectID, milestoneID, err := projectFlags(cmd)
+		if err != nil {
+			return err
+		}
 		services, err := loadServicesForCurrentDir()
 		if err != nil {
 			return err
 		}
-		repo := services.Workspace.Repo
-		projectID, milestoneID, err := projectFlags(cmd, repo.Root())
-		if err != nil {
-			return err
-		}
+		repo := services.PlanStore.Repo
 		plan, err := services.Plan.GetPlan()
 		if err != nil {
 			return MapError(fmt.Errorf("load plan: %w", err))
@@ -62,7 +62,7 @@ var taskListCmd = &cobra.Command{
 			if tasks, err = application.SelectProjectTasks(projects, tasks, projectID, milestoneID); err != nil {
 				return err
 			}
-		} else if tasks, err = listWithPrivate(cmd, services.Workspace, tasks, err, "all", ""); err != nil {
+		} else if tasks, err = listWithPrivate(cmd, services.PlanStore, tasks, err, "all", ""); err != nil {
 			return err
 		}
 		if tasks, err = project.SelectTasks(tasks, status, ""); err != nil {

@@ -165,10 +165,7 @@ without --force: move it into the goals first.
 		path := goalRenderOut
 		if path == "" {
 			pol, _ := ws.Repo.LoadPolicy()
-			p, ok := application.RoadmapPath(ws.Repo.Root(), pol, ws.Repo.IsSubProject())
-			if !ok {
-				return fmt.Errorf("a workspace's roadmap has no default file; say where with --out, or set roadmap: in its policy.yaml")
-			}
+			p := application.RoadmapPath(ws.Repo.Root(), pol)
 			if err := application.RoadmapInProject(ws.Repo.Root(), p); err != nil {
 				return fmt.Errorf("%w; --out writes to another place", err)
 			}

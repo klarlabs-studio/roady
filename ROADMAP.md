@@ -15,7 +15,7 @@ _Idea — not yet agreed._
 
 Open-core boundary for a hosted product, no committed date. Intended scope:
 
-- **Hosted MCP**: managed multi-tenant MCP server so teams without a per-developer install can plug their agents into a shared workspace.
+- **Hosted MCP**: managed multi-tenant MCP server so teams without a per-developer install can connect their agents to the same repository plan.
 - **Audit log retention** beyond what fits comfortably in `events.jsonl`, with structured search and export.
 - **SSO / RBAC / SCIM** for enterprise IdP integrations.
 - **SOC 2** compliance posture for the hosted plane.
@@ -158,6 +158,9 @@ Dedicated release workflow, cask publishing, cleared goreleaser deprecations.
 Live Kanban dashboard, cross-project board, SSE updates, dashboard auth token.
 
 ### Nested sub-projects (v0.11.x)
+
+The 0.34.0 release replaces separate plans with projects inside the repository
+plan. Use `roady project adopt` to move an existing separate plan.
 
 - **Nested sub-projects** under `.roady/projects/<name>/`. One repo
   hosts many projects in parallel; coding agents switch context with

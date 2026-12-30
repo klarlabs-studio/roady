@@ -16,7 +16,7 @@ func projectService(projectID *string) (*application.ProjectService, error) {
 		return nil, err
 	}
 	if projectID != nil {
-		if err := checkProjectArg(root, *projectID); err != nil {
+		if err := checkProjectArg(*projectID); err != nil {
 			return nil, err
 		}
 	}
@@ -167,6 +167,8 @@ var removeMilestoneCmd = &cobra.Command{
 var projectListCmd = &cobra.Command{
 	Use: "list", Short: "List projects and progress", Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, _ []string) error {
+		jsonOut, _ := cmd.Flags().GetBool("json")
+		showAdoptionHint(cmd, jsonOut)
 		svc, err := projectService(nil)
 		if err != nil {
 			return err
@@ -176,7 +178,7 @@ var projectListCmd = &cobra.Command{
 			return err
 		}
 		out := cmd.OutOrStdout()
-		if jsonOut, _ := cmd.Flags().GetBool("json"); jsonOut {
+		if jsonOut {
 			return writeProjectJSON(out, projects)
 		}
 		if len(projects) == 0 {

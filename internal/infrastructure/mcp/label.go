@@ -17,15 +17,14 @@ type LabelArgs struct {
 	IsGroup     bool    `json:"is_group,omitempty" jsonschema:"description=add: define a group instead of a label"`
 	Agent       string  `json:"agent,omitempty" jsonschema:"description=Acting agent, recorded in the audit trail"`
 	ProjectPath string  `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Workspace   string  `json:"workspace,omitempty" jsonschema:"description=Workspace in .roady/projects (default: root)"`
 }
 
 func (s *Server) handleLabel(_ context.Context, a LabelArgs) (any, error) {
-	ws, err := s.servicesForPath(a.ProjectPath, a.Workspace)
+	ws, err := s.servicesForPath(a.ProjectPath)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
-	svc := application.NewLabelService(ws.Workspace.Repo, ws.Workspace.Audit)
+	svc := application.NewLabelService(ws.PlanStore.Repo, ws.PlanStore.Audit)
 	actor := actingAs(a.Agent)
 	str := func(p *string) string {
 		if p == nil {

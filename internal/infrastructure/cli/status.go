@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"path"
 	"strings"
 	"time"
 
@@ -118,6 +117,7 @@ func runStatusCmd(cmd *cobra.Command, args []string) error {
 	if err := checkFiguresFlags(cmd); err != nil {
 		return err
 	}
+	showAdoptionHint(cmd, statusJSON)
 	if err := planning.ValidateDueFilter(statusDue); err != nil {
 		return err
 	}
@@ -143,7 +143,7 @@ func runStatusCmd(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	repo := services.Workspace.Repo
+	repo := services.PlanStore.Repo
 
 	productSpec, err := repo.LoadSpec()
 	if err != nil {
@@ -181,7 +181,7 @@ func runStatusCmd(cmd *cobra.Command, args []string) error {
 	}
 
 	board := services.Plan.Board(plan, state)
-	private, err := readPrivateStatus(cmd, services.Workspace, statuses, &labels)
+	private, err := readPrivateStatus(cmd, services.PlanStore, statuses, &labels)
 	if err != nil {
 		return err
 	}
@@ -339,7 +339,7 @@ func outputStatusText(cmd *cobra.Command, productSpec *spec.ProductSpec, plan *p
 		fmt.Printf("\nDRIFT DETECTED: %d issues found. Run 'roady drift detect' for details.\n", driftCount)
 	}
 
-	fmt.Printf("\nAudit Trail: %s\n", auditLogPath(currentWorkspaceName()))
+	fmt.Println("\nAudit Trail: .roady/events.jsonl")
 	return nil
 }
 
@@ -400,15 +400,6 @@ func printStatusTasks(tasks []planning.Task, board *planning.Board, mark string)
 		}
 		fmt.Printf("%s [%-11s] %-40s (Priority: %s)%s\n", getStatusPrefix(view), view.Word(), t.Title+mark, priorityWord(t), marker)
 	}
-}
-
-// auditLogPath is where the audit log of the named workspace lives, relative to
-// the repository root; empty names the root project.
-func auditLogPath(workspace string) string {
-	if workspace == "" {
-		return ".roady/events.jsonl"
-	}
-	return path.Join(".roady", "projects", workspace, "events.jsonl")
 }
 
 // filterTasks applies all active filters to the task list

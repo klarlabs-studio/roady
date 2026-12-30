@@ -63,7 +63,7 @@ func (s *CaptureService) projectAssignments(opts CaptureOptions, prev, next *pla
 	}
 	store, ok := s.repo.(projectPlanWriter)
 	if !ok {
-		return nil, fmt.Errorf("this workspace cannot store projects")
+		return nil, fmt.Errorf("this repository cannot store projects")
 	}
 	c, err := store.LoadProjects()
 	if err != nil {

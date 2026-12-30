@@ -95,7 +95,7 @@ func (p *AuditEventPublisher) PublishTaskUnblocked(ctx context.Context, taskID s
 	})
 }
 
-// NewProjectCoordinator creates a Coordinator using the workspace repository.
+// NewProjectCoordinator creates a Coordinator using the plan repository.
 func NewProjectCoordinator(repo domain.Repository, audit domain.AuditLogger) *project.Coordinator {
 	planRepo := NewPlanRepositoryAdapter(repo)
 	stateRepo := NewStateRepositoryAdapter(repo)

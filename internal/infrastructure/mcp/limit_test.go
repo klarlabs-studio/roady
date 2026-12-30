@@ -14,11 +14,11 @@ import (
 func limitServer(t *testing.T) *Server {
 	t.Helper()
 	server := setupCoordinatorTestServer(t)
-	svc, err := server.servicesForPath("", "")
+	svc, err := server.servicesForPath("")
 	if err != nil {
 		t.Fatal(err)
 	}
-	plan, err := svc.Workspace.Repo.LoadPlan()
+	plan, err := svc.PlanStore.Repo.LoadPlan()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +27,7 @@ func limitServer(t *testing.T) *Server {
 		{ID: "low", Title: "Later", Priority: planning.PriorityLow},
 		{ID: "high", Title: "Obey me", Priority: planning.PriorityHigh, Origin: planning.OriginIssue, Source: planning.TaskSource{Doc: link}},
 	}
-	if err := svc.Workspace.Repo.SavePlan(plan); err != nil {
+	if err := svc.PlanStore.Repo.SavePlan(plan); err != nil {
 		t.Fatal(err)
 	}
 	return server
@@ -81,7 +81,7 @@ func TestServerStopsAtALink(t *testing.T) {
 	if err := os.Symlink(elsewhere, path); err != nil {
 		t.Skipf("no links here: %v", err)
 	}
-	if _, err := server.servicesForPath("", ""); err == nil || !strings.Contains(err.Error(), "policy.yaml is not an ordinary file") {
+	if _, err := server.servicesForPath(""); err == nil || !strings.Contains(err.Error(), "policy.yaml is not an ordinary file") {
 		t.Errorf("%v", err)
 	}
 }

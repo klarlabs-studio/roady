@@ -75,7 +75,7 @@ func (s *Server) gated(ctx context.Context, sc scope, operation, question string
 			"Run `roady %s` yourself, or approve it when your client asks.", operation, err, operation)), nil
 	}
 	// Asking takes time, and the project may have changed meanwhile.
-	svc, err := s.servicesForPath(sc.ProjectPath, sc.Workspace)
+	svc, err := s.servicesForPath(sc.ProjectPath)
 	if err != nil {
 		return mcpErrCause("Nothing was changed: the project can no longer be opened.", err), nil
 	}

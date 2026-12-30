@@ -8,8 +8,8 @@ import (
 	"github.com/felixgeelhaar/roady/internal/infrastructure/wiring"
 )
 
-func loadServicesForProject(root, project string) (*wiring.AppServices, error) {
-	services, loadErr := wiring.BuildAppServicesForProject(root, project)
+func loadServices(root string) (*wiring.AppServices, error) {
+	services, loadErr := wiring.BuildAppServices(root)
 	if services == nil {
 		return nil, fmt.Errorf("failed to build services: %w", loadErr)
 	}
@@ -22,24 +22,12 @@ func loadServicesForProject(root, project string) (*wiring.AppServices, error) {
 	return services, nil
 }
 
-// currentWorkspaceName resolves the active workspace name from the --workspace
-// flag, falling back to the ROADY_WORKSPACE environment variable. Empty string
-// means the root project.
-func currentWorkspaceName() string {
-	if workspaceFlag != "" {
-		return workspaceFlag
-	}
-	return os.Getenv("ROADY_WORKSPACE")
-}
-
-// planStoreFor opens the named workspace or the root project if no name is
-// given. It keeps CLI reads and writes in the same place (issue #154).
 func planStoreFor(root string) (*wiring.PlanStore, error) {
-	ws, err := wiring.NewPlanStoreForProject(root, currentWorkspaceName())
+	store, err := wiring.OpenPlanStore(root)
 	if err != nil {
-		return nil, MapError(fmt.Errorf("select workspace: %w", err))
+		return nil, MapError(fmt.Errorf("open plan store: %w", err))
 	}
-	return ws, nil
+	return store, nil
 }
 
 func getProjectRoot() (string, error) {
@@ -65,5 +53,5 @@ func loadServicesForCurrentDir() (*wiring.AppServices, error) {
 	if err != nil {
 		return nil, err
 	}
-	return loadServicesForProject(root, currentWorkspaceName())
+	return loadServices(root)
 }
