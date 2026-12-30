@@ -21,8 +21,10 @@ const TasksFile = "tasks.json"
 
 // tasksFormat is raised with every field added to the file: a roady that does
 // not know a field would drop it on its next write, so it refuses instead.
-// Format 2 added triage.
-const tasksFormat = 2
+// Format 2 added triage, format 3 what a task was made from. A file with
+// nothing of format 3 is still written as 2, so that releases which read 2 go
+// on working until a task with a random id needs the link.
+const tasksFormat = 3
 
 type taskExtras struct {
 	Format int                   `json:"format"`
@@ -34,6 +36,8 @@ type taskExtras struct {
 type taskExtra struct {
 	Labels []string         `json:"labels,omitempty"`
 	Triage *planning.Triage `json:"triage,omitempty"`
+	// MadeFrom keeps a second run from adding the task again.
+	MadeFrom string `json:"made_from,omitempty"`
 }
 
 // readTaskExtras returns the stored extras, nil when there are none.
@@ -76,10 +80,10 @@ func attachTaskExtras(p *planning.Plan, x *taskExtras) error {
 	}
 	for i := range p.Tasks {
 		t := &p.Tasks[i]
-		t.Triage = nil
+		t.Triage, t.MadeFrom = nil, ""
 		if x != nil {
 			if extra, ok := x.Tasks[t.ID]; ok {
-				t.Labels, t.Triage = extra.Labels, extra.Triage
+				t.Labels, t.Triage, t.MadeFrom = extra.Labels, extra.Triage, extra.MadeFrom
 			}
 		}
 		if err := t.Triage.Check(); err != nil {
@@ -100,12 +104,16 @@ func detachTaskExtras(p *planning.Plan, stored *taskExtras) (*planning.Plan, *ta
 	bare := *p
 	bare.LabelSet = nil
 	bare.Tasks = append([]planning.Task{}, p.Tasks...)
-	x := &taskExtras{Format: tasksFormat, Tasks: map[string]taskExtra{}}
+	x := &taskExtras{Format: tasksFormat - 1, Tasks: map[string]taskExtra{}}
 	for i := range bare.Tasks {
-		if t := bare.Tasks[i]; len(t.Labels) > 0 || t.Triage != nil {
-			x.Tasks[t.ID] = taskExtra{Labels: t.Labels, Triage: t.Triage}
+		t := bare.Tasks[i]
+		if len(t.Labels) > 0 || t.Triage != nil || t.MadeFrom != "" {
+			x.Tasks[t.ID] = taskExtra{Labels: t.Labels, Triage: t.Triage, MadeFrom: t.MadeFrom}
 		}
-		bare.Tasks[i].Labels, bare.Tasks[i].Triage = nil, nil
+		if t.MadeFrom != "" {
+			x.Format = tasksFormat
+		}
+		bare.Tasks[i].Labels, bare.Tasks[i].Triage, bare.Tasks[i].MadeFrom = nil, nil, ""
 	}
 	set := p.LabelSet
 	if set == nil && stored != nil {

@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
+	"strings"
 
 	"github.com/felixgeelhaar/roady/internal/infrastructure/wiring"
 	"github.com/felixgeelhaar/roady/pkg/application"
@@ -70,7 +72,7 @@ func printEdit(cmd *cobra.Command, result *application.CaptureResult, summary st
 		}
 	} else {
 		if summary != "" && result.Changed() && len(result.Rejected) == 0 {
-			_, _ = fmt.Fprintln(out, summary)
+			_, _ = fmt.Fprintln(out, planning.Annotate(summary, result.Refs()))
 		}
 		printCaptureResult(out, result)
 	}
@@ -112,8 +114,8 @@ var addCmd = &cobra.Command{
 	Short: "Add one task",
 	Long: `Add one task to the plan without writing a capture document.
 
-  roady add "Handle an empty input file" --req pdf-gen --after task-pdf-gen
-  roady add "Load test the endpoint" --after task-rate-limits --before task-release
+  roady add "Handle an empty input file" --req pdf-gen --after task-7c1e09ab
+  roady add "Load test the endpoint" --after task-7c1e09ab --before task-2b9d40f1
   roady add "Crash on an empty file" --priority high --label bug --accept
   roady add "Rotate the leaked key" --private
 
@@ -124,8 +126,11 @@ The task belongs to --req (which implies its feature) or --feature; with
 neither, it joins the feature of the first --after task. With none of them it
 is unplanned work — a chore or quick fix outside the spec — kept in the
 inbox, or under a roadmap goal with --goal; drift notes it but never prunes it. --after tasks become
-its dependencies; --before tasks come to depend on it. The id is
-task-<title>, or --id. Adding the same title again changes nothing.
+its dependencies; --before tasks come to depend on it.
+
+roady gives the task its id, task- and eight letters and digits, and prints
+it; the title is its name and can change. Adding a title that a task has
+already adds no second one.
 
 A --private task is kept outside the repository, in your data directory, and
 git never sees it (docs/private-tasks.md). It has a random id, which the
@@ -160,6 +165,9 @@ moved or dispatched.`,
 		if addPrivate {
 			return addPrivateTask(cmd, ws, task)
 		}
+		if _, ok := planTask(plan, addID); addID != "" && !ok {
+			return fmt.Errorf("no task %q: a new task gets its id from roady, so leave --id out and read the id from the answer", addID)
+		}
 		doc, id, err := application.AddTaskDoc(plan, task)
 		if err != nil {
 			return err
@@ -167,7 +175,7 @@ moved or dispatched.`,
 		if assignment != nil {
 			assignment.Task = id
 		}
-		return runEditCapture(cmd, ws, doc, false, "Task "+id, "", assignment)
+		return runAdd(cmd, ws, doc, id, args[0], assignment)
 	},
 }
 
@@ -176,10 +184,10 @@ var editCmd = &cobra.Command{
 	Short: "Change fields of one task",
 	Long: `Change one task's fields; anything not given stays as it is.
 
-  roady edit task-pdf-gen --priority high --estimate 2d
-  roady edit task-pdf-gen --add-dep task-fonts --drop-dep task-old-renderer
-  roady edit task-pdf-gen --check-run "go test ./pdf"
-  roady edit task-pdf-gen --add-label bug --drop-label "needs info"
+  roady edit task-7c1e09ab --priority high --estimate 2d
+  roady edit task-7c1e09ab --add-dep task-2b9d40f1 --drop-dep task-a0b31c55
+  roady edit task-7c1e09ab --check-run "go test ./pdf"
+  roady edit task-7c1e09ab --add-label bug --drop-label "needs info"
 
 Changing the check of work already started needs --change-checks, and is
 recorded as an override.`,
@@ -249,9 +257,9 @@ var splitCmd = &cobra.Command{
 	Short: "Break a task into parts",
 	Long: `Break a task into two or more parts.
 
-  roady split task-pdf-gen "Lay out the page" "Embed fonts" "Write the file"
+  roady split task-7c1e09ab "Lay out the page" "Embed fonts" "Write the file"
 
-Each part becomes task-<id>-<part> in the same feature. The parts take over
+Each part becomes a task of its own in the same feature. The parts take over
 what the task waited for, and the task now waits for its parts: it stays where
 it was for everything that depends on it, and keeps its acceptance check as
 proof that the parts add up. --sequential chains the parts in order.`,
@@ -305,7 +313,7 @@ func init() {
 	}
 
 	f := addCmd.Flags()
-	f.StringVar(&addID, "id", "", "Task id (default task-<title>)")
+	f.StringVar(&addID, "id", "", "A task in the plan to add to; a new task gets its id from roady")
 	f.BoolVar(&addPrivate, "private", false, "Keep the task outside the repository, where git never sees it")
 	f.StringVar(&addReq, "req", "", "Requirement the task serves (implies its feature)")
 	f.StringVar(&addFeature, "feature", "", "Feature the task belongs to")
@@ -349,4 +357,41 @@ func init() {
 
 	moveCmd.Flags().StringVar(&moveReq, "req", "", "Requirement to move the task under")
 	moveCmd.Flags().StringVar(&moveFeature, "feature", "", "Feature to move the task to")
+}
+
+func planTask(plan *planning.Plan, id string) (planning.Task, bool) {
+	if plan != nil {
+		for _, t := range plan.Tasks {
+			if t.ID == id {
+				return t, true
+			}
+		}
+	}
+	return planning.Task{}, false
+}
+
+// runAdd applies the capture of `add`.
+func runAdd(cmd *cobra.Command, ws *wiring.PlanStore, doc application.CaptureDoc, id, title string, assignment *application.ProjectAssignmentEdit) error {
+	result, err := application.NewCaptureService(ws.Repo, ws.Audit).Capture(doc, application.CaptureOptions{
+		Actor: currentActor(), DryRun: editDryRun, Origin: planning.OriginHuman, Note: "Task " + id,
+		CreateLabels: editCreate, ProjectAssignment: assignment,
+	})
+	if err != nil {
+		return MapError(err)
+	}
+	return printAdded(cmd, result, title, "is there already")
+}
+
+// printAdded says which task `add` is about, also when the title was there
+// already and nothing changed. One that was not written has no id to say.
+func printAdded(cmd *cobra.Command, result *application.CaptureResult, title, there string) error {
+	task := strconv.Quote(strings.TrimSpace(title))
+	if id := result.TaskID; id != "" {
+		task = planning.Ref(id, result.Ref(id))
+		if !result.Changed() && !editJSON {
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Task %s %s.\n", task, there)
+			result.Existing = nil // said here
+		}
+	}
+	return printEdit(cmd, result, "Task "+task)
 }

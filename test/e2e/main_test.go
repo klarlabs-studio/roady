@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	// The tests run a binary built below, which go test cannot see. This
@@ -35,7 +36,7 @@ func buildAndRun(m *testing.M) int {
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
 	builtRoady = filepath.Join(dir, "roady")
-	if out, err := exec.Command("go", "build", "-o", builtRoady, "../../cmd/roady").CombinedOutput(); err != nil {
+	if out, err := exec.Command("go", "build", "-tags", "roadytest", "-o", builtRoady, "../../cmd/roady").CombinedOutput(); err != nil {
 		fmt.Fprintf(os.Stderr, "build roady for the end-to-end tests: %v\n%s", err, out)
 		return 1
 	}
@@ -55,4 +56,17 @@ func roadyBinary(t *testing.T) string {
 		}
 	}
 	return builtRoady
+}
+
+// named takes `--id <id>` out of an add: a new task gets its id from roady.
+// The binary under test is told which one to make instead.
+func named(args []string) ([]string, []string) {
+	if len(args) == 0 || args[0] != "add" {
+		return args, nil
+	}
+	i := slices.Index(args, "--id")
+	if i < 0 {
+		return args, nil
+	}
+	return slices.Concat(args[:i], args[i+2:]), []string{"ROADY_TEST_ID=" + args[i+1]}
 }

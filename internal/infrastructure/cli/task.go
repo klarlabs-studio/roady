@@ -66,7 +66,7 @@ func createTaskCommand(use, short, event string) *cobra.Command {
 					return MapError(fmt.Errorf("failed to transition task: %w", err))
 				}
 			}
-			fmt.Printf("Task %s transition '%s' successful.\n", taskID, event)
+			fmt.Printf("Task %s transition '%s' successful.\n", taskRef(store, taskID), event)
 			if event == "start" {
 				if note := service.CoordinationNote(); note != "" {
 					fmt.Printf("Note: %s (docs/coordination.md).\n", note)
@@ -136,7 +136,7 @@ is complete even though plan.json only holds the latest shape.`,
 			enc.SetIndent("", "  ")
 			return enc.Encode(entries)
 		}
-		_, err = fmt.Fprint(cmd.OutOrStdout(), application.RenderHistory(args[0], entries))
+		_, err = fmt.Fprint(cmd.OutOrStdout(), application.RenderHistory(args[0], taskTitles(ws)[args[0]], entries))
 		return err
 	},
 }
@@ -166,7 +166,7 @@ else's with --override "<reason>", which is audited.`,
 		if err != nil {
 			return MapError(err)
 		}
-		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Claim on %s renewed until %s.\n", args[0], lease.ExpiresAt.Local().Format("2006-01-02 15:04"))
+		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Claim on %s renewed until %s.\n", taskRefFor(args[0]), lease.ExpiresAt.Local().Format("2006-01-02 15:04"))
 		return nil
 	},
 }

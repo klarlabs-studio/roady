@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/felixgeelhaar/roady/pkg/application"
+	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 )
 
 // The done-when of task-append-only-edits: a task's splits and edits read
@@ -47,14 +48,14 @@ func TestTaskHistoryShowsSplitsAndEdits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := application.RenderHistory("task-a", hist)
-	for _, want := range []string{`edited: estimate (none) → "2d"`, "depends on (none) → [" + ids[0] + ", " + ids[1] + "] (Split task-a into 2 parts)"} {
+	text := application.RenderHistory("task-a", planning.TaskTitle{}, hist)
+	for _, want := range []string{`edited: estimate (none) → "2d"`, "depends on (none) → [" + ids[0] + ` "Part one", ` + ids[1] + ` "Part two"] (Split task-a into 2 parts)`} {
 		if !strings.Contains(text, want) {
 			t.Errorf("history lacks %q:\n%s", want, text)
 		}
 	}
 	hist, _ = svc.TaskHistory(ids[0])
-	text = application.RenderHistory(ids[0], hist)
+	text = application.RenderHistory(ids[0], planning.TaskTitle{}, hist)
 	for _, want := range []string{`created: "Part one", feature f, in triage (Split task-a into 2 parts)`, "codex        start", "block (spec-conflict): R1 vs R2"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("history lacks %q:\n%s", want, text)
@@ -67,13 +68,13 @@ func TestTaskHistoryShowsSplitsAndEdits(t *testing.T) {
 		t.Fatal(err)
 	}
 	h2, _ := svc.TaskHistory(ids[1])
-	if t2 := application.RenderHistory(ids[1], h2); strings.Count(t2, "complete") != 1 || !strings.Contains(t2, "complete: abc123") {
+	if t2 := application.RenderHistory(ids[1], planning.TaskTitle{}, h2); strings.Count(t2, "complete") != 1 || !strings.Contains(t2, "complete: abc123") {
 		t.Errorf("a completion is shown once, with its evidence:\n%s", t2)
 	}
 	if strings.Count(text, "start") != 1 {
 		t.Errorf("a start is shown once:\n%s", text)
 	}
-	if hist, _ := svc.TaskHistory("task-none"); len(hist) != 0 || !strings.Contains(application.RenderHistory("task-none", hist), "No recorded history") {
+	if hist, _ := svc.TaskHistory("task-none"); len(hist) != 0 || !strings.Contains(application.RenderHistory("task-none", planning.TaskTitle{}, hist), "No recorded history") {
 		t.Error("an unknown task has no history")
 	}
 }

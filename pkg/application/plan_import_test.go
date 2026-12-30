@@ -77,8 +77,8 @@ func TestPlanImport_Kiro(t *testing.T) {
 	tests := taskByTitle(t, imp, "Write unit tests for the User model")
 	login := taskByTitle(t, imp, "Wire the login endpoint")
 
-	if parent.ID != "task-user-auth-implement-data-models" {
-		t.Errorf("id = %s: want task-<plan>-<step> so a re-import upserts", parent.ID)
+	if parent.madeFrom != "step:user-auth/implement-data-models" {
+		t.Errorf("linked as %s: want step:<plan>/<step> so a re-import upserts", parent.madeFrom)
 	}
 	if got := *parent.DependsOn; len(got) != 2 || got[0] != model.ID || got[1] != tests.ID {
 		t.Errorf("parent depends on %v; want its sub-tasks (and not the skipped done step)", got)
@@ -140,8 +140,8 @@ func TestPlanImport_ExecPlan(t *testing.T) {
 	}
 	persist := taskByTitle(t, imp, "Persist queued writes to IndexedDB")
 	replay := taskByTitle(t, imp, "Replay the queue on reconnect")
-	if persist.ID != "task-add-offline-sync-persist-queued-writes-to-indexeddb" {
-		t.Errorf("id = %s: the timestamp must not leak into the id", persist.ID)
+	if persist.madeFrom != "step:add-offline-sync/persist-queued-writes-to-indexeddb" {
+		t.Errorf("linked as %s: the timestamp must not leak into the link", persist.madeFrom)
 	}
 	if got := *replay.DependsOn; len(got) != 1 || got[0] != persist.ID {
 		t.Errorf("replay depends on %v, want %s", got, persist.ID)
@@ -196,8 +196,8 @@ func TestPlanImport_ClaudeMarkdown(t *testing.T) {
 	if *bucket.FeatureID != "api" {
 		t.Errorf("feature = %s", *bucket.FeatureID)
 	}
-	if !strings.HasPrefix(bucket.ID, "task-rate-limit-the-public-api-") {
-		t.Errorf("id = %s", bucket.ID)
+	if !strings.HasPrefix(bucket.madeFrom, "step:rate-limit-the-public-api/") {
+		t.Errorf("linked as %s", bucket.madeFrom)
 	}
 	wire := taskByTitle(t, imp, "Wire the middleware into the router")
 	if wire.Description == nil || !strings.Contains(*wire.Description, "apply to /v1 only") {

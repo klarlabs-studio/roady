@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"encoding/json"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -12,8 +13,10 @@ func TestTaskDueDatesCLI(t *testing.T) {
 	dir := pendingPlanProject(t, bin)
 	run := func(want string, args ...string) string {
 		t.Helper()
+		args, id := named(args)
 		cmd := exec.Command(bin, args...)
 		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), id...)
 		out, err := cmd.CombinedOutput()
 		if err != nil || !strings.Contains(string(out), want) {
 			t.Fatalf("roady %v: want %q, got %s (%v)", args, want, out, err)

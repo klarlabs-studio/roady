@@ -223,7 +223,11 @@ func (s *SpecService) addFeature(title, description string) (*AddFeatureResult, 
 	// Adding a feature re-locks the whole spec, which would also bless any
 	// check loosened by hand in spec.yaml since the last lock.
 	guard := NewCheckGuard(s.repo, nil)
-	if err := guard.Authorize(guard.Inspect(current, nil), false); err != nil {
+	guarded, err := guard.Inspect(current, nil)
+	if err != nil {
+		return nil, err
+	}
+	if err := guard.Authorize(guarded, false); err != nil {
 		return nil, err
 	}
 

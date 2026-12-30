@@ -33,14 +33,16 @@ Recognised formats (detected, or forced with --format):
             list items under Steps/Implementation/Tasks, else list items
             outside narrative sections, else one task per sub-heading
 
-Each step becomes task-<plan>-<step>, citing the plan's file and line, and
+Each step becomes a task that cites the plan's file and line, and
 depends on the step before it (--parallel leaves them independent). Steps
 already checked off are skipped (--include-done imports them as pending work).
 Without --feature the plan becomes a new feature, which is new intent and
 needs approval like any other.
 
-The import is a capture: all or nothing, and running it again after editing
-the plan updates the same tasks instead of adding new ones.`,
+The import is a capture: all or nothing. Each task records which step it is,
+by the plan's title and the step's words, so running it again after editing the
+plan updates the same tasks, also ones renamed in roady, and gives them the
+file's wording again. A step reworded in the file is a new step.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		root, err := getProjectRoot()

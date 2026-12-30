@@ -148,9 +148,9 @@ func (s *PromptService) DecomposeSpec(_ context.Context) (*prompt.Request, error
 		Operation: prompt.OpDecomposeSpec,
 		System:    "You are a senior engineer breaking a specification into an executable plan.",
 		Prompt:    b.String(),
-		ExpectedFormat: `{"tasks": [{"id": "task-...", "title": "...", "description": "...", ` +
+		ExpectedFormat: `{"tasks": [{"id": "a name of your own, or the id of a task in the plan", "title": "...", "description": "...", ` +
 			`"priority": "low|medium|high", "estimate": "4h", "feature_id": "...", ` +
-			`"depends_on": ["task-..."]}]}`,
+			`"depends_on": ["names or ids"]}]}`,
 		WriteBack: "roady_capture",
 		Guidance:  "Produce the tasks yourself, then record them with roady_capture (or `roady capture` on the CLI): the same JSON, validated all or nothing.",
 	}, nil
@@ -428,14 +428,8 @@ func (s *PromptService) SemanticDrift(_ context.Context) (*prompt.Request, []dri
 }
 
 // buildSemanticQuestions pairs each requirement with the task claiming to
-// implement it. The heuristic planner names tasks task-<requirement-id>, which
-// is the same mapping the dispatch brief uses to recover intent.
+// implement it: the one made from the requirement.
 func buildSemanticQuestions(productSpec *spec.ProductSpec, plan *planning.Plan, state *planning.ExecutionState) []drift.SemanticQuestion {
-	tasks := make(map[string]planning.Task, len(plan.Tasks))
-	for _, t := range plan.Tasks {
-		tasks[t.ID] = t
-	}
-
 	questions := make([]drift.SemanticQuestion, 0)
 	for _, feature := range productSpec.Features {
 		// A feature with no requirements is the shape `spec analyze` produces
@@ -457,7 +451,7 @@ func buildSemanticQuestions(productSpec *spec.ProductSpec, plan *planning.Plan, 
 			if !feature.Source.IsZero() {
 				q.Citation = fmt.Sprintf("%s:%d", feature.Source.Doc, feature.Source.Line)
 			}
-			applyTaskContext(&q, tasks, state, "task-"+feature.ID)
+			applyTaskContext(&q, plan, state, planning.FromFeature+feature.ID)
 			if q.Answerable() {
 				questions = append(questions, q)
 			}
@@ -479,7 +473,7 @@ func buildSemanticQuestions(productSpec *spec.ProductSpec, plan *planning.Plan, 
 				q.Citation = fmt.Sprintf("%s:%d", req.Source.Doc, req.Source.Line)
 			}
 
-			applyTaskContext(&q, tasks, state, "task-"+req.ID)
+			applyTaskContext(&q, plan, state, planning.FromRequirement+req.ID)
 
 			if q.Answerable() {
 				questions = append(questions, q)
@@ -491,11 +485,12 @@ func buildSemanticQuestions(productSpec *spec.ProductSpec, plan *planning.Plan, 
 
 // applyTaskContext attaches the task claiming to implement a requirement, and
 // what execution recorded about it.
-func applyTaskContext(q *drift.SemanticQuestion, tasks map[string]planning.Task, state *planning.ExecutionState, taskID string) {
-	task, ok := tasks[taskID]
-	if !ok {
+func applyTaskContext(q *drift.SemanticQuestion, plan *planning.Plan, state *planning.ExecutionState, made string) {
+	i := plan.TaskMadeFrom(made)
+	if i < 0 {
 		return
 	}
+	task := plan.Tasks[i]
 	q.TaskID = task.ID
 	if state == nil {
 		return

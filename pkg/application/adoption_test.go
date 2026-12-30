@@ -66,8 +66,8 @@ func TestStatusWordTitleIsRefused(t *testing.T) {
 	repo := captureRepo()
 	capture(t, repo, wholePlan())
 	for _, title := range []string{"done", "Done.", " in progress ", "verified", "✓ done"} {
-		res := capture(t, repo, application.CaptureDoc{Tasks: []application.CaptureTask{{ID: "task-x", Title: str(title), FeatureID: str("base")}}})
-		if res.Applied || len(res.Rejected) != 1 || !strings.Contains(res.Rejected[0].Reason, "roady task complete task-x") {
+		res := capture(t, repo, application.CaptureDoc{Tasks: []application.CaptureTask{{ID: "task-migrate", Title: str(title)}}})
+		if res.Applied || len(res.Rejected) != 1 || !strings.Contains(res.Rejected[0].Reason, "roady task complete task-migrate") {
 			t.Errorf("%q: %+v", title, res)
 		}
 	}

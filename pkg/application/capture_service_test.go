@@ -46,7 +46,7 @@ func TestCaptureWholePlanInOneCall(t *testing.T) {
 	if !res.Applied || len(res.Rejected) != 0 {
 		t.Fatalf("expected an applied capture, got %+v", res)
 	}
-	want := []string{"feature:inv", "requirement:pdf", "requirement:seq", "task:task-migrate", "task:task-pdf", "task:task-seq"}
+	want := []string{"feature:inv", "requirement:seq", "requirement:pdf", "task:task-seq", "task:task-pdf", "task:task-migrate"}
 	if strings.Join(res.Created, ",") != strings.Join(want, ",") {
 		t.Fatalf("created %v, want %v", res.Created, want)
 	}

@@ -30,7 +30,7 @@ features:
         title: Generate PDF from YAML line items
         depends_on: [seq-numbers]
 tasks:
-  - id: task-migrate
+  - id: migrate          # a name for this document; roady gives the id
     title: Migrate existing invoice numbers
     requirement: seq-numbers
     depends_on: [task-seq-numbers]
@@ -45,10 +45,16 @@ roady capture --dry-run < plan.yaml
 
 - **Upsert by id.** An item that exists is updated; one that does not is
   created. Fields left out keep their current value, so the same shape edits:
-  `tasks: [{id: task-pdf, priority: high}]` changes one field.
-- **Requirements bring their task.** Each requirement has a task
-  `task-<requirement id>`, created and kept in step with it (title, priority,
-  estimate, check). A requirement's `depends_on` becomes the task's
+  `tasks: [{id: task-7c1e09ab, priority: high}]` changes one field.
+- **roady gives task ids.** A new task gets `task-` and eight letters and
+  digits, and its title is the name you see. The `id` you write on a new task
+  is a name that holds inside this document only, so that `depends_on` can
+  point at a task made in the same write; `ids` in the answer says which id
+  each name got. A name with no task and no title, or a dependency that is
+  neither a task nor a name, is refused. See [task ids](#task-ids).
+- **Requirements bring their task.** Each requirement has a task, created and
+  kept in step with it (title, priority, estimate, check). Within the document
+  that lists the requirement, `task-<requirement id>` names it. A requirement's `depends_on` becomes the task's
   dependencies only when the capture states it, so edges set on a task
   directly survive an unrelated edit to its requirement.
 - **Extra tasks** name a `requirement` (which implies the feature) or a
@@ -61,7 +67,8 @@ roady capture --dry-run < plan.yaml
   If anything fails, nothing is written, and every rejection is reported with
   its item and reason. The CLI exits non-zero.
 - **Idempotent.** Sending the same document again writes nothing, records no
-  event, and leaves the plan's approval as it was.
+  event, and leaves the plan's approval as it was. See
+  [sending a task again](#sending-a-task-again).
 - **Unknown keys are refused**, so a misspelt field is an error rather than
   silently dropped.
 
@@ -100,7 +107,7 @@ In a capture document, `labels` replaces a task's labels, and `add_labels` /
 
 ```yaml
 tasks:
-  - id: task-seq-numbers
+  - id: task-7c1e09ab
     add_labels: [bug]
 ```
 
@@ -227,7 +234,7 @@ expired claims have events of their own. `roady task history <id>` (MCP
 History of task-gen
 2026-09-27 15:16  felix   created: "Generate a PDF", feature pdf
 2026-09-27 15:16  felix   edited: estimate (none) → "2d"
-2026-09-27 15:16  felix   edited: depends on (none) → [task-gen-lay-out, task-gen-embed-fonts] (Split task-gen into 2 parts)
+2026-09-27 15:16  felix   edited: depends on (none) → [task-a0b31c55 "Lay out", task-2b9d40f1 "Embed fonts"] (Split task-7c1e09ab "Generate" into 2 parts)
 2026-09-27 15:18  codex   start
 2026-09-27 15:40  codex   block (cannot-complete): no font license
 ```
@@ -267,6 +274,67 @@ plan_approval: scope         # default
 `roady plan generate` follows the same rule: the
 approval stands when the spec still matches its lock and no task was dropped.
 
+## Task ids
+
+A task is referred to by its id; its title is shown beside it and can change at
+any time. New tasks get `task-` and eight random hex digits, whichever way they
+are made: `roady add`, capture, `plan generate`, a plan file, an issue, a
+split. Private tasks keep their `private-` ids.
+
+Tasks made before keep the ids they have, in the plan, the audit log, commit
+marks and issue links. Nothing is rewritten.
+
+A task made from something that is read again records what it was made from
+(`made_from` in `.roady/tasks.json`): a requirement, a feature without
+requirements, or a step of a plan file. That is how a second `plan generate` or
+import finds it. A task from an issue is found by the issue's link.
+
+Once a task has such a record, earlier releases from 0.32.0 on refuse the
+project rather than add the task a second time. Releases up to 0.31.1 do not
+read `tasks.json` and would add it: update them.
+
+Because ids are random, two branches that each make the task of the same requirement, issue or plan step give two tasks after a merge (`roady drift detect` names them for a requirement; cancel one).
+
+The commit roady suggests says both: `Fix the login [roady:task-7c1e09ab]`.
+Only the mark counts. The suggested title carries no square brackets, so that
+it cannot hold a mark of another task.
+
+An id of a private task (`private-…`) is never a name of yours: a capture that
+uses one the plan it writes does not have is refused.
+
+One name is more than yours: `task-<requirement>` (or `task-<feature>`, for a
+feature without requirements) with a title, while the spec has it and no task
+is made from it, becomes its task, under a new id; afterwards the name means
+that task.
+
+## Sending a task again
+
+A dry run and a refused capture write no ids, so they show none: `ids` and
+`task_id` are left out, a new task is named by your name for it, its title or
+its requirement, and `note` says that the ids are given when it is written.
+
+A title never means a task that was imported from an issue: whoever opens an
+issue chooses its title. Name such a task by its id.
+
+An entry under a name of its own (or without an `id`) whose title a task
+already has is that task. Titles are compared as `roady add` compares them:
+case and outer spaces do not count. The answer maps the name to the task's id
+and lists it under `existing`; `depends_on` in the same document then means
+that task. Two entries with one title are one task.
+
+Such an entry edits the task exactly as one named by the id does. The fields it
+gives replace those of the task: `title` (its case), `description`, `priority`,
+`estimate`, `due_date`, `depends_on`, `requirement`, `feature_id`, `goal`,
+`check`, `source`, `labels`, `add_labels`, `drop_labels`, and `accept` and
+`status` for its triage. Fields left out keep their value. It does not change
+the work on a task: a finished task stays finished, and changing the check of
+started work still needs `--change-checks`.
+
+A task renamed in the meantime is not found by its old title: sending the old
+document then adds a task with that title, and entries that depend on the name
+now wait for the new one. To add a second task with a title that is taken, give
+it another title first.
+
 ## One task at a time
 
 For a single change, four commands build the capture for you. Each is a
@@ -274,23 +342,23 @@ capture underneath — validated the same way, all or nothing, and recorded as
 one `plan.capture` event.
 
 ```bash
-roady add "Handle an empty input file" --req pdf-gen --after task-pdf-gen
-roady add "Load test it" --after task-rate-limits --before task-release -p high
-roady edit task-pdf-gen --estimate 2d --add-dep task-fonts --drop-dep task-old
-roady split task-pdf-gen "Lay out the page" "Embed fonts" "Write the file"
-roady move task-load-test --req perf-budget
+roady add "Handle an empty input file" --req pdf-gen --after task-7c1e09ab
+roady add "Load test it" --after task-7c1e09ab --before task-2b9d40f1 -p high
+roady edit task-7c1e09ab --estimate 2d --add-dep task-2b9d40f1 --drop-dep task-a0b31c55
+roady split task-7c1e09ab "Lay out the page" "Embed fonts" "Write the file"
+roady move task-a0b31c55 --req perf-budget
 ```
 
 - **add** — the task belongs to `--req` (implying its feature) or
   `--feature`; with neither, it joins the feature of the first `--after`
   task, and with none of those it stands on its own (`--goal` files it under
   a roadmap goal). `--after` tasks become its dependencies, `--before` tasks come to
-  depend on it. Its id is `task-<title>` (or `--id`); adding the same title
-  again changes nothing. `--check-run` / `--check-manual` give it a check.
+  depend on it. roady gives the id and prints it; adding a title that a task
+  has already adds no second one. `--check-run` / `--check-manual` give it a check.
 - **edit** — changes only the fields given. `--depends-on` replaces the
   list, `--add-dep` / `--drop-dep` adjust it. Changing the check of started
   work needs `--change-checks`.
-- **split** — each part becomes `task-<id>-<part>` in the same feature and
+- **split** — each part becomes a task of its own in the same feature and
   takes over what the task waited for; the task now waits for its parts, so
   its dependents and its check stay where they were. `--sequential` chains
   the parts. The parts inherit any project and milestone with `roady split`.

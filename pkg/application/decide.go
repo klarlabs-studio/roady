@@ -69,7 +69,7 @@ type BriefDecision struct {
 const briefDecisionLimit = 3
 
 // decisionsForTask returns the standing decisions that apply to task: via
-// its requirement (task-<id>), its feature, or its goal.
+// its requirement, its feature, or its goal.
 func decisionsForTask(sp *spec.ProductSpec, task planning.Task) []BriefDecision {
 	if sp == nil || len(sp.Decisions) == 0 {
 		return nil
@@ -81,7 +81,7 @@ func decisionsForTask(sp *spec.ProductSpec, task planning.Task) []BriefDecision 
 			goal = f.Goal
 		}
 		for _, r := range f.Requirements {
-			if "task-"+r.ID == task.ID {
+			if r.ID == task.RequirementID() {
 				reqID = r.ID
 				if r.Goal != "" {
 					goal = r.Goal

@@ -35,8 +35,11 @@ type RebuildResult struct {
 // StateChange is one task whose rebuilt status differs from what was on disk.
 type StateChange struct {
 	TaskID string
-	From   planning.TaskStatus
-	To     planning.TaskStatus
+	Title  string
+	// ImportedFrom is the issue the title is from.
+	ImportedFrom string
+	From         planning.TaskStatus
+	To           planning.TaskStatus
 }
 
 // Rebuild replays the log and returns the resulting state without saving.
@@ -86,6 +89,7 @@ func (s *StateRebuildService) Rebuild() (*planning.ExecutionState, *RebuildResul
 		return nil, nil, fmt.Errorf("load plan: %w", err)
 	}
 	rebuilt.MarkUndecided(plan)
+	titles := plan.Titles()
 	result.TasksAffected = len(rebuilt.TaskStates)
 
 	// Report divergence so an operator can see what a rebuild would change
@@ -109,7 +113,7 @@ func (s *StateRebuildService) Rebuild() (*planning.ExecutionState, *RebuildResul
 			was := current.GetTaskStatus(id)
 			now := rebuilt.GetTaskStatus(id)
 			if was != now {
-				result.Changed = append(result.Changed, StateChange{TaskID: id, From: was, To: now})
+				result.Changed = append(result.Changed, StateChange{TaskID: id, Title: titles[id].Text, ImportedFrom: titles[id].ImportedFrom, From: was, To: now})
 			}
 		}
 	}

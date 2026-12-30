@@ -265,8 +265,8 @@ roady plan approve
 
 ```bash
 roady drift detect
-roady task complete task-user-auth
-git commit -m "feat: user auth [roady:task-user-auth]"
+roady task complete task-7c1e09ab
+git commit -m "User sign-in [roady:task-7c1e09ab]"
 ```
 
 ## MCP Server Options

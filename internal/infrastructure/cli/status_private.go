@@ -16,6 +16,7 @@ type privateStatus struct {
 	tasks []planning.Task
 	board *planning.Board
 	state *planning.ExecutionState
+	plan  *planning.Plan
 }
 
 // readPrivateStatus applies the filters to the private tasks. labels is the
@@ -40,7 +41,7 @@ func readPrivateStatus(cmd *cobra.Command, ws *wiring.PlanStore, statuses planni
 			return err
 		}
 		board := planning.NewBoard(plan, state)
-		p = privateStatus{tasks: filterTasks(plan.Tasks, board, statuses, *labels), board: board, state: state}
+		p = privateStatus{tasks: filterTasks(plan.Tasks, board, statuses, *labels), board: board, state: state, plan: plan}
 		return nil
 	})
 	if badLabel != nil {
@@ -57,7 +58,7 @@ func (p privateStatus) print() {
 	fmt.Printf("\nPrivate tasks (%d, not in the figures above)\n", len(p.tasks))
 	fmt.Println("----------------")
 	printStatusTasks(limitTasks(p.board.SortTasks(p.tasks)), p.board, " (private)")
-	if nd := application.RenderNeedsDecisions(application.NeedsDecisions(p.state)); nd != "" {
+	if nd := application.RenderNeedsDecisions(application.NeedsDecisions(p.plan, p.state)); nd != "" {
 		fmt.Print("\n" + nd)
 	}
 }

@@ -135,18 +135,25 @@ about the machine, not the project, and stay CLI-only.
     ]}
   ],
   "tasks": [
-    {"id": "task-auth-docs", "title": "Document the login flow",
+    {"id": "docs", "title": "Document the login flow",
      "requirement": "jwt", "depends_on": ["task-jwt"]}
   ],
   "dry_run": false
 }
 ```
 
+roady gives each new task its id. `docs` above is a name for this call, and
+`task-jwt` names the task of requirement `jwt`, listed in the same call. The
+answer maps both to the real ids, and names the titles:
+`{"ids": {"docs": "task-7c1e09ab", "task-jwt": "task-a0b31c55"}, ...}`. Use
+those from then on. A title that a task has already is that task, so the same
+call sent again changes nothing ([sending a task again](capture.md#sending-a-task-again)).
+
 ### roady_task
 ```json
 {
   "action": "start",          // start|complete|block|unblock|stop|reopen|verify|check|dispatch|list
-  "task_id": "task-jwt",
+  "task_id": "task-a0b31c55",
   "evidence": "commit-sha"    // complete/verify: proof of completion
 }
 ```
@@ -166,15 +173,16 @@ The user is asked in their client; the plan is approved only on their yes.
 brief = await mcp.call("roady_next")
 
 # Record the plan the agent made (all or nothing, idempotent)
-await mcp.call("roady_capture", {"features": [...], "tasks": [...]})
+captured = await mcp.call("roady_capture", {"features": [...], "tasks": [...]})
+task = captured["ids"]["task-jwt"]
 
 await mcp.call("roady_plan", {"action": "approve"})   # the user is asked; runs only on their yes
 
-await mcp.call("roady_task", {"action": "start", "task_id": "task-jwt"})
-# ... implement, commit with [roady:task-jwt] ...
+await mcp.call("roady_task", {"action": "start", "task_id": task})
+# ... implement, commit with "JWT sessions [roady:<task>]" ...
 await mcp.call("roady_git", {"action": "sync"})
-await mcp.call("roady_task", {"action": "check", "task_id": "task-jwt"})
-await mcp.call("roady_task", {"action": "complete", "task_id": "task-jwt", "evidence": "abc123"})
+await mcp.call("roady_task", {"action": "check", "task_id": task})
+await mcp.call("roady_task", {"action": "complete", "task_id": task, "evidence": "abc123"})
 
 # Has reality diverged from intent?
 drift = await mcp.call("roady_drift", {"action": "detect"})

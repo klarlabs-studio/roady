@@ -95,8 +95,15 @@ func (r *PlanReconciler) Reconcile(existing *Plan, proposedTasks []Task, opts Re
 	}
 
 	// Keep Orphans (tasks that were manual or already exist but weren't in proposed)
-	for _, orphan := range currentTaskState {
-		if orphan.ID == "" || orphan.Title == "" {
+	// In the order they had: a map's order would shuffle the plan on every run.
+	var before []Task
+	if existing != nil {
+		before = existing.Tasks
+	}
+	for _, t := range before {
+		orphan, left := currentTaskState[t.ID]
+		delete(currentTaskState, t.ID)
+		if !left || orphan.ID == "" || orphan.Title == "" {
 			continue // Auto-clean hallucinations from history
 		}
 		orphan.Triage = orphan.Triage.Clone()

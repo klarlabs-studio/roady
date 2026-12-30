@@ -34,15 +34,15 @@ func TestReviewThroughTheCLI(t *testing.T) {
 		}
 	}
 	run("init", "review")
-	run("add", "Read me", "--id", "task-a", "--label", "bug", "-p", "high", "--accept")
+	run("add", "A", "--label", "bug", "-p", "high", "--accept")
 	run("plan", "approve")
 	run("task", "start", "task-a")
 	run("task", "submit", "task-a", "--ref", "https://example.test/pr/1")
 
-	wants(run("status"), "In Review:", "Read me (finished by ana; read https://example.test/pr/1)")
+	wants(run("status"), "In Review:", "A (finished by ana; read https://example.test/pr/1)")
 	wants(run("status", "--json"), `"status": "in_review"`, `"review_by": "ana"`)
 	wants(run("status", "--snapshot", "--json"), `"in_review"`)
-	wants(run("next"), "in review, not yours to start: task-a (finished by ana, read https://example.test/pr/1)")
+	wants(run("next"), `in review, not yours to start: task-a "A" (finished by ana, read https://example.test/pr/1)`)
 	wants(run("task", "history", "task-a"), "submit: https://example.test/pr/1")
 
 	run("task", "return", "task-a", "--reason", "no test")
@@ -117,8 +117,8 @@ func TestStatusLimitHoldsForTheReviewList(t *testing.T) {
 	_, cleanup := withPlainTempDir(t)
 	defer cleanup()
 	t.Setenv("ROADY_USER", "ana")
-	for _, args := range [][]string{{"init", "limit"}, {"add", "One", "--id", "task-1", "--label", "bug", "-p", "high", "--accept"},
-		{"add", "Two", "--id", "task-2", "--label", "bug", "-p", "high", "--accept"}, {"plan", "approve"},
+	for _, args := range [][]string{{"init", "limit"}, {"add", "1", "--label", "bug", "-p", "high", "--accept"},
+		{"add", "2", "--label", "bug", "-p", "high", "--accept"}, {"plan", "approve"},
 		{"task", "start", "task-1"}, {"task", "submit", "task-1"}, {"task", "start", "task-2"}, {"task", "submit", "task-2"}} {
 		resetStatusFlags()
 		submitRef, submitOverride = "", ""

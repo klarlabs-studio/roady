@@ -417,13 +417,21 @@ func (s *TaskService) VerifyTask(ctx context.Context, taskID, verifier string) e
 }
 
 // requirementIntent is the current revision of the requirement taskID was
-// planned from (task-<requirement id>), or "" when it has none.
+// planned from, or "" when it has none.
 func (s *TaskService) requirementIntent(taskID string) string {
 	sp, err := s.repo.LoadSpec()
 	if err != nil || sp == nil {
 		return ""
 	}
-	req, _, ok := sp.FindRequirement(strings.TrimPrefix(taskID, "task-"))
+	plan, err := s.repo.LoadPlan()
+	if err != nil || plan == nil {
+		return ""
+	}
+	task, ok := findTask(plan, taskID)
+	if !ok {
+		return ""
+	}
+	req, _, ok := sp.FindRequirement(task.RequirementID())
 	if !ok {
 		return ""
 	}

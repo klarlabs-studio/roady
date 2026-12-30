@@ -153,7 +153,14 @@ func TestTheLinkSaysWhichIssueItIs(t *testing.T) {
 	two.URL = "https://github.com/o/other/issues/1"
 	importIssues(t, repo, application.IssueImportOptions{}, one)
 	importIssues(t, repo, application.IssueImportOptions{}, two)
-	if taskOf(t, repo, "task-gh-1").Title != "One" || taskOf(t, repo, "task-gh-1-2").Title != "Two" {
+	linked := func(link string) string {
+		i := slices.IndexFunc(repo.Plan.Tasks, func(t planning.Task) bool { return t.Source.Doc == link })
+		if i < 0 {
+			t.Fatalf("no task for %s", link)
+		}
+		return repo.Plan.Tasks[i].Title
+	}
+	if linked(one.URL) != "One" || linked(two.URL) != "Two" {
 		t.Errorf("%+v", repo.Plan.Tasks)
 	}
 	if got := importIssues(t, repo, application.IssueImportOptions{}, one, two); got.Present != 2 {

@@ -2,6 +2,7 @@ package e2e
 
 import (
 	"encoding/json"
+	"os"
 	"os/exec"
 	"strings"
 	"testing"
@@ -12,8 +13,10 @@ func TestTaskLabelsCLI(t *testing.T) {
 	dir := pendingPlanProject(t, bin)
 	run := func(args ...string) string {
 		t.Helper()
+		args, id := named(args)
 		cmd := exec.Command(bin, args...)
 		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), id...)
 		out, err := cmd.CombinedOutput()
 		if err != nil {
 			t.Fatalf("roady %v: %s (%v)", args, out, err)
@@ -31,8 +34,10 @@ func TestTaskLabelsCLI(t *testing.T) {
 
 	refused := func(want string, args ...string) {
 		t.Helper()
+		args, id := named(args)
 		cmd := exec.Command(bin, args...)
 		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), id...)
 		if out, err := cmd.CombinedOutput(); err == nil || !strings.Contains(string(out), want) {
 			t.Fatalf("roady %v: want a refusal naming %q, got %s (%v)", args, want, out, err)
 		}

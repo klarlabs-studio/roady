@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/felixgeelhaar/roady/pkg/application"
@@ -32,9 +33,20 @@ with the features and requirements behind it.
 
 Every item is keyed by id and upserted; fields left out keep their current
 value, so the same shape edits an item. A requirement gets its task
-(task-<requirement id>) automatically. The capture is all or nothing: if any
-item is invalid, nothing is written and each rejection is reported. Sending the
-same document again changes nothing.
+automatically. The capture is all or nothing: if any item is invalid, nothing
+is written and each rejection is reported.
+
+roady gives each new task its id (task- and eight letters and digits). The id
+you write on a new task is a name that holds inside this document only, so
+that depends_on can point at it; the answer says which id each name got. In
+the same way task-<requirement id> names the task of a requirement listed in
+the document. An id of a task that is in the plan means that task.
+
+Under a name of your own, a title that a task already has (ignoring case and
+outer spaces, as roady add does) is that task: it is edited like one named by
+its id, and the answer says it was there already. So sending the same document
+again changes nothing. A task renamed in the meantime is not found by its old
+title, which then adds a task.
 
 Reads FILE (or --file FILE), or stdin when no file is given. On stdin it gives
 up when nothing arrives within a minute; - as the file waits as long as it
@@ -53,13 +65,14 @@ takes:
           check:
             run: go test ./internal/invoice -run TestNumbering
   tasks:
-    - id: task-invoice-migration
+    - id: migration
       title: Migrate existing invoice numbers
       requirement: seq-numbers
       depends_on: [task-seq-numbers]
-    - id: task-invoice-docs
+    - id: docs
       title: Document the numbering scheme
       feature_id: invoices
+      depends_on: [migration]
   EOF
 
 To defer a task, submit the new depends_on lists for both the deferred task
@@ -140,12 +153,36 @@ func parseCaptureDoc(raw []byte) (application.CaptureDoc, error) {
 	return doc, nil
 }
 
+// printExisting says which entries were tasks already, and under what names.
+func printExisting(w io.Writer, r *application.CaptureResult) {
+	for _, id := range r.Existing {
+		var names []string
+		for name, taken := range r.IDs {
+			if taken == id && !strings.Contains(name, "#") {
+				names = append(names, name)
+			}
+		}
+		slices.Sort(names)
+		text := planning.Ref(id, r.Ref(id)) + " was there already"
+		if len(names) > 0 {
+			text += " (" + strings.Join(names, ", ") + " in this capture)"
+		}
+		_, _ = fmt.Fprintf(w, "  = %s\n", text)
+	}
+}
+
 func printCaptureResult(w io.Writer, r *application.CaptureResult) {
+	defer func() {
+		printExisting(w, r)
+		if r.Note != "" {
+			_, _ = fmt.Fprintln(w, "  ("+r.Note+")")
+		}
+	}()
 	switch {
 	case len(r.Rejected) > 0:
 		_, _ = fmt.Fprintln(w, "Nothing written: the capture was rejected.")
 		for _, rej := range r.Rejected {
-			_, _ = fmt.Fprintf(w, "  ✗ %s: %s\n", rej.Item, rej.Reason)
+			_, _ = fmt.Fprintf(w, "  ✗ %s: %s\n", planning.Annotate(rej.Item, r.Refs()), rej.Reason)
 		}
 		return
 	case !r.Changed():
@@ -156,11 +193,24 @@ func printCaptureResult(w io.Writer, r *application.CaptureResult) {
 	default:
 		_, _ = fmt.Fprintln(w, "Captured:")
 	}
+	names := map[string]string{} // task id -> the name the capture gave it
+	for name, id := range r.IDs {
+		if !strings.Contains(name, "#") { // a step of a plan file has no name of its own
+			names["task:"+id] = name
+		}
+	}
+	line := func(sign, item string) {
+		text := planning.Annotate(item, r.Refs())
+		if name := names[item]; name != "" && sign == "+" {
+			text += " (" + name + " in this capture)"
+		}
+		_, _ = fmt.Fprintf(w, "  %s %s\n", sign, text)
+	}
 	for _, c := range r.Created {
-		_, _ = fmt.Fprintf(w, "  + %s\n", c)
+		line("+", c)
 	}
 	for _, u := range r.Updated {
-		_, _ = fmt.Fprintf(w, "  ~ %s\n", u)
+		line("~", u)
 	}
 	if r.Unchanged > 0 {
 		_, _ = fmt.Fprintf(w, "  (%d unchanged)\n", r.Unchanged)

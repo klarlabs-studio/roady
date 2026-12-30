@@ -85,7 +85,7 @@ func TestAgentLoopThroughTheCLI(t *testing.T) {
 	if out, err = runRoady(t, "", "edit", "task-handle-an-empty-file", "--estimate", "2h", "--json"); err != nil || !strings.Contains(out, `"task:task-handle-an-empty-file"`) {
 		t.Fatalf("edit: %v\n%s", err, out)
 	}
-	if out, err = runRoady(t, "", "split", "task-handle-an-empty-file", "Detect it", "Say so", "--sequential"); err != nil || !strings.Contains(out, "Split task-handle-an-empty-file into 2 parts") {
+	if out, err = runRoady(t, "", "split", "task-handle-an-empty-file", "Detect it", "Say so", "--sequential"); err != nil || !strings.Contains(out, `Split task-handle-an-empty-file "Handle an empty file" into 2 parts`) {
 		t.Fatalf("split: %v\n%s", err, out)
 	}
 	if out, err = runRoady(t, "", "move", "task-handle-an-empty-file", "--feature", "pdf", "--dry-run"); err != nil {
@@ -352,7 +352,7 @@ func TestBlockWithASpecConflict(t *testing.T) {
 			t.Fatalf("%v: %v\n%s", args, err, out)
 		}
 	}
-	if out, _ := runRoady(t, "", "status"); !strings.Contains(out, "Needs a decision (1)") || !strings.Contains(out, "task-r [spec-conflict] R wants two things at once") {
+	if out, _ := runRoady(t, "", "status"); !strings.Contains(out, "Needs a decision (1)") || !strings.Contains(out, "[spec-conflict] R wants two things at once") {
 		t.Errorf("status:\n%s", out)
 	}
 	if out, _ := runRoady(t, "", "drift", "detect"); !strings.Contains(out, "CONFLICT") {

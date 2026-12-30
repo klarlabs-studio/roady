@@ -61,9 +61,9 @@ func TestAddTaskDoc(t *testing.T) {
 		t.Errorf("re-adding changed the plan: %+v", res)
 	}
 
-	// A different task with a colliding slug gets a suffix.
+	// An id that is taken is not given again.
 	repo.Plan.Tasks[0].Title = "Something else"
-	if _, id3, _ := application.AddTaskDoc(repo.Plan, application.AddTask{Title: "a", Feature: "base"}); id3 != "task-a-2" {
+	if _, id3, _ := application.AddTaskDoc(repo.Plan, application.AddTask{Title: "a", Feature: "base"}); id3 == "task-a" {
 		t.Errorf("collision id = %s", id3)
 	}
 

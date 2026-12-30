@@ -51,6 +51,7 @@
   "tasks": [
     {
       "id": "task-main",
+      "title": "",
       "project": "project-37c3a9c1",
       "milestone": "milestone-b37a0001",
       "status": "done",
@@ -61,6 +62,7 @@
     },
     {
       "id": "task-old",
+      "title": "",
       "project": null,
       "milestone": null,
       "status": "done",
@@ -71,6 +73,7 @@
     },
     {
       "id": "task-part",
+      "title": "",
       "project": "project-37c3a9c1",
       "milestone": "milestone-b37a0001",
       "status": "todo",
@@ -84,6 +87,7 @@
     },
     {
       "id": "task-stopped",
+      "title": "",
       "project": "project-37c3a9c1",
       "milestone": "milestone-b37a0001",
       "status": "canceled",

@@ -79,11 +79,9 @@ func (s *CaptureService) ImportIssues(issues []Issue, opts IssueImportOptions) (
 		if err != nil {
 			return CaptureDoc{}, "", fmt.Errorf("load plan: %w", err)
 		}
-		im := issueImporter{plan: orEmptyPlan(plan), opts: opts, private: isPrivate(s.repo), taken: map[string]bool{}, seen: map[string]bool{},
+		im := issueImporter{plan: orEmptyPlan(plan), opts: opts, private: isPrivate(s.repo), seen: map[string]bool{},
 			out: &IssueImport{Added: []int{}, LabelsLeftOut: map[string]int{}}}
-		for _, t := range im.plan.Tasks {
-			im.taken[t.ID] = true
-		}
+		im.ids = newIDs(im.plan, im.private)
 		var doc CaptureDoc
 		for _, issue := range issues {
 			if ct := im.task(issue); ct != nil {
@@ -104,7 +102,7 @@ type issueImporter struct {
 	plan    *planning.Plan
 	opts    IssueImportOptions
 	private bool
-	taken   map[string]bool // ids
+	ids     *idSource
 	seen    map[string]bool // links of this import
 	out     *IssueImport
 }
@@ -134,7 +132,7 @@ func (im *issueImporter) task(issue Issue) *CaptureTask {
 	for _, l := range leftOut {
 		im.out.LabelsLeftOut[PlainText(l)]++
 	}
-	ct := &CaptureTask{ID: im.newID(issue.Number), Title: &title, Description: &text, Source: &planning.TaskSource{Doc: issue.URL}}
+	ct := &CaptureTask{ID: im.ids.next(fmt.Sprintf("gh %d", issue.Number)), generated: true, Title: &title, Description: &text, Source: &planning.TaskSource{Doc: issue.URL}}
 	if len(labels) > 0 {
 		ct.AddLabels = &labels
 	}
@@ -199,22 +197,6 @@ func (im *issueImporter) priority(labels []string) (priority string, rest []stri
 		return "", rest
 	}
 	return priority, rest
-}
-
-func (im *issueImporter) newID(number int) string {
-	base := fmt.Sprintf("task-gh-%d", number)
-	id := base
-	for n := 2; im.private || im.taken[id]; n++ {
-		if im.private { // its id must not say which issue it is
-			if id = planning.NewPrivateID(); !im.taken[id] {
-				break
-			}
-			continue
-		}
-		id = fmt.Sprintf("%s-%d", base, n)
-	}
-	im.taken[id] = true
-	return id
 }
 
 // PlainText drops what a reader of the issue would not see but a terminal or

@@ -30,6 +30,7 @@ type IssueNow struct {
 // IssueClosing is one issue and what becomes of it.
 type IssueClosing struct {
 	TaskID  string `json:"task_id"`
+	Title   string `json:"title"`
 	Link    string `json:"issue"`
 	Why     string `json:"why"`
 	Private bool   `json:"private,omitempty"`
@@ -86,7 +87,7 @@ func (c *IssueCloser) List(ctx context.Context) (*IssueClosings, error) {
 		if link == "" {
 			continue
 		}
-		i := IssueClosing{TaskID: t.ID, Link: link, Private: c.private}
+		i := IssueClosing{TaskID: t.ID, Title: t.Title, Link: link, Private: c.private}
 		view, result := board.View(t), state.TaskStates[t.ID]
 		may := false
 		switch view.Status {

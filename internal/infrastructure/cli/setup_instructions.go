@@ -190,14 +190,19 @@ features:
         check:
           run: go test ./internal/ratelimit -run TestBucket
 tasks:
-  - id: task-rate-limit-docs
+  - id: docs
     title: Document the limits and the 429 response
     requirement: token-bucket
     depends_on: [task-token-bucket]
 EOF
 `+"```"+`
 
-- A requirement gets its task (task-<requirement id>) automatically.
+- roady gives every new task its id, `+"`task-`"+` and eight letters and digits. The
+  id you write on a new task only holds inside the document, for
+  `+"`depends_on`"+`; `+"`task-<requirement id>`"+` names the task of a requirement in
+  it. The answer maps each name to the real id: use that from then on. A title
+  that a task has already is that task, not a second one.
+- A requirement gets its task automatically.
 - A task names a `+"`requirement`"+` (or a `+"`feature_id`"+`) and a `+"`title`"+` when new.
 - Give each requirement a `+"`check`"+`: a command that passes when it is done
   (`+"`run:`"+`), or `+"`manual:`"+` for something a person must confirm.
@@ -223,7 +228,7 @@ the user approves it, before starting the work.
 
 ## Finishing a task
 
-1. Commit with `+"`[roady:<task-id>]`"+` in the subject or on a line of its own, then `+"`roady git sync`"+`, which completes the task once the commit is merged into the default branch.
+1. Commit with `+"`What you did [roady:<task-id>]`"+` in the subject, or the mark on a line of its own, then `+"`roady git sync`"+`, which completes the task once the commit is merged into the default branch.
 2. `+"`roady task check <task-id>`"+` runs the acceptance check and records the result.
    When somebody has to read the work first, `+"`roady task submit <task-id>`"+`; it is
    done once that is read or its commit is merged.

@@ -48,7 +48,7 @@ func TestSpecConflictRaisesDriftUntilResolved(t *testing.T) {
 	if len(brief.NeedsDecision) != 1 || !strings.Contains(brief.Render(), "wait on a person's decision") {
 		t.Errorf("brief does not surface it: %+v\n%s", brief.NeedsDecision, brief.Render())
 	}
-	if nd := application.RenderNeedsDecisions(brief.NeedsDecision); !strings.Contains(nd, "task-a [spec-conflict] R2 requires") {
+	if nd := application.RenderNeedsDecisions(brief.NeedsDecision); !strings.Contains(nd, `task-a "task-a" [spec-conflict] R2 requires`) {
 		t.Errorf("render: %s", nd)
 	}
 
@@ -78,7 +78,7 @@ func TestSpecConflictRaisesDriftUntilResolved(t *testing.T) {
 	if st.TaskStates["task-a"].Block != nil || st.GetTaskStatus("task-a") != planning.StatusPending {
 		t.Errorf("after unblock: %+v", st.TaskStates["task-a"])
 	}
-	if len(application.NeedsDecisions(st)) != 1 {
+	if len(application.NeedsDecisions(nil, st)) != 1 {
 		t.Error("only task-b should still need a decision")
 	}
 	events, _ := repo.LoadEvents()

@@ -27,7 +27,7 @@ description; a bold lead (`**Add a token bucket** in bucket.go`) is the title.
 
 ## What an import produces
 
-- **A task per step**, id `task-<plan>-<step>`, citing the plan file and line
+- **A task per step**, citing the plan file and line
   as its source (project-relative when the plan is inside the project).
   `roady next` shows that citation.
 - **Order as dependencies.** Each step depends on the one before it, since a
@@ -41,9 +41,11 @@ description; a bold lead (`**Add a token bucket** in bucket.go`) is the title.
   `plan_approval: scope` adding tasks there keeps an approved plan approved.
 
 The import is a [capture](capture.md): validated all or nothing, and
-idempotent. Edit the plan and import it again, and the same tasks are updated
-rather than duplicated — as long as a step's wording (and so its id) stays the
-same. A renamed step becomes a new task; the old one stays until removed.
+each task records which step it is. Edit the plan and import it again, and the
+same tasks are updated rather than duplicated, also ones you renamed in roady
+(the file's wording comes back as the title) — as long as the plan's title and
+the step's wording stay the same. A step
+reworded in the file becomes a new task; the old one stays until removed.
 
 Acceptance checks are not inferred from the plan. Add them with
 `roady capture` (see [acceptance-checks.md](acceptance-checks.md)).

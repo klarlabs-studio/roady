@@ -88,8 +88,8 @@ All artifacts are git-friendly files:
   `roady goal render`; never edit it by hand (drift reports it)
 - `spec.lock.json` - Pinned spec snapshot for drift detection
 - `plan.json` - Task DAG with approval status
-- `tasks.json` - Labels the project defines and the labels of each task (ADR
-  0004). New task fields go here, not in plan.json: older releases drop fields
+- `tasks.json` - Labels the project defines, the labels of each task (ADR
+  0004) and what a task was made from (ADR 0007). New task fields go here, not in plan.json: older releases drop fields
   they do not know from plan.json. Raise its `format` with every new field
 - `state.json` - Execution state (task statuses, claims). In a git repo the
   real file is shared by all worktrees at `.git/roady/<project>/state.json`

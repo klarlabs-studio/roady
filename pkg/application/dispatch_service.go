@@ -176,6 +176,14 @@ func (s *DispatchService) buildBrief(task *planning.Task, opts DispatchOptions) 
 
 		ImportedFrom: task.ImportedFrom(),
 	}
+	if plan, err := s.repo.LoadPlan(); err == nil && plan != nil {
+		titles := plan.Titles()
+		deps := map[string]planning.TaskTitle{}
+		for _, id := range task.DependsOn {
+			deps[id] = titles[id]
+		}
+		brief.Titles, brief.TitlesImportedFrom = planning.TitleFields(deps)
+	}
 
 	if !task.Source.IsZero() {
 		brief.Citation = task.Source.String()
@@ -186,7 +194,7 @@ func (s *DispatchService) buildBrief(task *planning.Task, opts DispatchOptions) 
 	if productSpec, err := s.repo.LoadSpec(); err == nil && productSpec != nil {
 		if feature := findFeature(productSpec, task.FeatureID); feature != nil {
 			brief.Feature = feature.Title
-			if req := findRequirementForTask(feature, task.ID); req != nil {
+			if req := findRequirementForTask(feature, *task); req != nil {
 				brief.Requirement = req.Description
 				brief.Acceptance = req.Description
 			}
@@ -229,10 +237,8 @@ func findFeature(productSpec *spec.ProductSpec, featureID string) *spec.Feature 
 }
 
 // findRequirementForTask matches the requirement a task was generated from.
-// The heuristic planner names tasks `task-<requirement-id>`, so that mapping
-// recovers the originating requirement without storing a second link.
-func findRequirementForTask(feature *spec.Feature, taskID string) *spec.Requirement {
-	want := strings.TrimPrefix(taskID, "task-")
+func findRequirementForTask(feature *spec.Feature, task planning.Task) *spec.Requirement {
+	want := task.RequirementID()
 	for i := range feature.Requirements {
 		if feature.Requirements[i].ID == want {
 			return &feature.Requirements[i]

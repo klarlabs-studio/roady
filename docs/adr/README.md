@@ -11,3 +11,4 @@ Larger designs with options and rollout live in [`../rfcs/`](../rfcs/).
 | [0004](0004-tasks-and-labels.md) | Tasks and labels in groups; plain tasks need no approval; new task fields live in `.roady/tasks.json`, which an older roady cannot damage | accepted |
 | [0005](0005-projects-and-initiatives.md) | Optional projects with milestones and updates in the repository; initiatives across repositories in the user's own store | accepted |
 | [0006](0006-waiting-for-review.md) | Finished work waits in review, stored as a block that older releases keep; `git sync` completes it only once merged | accepted |
+| [0007](0007-task-ids.md) | A new task gets a random id; what makes it again finds it by a recorded link | proposed |

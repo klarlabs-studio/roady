@@ -131,15 +131,25 @@ func (s *DriftService) DetectDrift(ctx context.Context) (*drift.Report, error) {
 	report.Issues = append(report.Issues, needsDecisionIssues(state)...)
 
 	// 2d. Verified against an intent that has since changed.
-	report.Issues = append(report.Issues, s.detector.DetectStaleVerification(spec, state)...)
+	report.Issues = append(report.Issues, s.detector.DetectStaleVerification(spec, plan, state)...)
 
 	// 3. Policy vs State (Policy Drift)
 	violations, _ := s.policy.CheckCompliance()
 	if policyIssues := s.detector.DetectPolicyDrift(violations); len(policyIssues) > 0 {
 		report.Issues = append(report.Issues, policyIssues...)
 	}
+	nameTasks(report.Issues, plan)
 
 	return report, nil
+}
+
+// nameTasks puts each task's title beside its id in the messages. The hints
+// hold commands and stay as they are.
+func nameTasks(issues []drift.Issue, plan *planning.Plan) {
+	titles := plan.Titles()
+	for i := range issues {
+		issues[i].Message = planning.Annotate(issues[i].Message, titles)
+	}
 }
 
 // AcceptDrift locks the current spec snapshot and records the acceptance event.
@@ -161,7 +171,10 @@ func (s *DriftService) AcceptDriftWith(allowCheckChange bool, actor string) erro
 	}
 
 	guard := NewCheckGuard(s.repo, s.audit)
-	guarded := guard.Inspect(spec, nil)
+	guarded, err := guard.Inspect(spec, nil)
+	if err != nil {
+		return err
+	}
 	if err := guard.Authorize(guarded, allowCheckChange); err != nil {
 		return err
 	}

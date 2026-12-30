@@ -11,6 +11,7 @@ import (
 	"github.com/felixgeelhaar/roady/internal/infrastructure/github"
 	"github.com/felixgeelhaar/roady/internal/infrastructure/wiring"
 	"github.com/felixgeelhaar/roady/pkg/application"
+	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"github.com/spf13/cobra"
 )
 
@@ -164,7 +165,7 @@ func printClosings(w io.Writer, lists []*application.IssueClosings, applied bool
 				if i.Private {
 					mark = " (private)"
 				}
-				say("  %s  %s%s: %s", oneLine(i.Link), oneLine(i.TaskID), mark, oneLine(i.Why))
+				say("  %s  %s%s: %s", oneLine(i.Link), planning.Ref(oneLine(i.TaskID), planning.TaskTitle{Text: oneLine(i.Title), ImportedFrom: i.Link}), mark, oneLine(i.Why))
 			}
 		}
 		return n

@@ -113,7 +113,7 @@ func printBrief(b *dispatch.Brief, dryRun bool) {
 		fmt.Printf("Done when: %s\n\n", b.Acceptance)
 	}
 	if len(b.DependsOn) > 0 {
-		fmt.Printf("Depends on (all satisfied): %s\n\n", strings.Join(b.DependsOn, ", "))
+		fmt.Printf("Depends on (all satisfied): %s\n\n", planning.Annotate(strings.Join(b.DependsOn, ", "), dependencyTitles(b)))
 	}
 
 	fmt.Println("## Reporting completion")
@@ -140,4 +140,12 @@ func init() {
 	taskDispatchCmd.Flags().BoolVar(&dispatchDryRun, "dry-run", false, "Build the brief without claiming the task")
 
 	taskCmd.AddCommand(taskDispatchCmd)
+}
+
+func dependencyTitles(b *dispatch.Brief) map[string]planning.TaskTitle {
+	out := map[string]planning.TaskTitle{}
+	for id, title := range b.Titles {
+		out[id] = planning.TaskTitle{Text: title, ImportedFrom: b.TitlesImportedFrom[id]}
+	}
+	return out
 }

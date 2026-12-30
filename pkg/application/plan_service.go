@@ -62,7 +62,7 @@ func (s *PlanService) GeneratePlan(ctx context.Context) (*planning.Plan, error) 
 		if len(feat.Requirements) == 0 {
 			// Fallback if no requirements
 			heuristicTasks = append(heuristicTasks, planning.Task{
-				ID:          fmt.Sprintf("task-%s", feat.ID),
+				MadeFrom:    planning.FromFeature + feat.ID,
 				Title:       fmt.Sprintf("Implement %s", feat.Title),
 				Description: fmt.Sprintf("Implement the feature: %s. %s", feat.Title, feat.Description),
 				FeatureID:   feat.ID,
@@ -78,12 +78,6 @@ func (s *PlanService) GeneratePlan(ctx context.Context) (*planning.Plan, error) 
 			if deps == nil {
 				deps = []string{}
 			}
-			// Map requirement IDs to task IDs (prefix with task-)
-			taskDeps := make([]string, len(deps))
-			for i, d := range deps {
-				taskDeps[i] = fmt.Sprintf("task-%s", d)
-			}
-
 			// Prefer the requirement's own source when present; fall
 			// back to the feature heading the requirement lives under.
 			source := planning.TaskSource{Doc: req.Source.Doc, Line: req.Source.Line}
@@ -92,13 +86,13 @@ func (s *PlanService) GeneratePlan(ctx context.Context) (*planning.Plan, error) 
 			}
 
 			heuristicTasks = append(heuristicTasks, planning.Task{
-				ID:          fmt.Sprintf("task-%s", req.ID),
+				MadeFrom:    planning.FromRequirement + req.ID,
 				Title:       fmt.Sprintf("%s (%s)", req.Title, feat.Title),
 				Description: req.Description,
 				Priority:    planning.TaskPriority(req.Priority),
 				Estimate:    req.Estimate,
 				FeatureID:   feat.ID,
-				DependsOn:   taskDeps,
+				DependsOn:   deps,
 				Origin:      planning.OriginHeuristic,
 				Source:      source,
 				Check:       taskCheck(req.Check),
@@ -130,7 +124,7 @@ func (s *PlanService) reconcile(generated []planning.Task) (*planning.Plan, erro
 		return nil, fmt.Errorf("load plan: %w", err)
 	}
 
-	newPlan, err := s.reconciler.Reconcile(existingPlan, generated, planning.ReconcileOptions{
+	newPlan, err := s.reconciler.Reconcile(existingPlan, identifyDerived(existingPlan, generated), planning.ReconcileOptions{
 		SpecID: spec.ID,
 	})
 	if err != nil {
@@ -140,7 +134,10 @@ func (s *PlanService) reconcile(generated []planning.Task) (*planning.Plan, erro
 		newPlan.ApprovalStatus = planning.ApprovalApproved
 	}
 	guard := NewCheckGuard(s.repo, s.audit)
-	guarded := guard.Inspect(spec, newPlan)
+	guarded, err := guard.Inspect(spec, newPlan)
+	if err != nil {
+		return nil, err
+	}
 	if err := guard.Authorize(guarded, s.allowCheckChange); err != nil {
 		return nil, err
 	}
@@ -207,11 +204,16 @@ func (s *PlanService) prunePlan() error {
 	}
 
 	validTaskIDs := make(map[string]bool)
+	keep := func(made string) {
+		if i := plan.TaskMadeFrom(made); i >= 0 {
+			validTaskIDs[plan.Tasks[i].ID] = true
+		}
+	}
 	validFeatureIDs := make(map[string]bool)
 	for _, f := range spec.Features {
 		validFeatureIDs[f.ID] = true
 		for _, r := range f.Requirements {
-			validTaskIDs[fmt.Sprintf("task-%s", r.ID)] = true
+			keep(planning.FromRequirement + r.ID)
 		}
 	}
 

@@ -64,7 +64,7 @@ func printCheckResult(taskID string, r planning.CheckResult) {
 	if !r.Passed {
 		verdict = fmt.Sprintf("FAILED (exit %d)", r.ExitCode)
 	}
-	fmt.Printf("Check for %s %s: %s\n", taskID, verdict, r.Command)
+	fmt.Printf("Check for %s %s: %s\n", taskRefFor(taskID), verdict, r.Command)
 	if r.Commit != "" {
 		at := r.Commit
 		if len(at) > 12 {

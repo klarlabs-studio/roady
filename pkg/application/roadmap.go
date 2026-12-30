@@ -76,13 +76,12 @@ func BuildRoadmap(sp *spec.ProductSpec, plan *planning.Plan, state *planning.Exe
 	if plan != nil {
 		board := planning.NewBoard(plan, state)
 		for _, t := range plan.Tasks {
-			// A requirement's own task is task-<requirement id>; its goal link
-			// overrides the feature's.
+			// The goal link of a requirement's own task overrides the feature's.
 			g := featGoal[t.FeatureID]
 			if t.Goal != "" {
 				g = t.Goal
 			}
-			if rid := strings.TrimPrefix(t.ID, "task-"); reqGoal[rid] != "" {
+			if rid := t.RequirementID(); reqGoal[rid] != "" {
 				g = reqGoal[rid]
 			}
 			if g == "" {

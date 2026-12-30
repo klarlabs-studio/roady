@@ -189,7 +189,7 @@ func TestMergeTheSameTaskAddedTwice(t *testing.T) {
 // Every field of a task is merged: one added later must not get lost here.
 func TestMergeTakesEveryField(t *testing.T) {
 	theirs := Task{ID: "a", Title: "T", Description: "D", Priority: PriorityHigh, Estimate: "1d", DueDate: "2027-01-01", DependsOn: []string{"other:x"},
-		FeatureID: "f", Goal: "g", Origin: OriginIssue, Source: TaskSource{Doc: "https://example.com/1"}, Check: &Check{Run: "true"}, Labels: []string{"Bug"},
+		FeatureID: "f", Goal: "g", MadeFrom: "requirement:r", Origin: OriginIssue, Source: TaskSource{Doc: "https://example.com/1"}, Check: &Check{Run: "true"}, Labels: []string{"Bug"},
 		Triage: &Triage{Status: TriageAccepted, AcceptedBy: "ana"}}
 	v := reflect.ValueOf(theirs)
 	for i := range v.NumField() {

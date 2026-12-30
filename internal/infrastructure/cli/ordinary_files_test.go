@@ -10,7 +10,7 @@ import (
 // Whatever a command reads, it stops.
 func TestCommandsStopAtALink(t *testing.T) {
 	dir := privateProject(t)
-	run(t, "add", "Work", "--id", "work", "-p", "high", "--label", "bug", "--accept")
+	run(t, "add", "Work", "-p", "high", "--label", "bug", "--accept")
 	path := filepath.Join(dir, ".roady", "policy.yaml")
 	elsewhere := filepath.Join(t.TempDir(), "policy.yaml")
 	if err := os.Rename(path, elsewhere); err != nil {

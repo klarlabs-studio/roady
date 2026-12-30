@@ -153,7 +153,7 @@ func (s *PromptService) NotesToCapture(_ context.Context, notes []NoteFile) (*pr
 		ExpectedFormat: `{"goals": [{"id": "goal-...", "title": "...", "description": "...", "horizon": "now|next|later", ` +
 			`"status": "idea|planned|shipped|out_of_scope", "milestone": "..."}], ` +
 			`"decisions": [{"id": "dec-...", "title": "...", "choice": "...", "context": "...", "date": "YYYY-MM-DD", "supersedes": "dec-..."}], ` +
-			`"tasks": [{"id": "task-...", "title": "...", "description": "...", "priority": "low|medium|high", "goal": "goal-..."}]}`,
+			`"tasks": [{"id": "a name of your own, or the id of a task in the plan", "title": "...", "description": "...", "priority": "low|medium|high", "goal": "goal-..."}]}`,
 		WriteBack: "roady_capture",
 		Guidance: "Write the document yourself, show it to the user, then record it with roady_capture (or `roady capture -f`); try dry_run first. " +
 			"For a task the notes say is waiting on something outside the project, block it afterwards with `roady task block <id>` and say what it waits on.",

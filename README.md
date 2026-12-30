@@ -55,7 +55,7 @@ roady plan approve
 #    ...or record a plan your agent already made, in one write:
 roady capture -f plan.yaml        # see docs/capture.md
 roady plan import PLANS.md        # a Claude Code / Kiro / ExecPlan plan → tasks
-roady add "Handle empty file" --after task-pdf-gen   # or edit / split / move
+roady add "Handle empty file" --after task-7c1e09ab   # or edit / split / move
 roady add "Rotate the leaked key" --private          # git never sees it: docs/private-tasks.md
 roady import github               # open issues → tasks, see docs/import-github.md
 
@@ -99,8 +99,8 @@ check:
 ```
 
 ```bash
-roady task check task-seq-numbers    # run it, record pass/fail as evidence
-roady task verify task-seq-numbers   # re-runs the check; refuses if it fails
+roady task check task-7c1e09ab    # run it, record pass/fail as evidence
+roady task verify task-7c1e09ab   # re-runs the check; refuses if it fails
 ```
 
 A check can also be `manual:` — then only a person's `--confirm` satisfies it.

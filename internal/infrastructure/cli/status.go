@@ -222,7 +222,7 @@ func outputStatusJSON(productSpec *spec.ProductSpec, plan *planning.Plan, state 
 		}
 
 		output.Plan = planOutput
-		output.NeedsDecision = application.NeedsDecisions(state)
+		output.NeedsDecision = application.NeedsDecisions(plan, state)
 	}
 
 	if driftCount > 0 {
@@ -328,7 +328,7 @@ func outputStatusText(cmd *cobra.Command, productSpec *spec.ProductSpec, plan *p
 		printInReview(plan, state)
 	}
 
-	if nd := application.RenderNeedsDecisions(application.NeedsDecisions(state)); nd != "" {
+	if nd := application.RenderNeedsDecisions(application.NeedsDecisions(plan, state)); nd != "" {
 		fmt.Print("\n" + nd)
 	}
 
@@ -374,6 +374,7 @@ func printInReview(plan *planning.Plan, state *planning.ExecutionState) {
 // printStatusTasks prints a line for each task; mark goes behind the titles.
 func printStatusTasks(tasks []planning.Task, board *planning.Board, mark string) {
 	now := time.Now()
+	width := idWidth(tasks)
 	for _, t := range tasks {
 		view := board.View(t)
 		origin := t.NormalisedOrigin()
@@ -398,7 +399,7 @@ func printStatusTasks(tasks []planning.Task, board *planning.Board, mark string)
 		if label := t.DueDate.Label(board.DueStatus(t, now)); label != "" {
 			marker += " — " + label
 		}
-		fmt.Printf("%s [%-11s] %-40s (Priority: %s)%s\n", getStatusPrefix(view), view.Word(), t.Title+mark, priorityWord(t), marker)
+		fmt.Printf("%s [%-11s] %-*s  %-40s (Priority: %s)%s\n", getStatusPrefix(view), view.Word(), width, t.ID, t.Title+mark, priorityWord(t), marker)
 	}
 }
 
@@ -581,4 +582,13 @@ func init() {
 	addFiguresFlags(statusCmd)
 	addPrivateFlags(statusCmd)
 	RootCmd.AddCommand(statusCmd)
+}
+
+// idWidth is the width of the column of ids in a list of tasks.
+func idWidth(tasks []planning.Task) int {
+	width := 0
+	for _, t := range tasks {
+		width = max(width, len(t.ID))
+	}
+	return width
 }

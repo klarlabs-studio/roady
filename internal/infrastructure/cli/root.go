@@ -46,12 +46,12 @@ func Execute() error {
 
 	var cliErr *CLIError
 	if errors.As(err, &cliErr) {
-		fmt.Fprintf(os.Stderr, "Error: %s\n", cliErr.Message)
+		fmt.Fprintf(os.Stderr, "Error: %s%s\n", cliErr.Message, errorLegend(cliErr.Message+"\n"+cliErr.Hint))
 		if cliErr.Hint != "" {
 			fmt.Fprintf(os.Stderr, "Hint:  %s\n", cliErr.Hint)
 		}
 	} else {
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		fmt.Fprintf(os.Stderr, "Error: %v%s\n", err, errorLegend(err.Error()))
 	}
 
 	return err

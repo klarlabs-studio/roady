@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Every place that shows a task shows its title beside its id, and the commit
+  roady suggests says both: `Fix the login [roady:task-7c1e09ab]`. JSON and
+  MCP answers have the title in a field of its own. A title that comes from an
+  issue says so beside the id.
+- `roady drift detect` names a requirement that two tasks were made from, as
+  two branches that both generate the plan can do.
+
 - `roady status --figures --json` reports recorded task and project dates,
   counts and pace, with reasons for unknown values.
   [Status figures](docs/advanced.md#status-figures)
@@ -25,6 +32,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A new task gets a random id**, `task-` and eight hex digits, however it is
+  made; its title is its name. Tasks you have keep their ids, and every command
+  takes old and new ones. In `roady capture` the `id` of a new task is a name
+  inside that document, for `depends_on`; the answer says which id it got. A
+  title that a task already has is that task, so sending the document again
+  adds nothing. [Task ids](docs/capture.md#task-ids)
 - **One plan per repository.** Projects and milestones group tasks inside
   the repository plan. Run `roady project adopt --dry-run` to preview moving
   separate plans from 0.33.1. Run `roady project adopt` to apply the move.
@@ -33,6 +46,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The old CLI selectors `--project NAME` and `-P`, the `ROADY_PROJECT`
   environment variable and the MCP `project` field report migration
   guidance. [MCP schema 7.0.0](docs/mcp-schema-changelog.md#v700--one-plan-per-repository)
+
+### Fixed
+
+- A title given to `roady add`, a capture or a split never means a task that
+  was imported from an issue, and `roady status` and `plan generate` show ids.
+- A dry run and a refused capture, add or split show no id that was not
+  written.
+- A capture finds the task of a feature without requirements when a
+  requirement waits for that feature, as `plan generate` does.
+- A capture or `roady add` that names a private task the plan does not have, in
+  `id`, `depends_on` or the project assignment, is refused.
+- A captured `task-<requirement>` for a requirement without a task becomes that
+  requirement's task, so `plan generate` makes no second one.
+- `roady plan generate` keeps the order of the tasks that do not come from the
+  spec; it shuffled them.
+- A change that loosens the check of started work is refused when the plan
+  cannot be read, and looks at every task of the requirement.
+
+### What changes for you
+
+- `roady add --id` can name a task in the plan, not a new one. A script that
+  used it, or that guessed an id from a title or a requirement, has to read the
+  id from the answer (`--json`).
+- Once a project has a new task made from a requirement, a feature or a plan
+  file, releases 0.32.0 to 0.33.1 refuse its `tasks.json`. Releases up to 0.31.1
+  do not read the file and would add such tasks a second time. Update them.
 
 ## [0.33.1] - 2026-12-30
 
