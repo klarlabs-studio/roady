@@ -22,25 +22,22 @@ func loadServicesForProject(root, project string) (*wiring.AppServices, error) {
 	return services, nil
 }
 
-// currentSubProject resolves the active sub-project name from the --project
-// flag, falling back to the ROADY_PROJECT environment variable. Empty string
+// currentWorkspaceName resolves the active workspace name from the --workspace
+// flag, falling back to the ROADY_WORKSPACE environment variable. Empty string
 // means the root project.
-func currentSubProject() string {
-	if subProjectFlag != "" {
-		return subProjectFlag
+func currentWorkspaceName() string {
+	if workspaceFlag != "" {
+		return workspaceFlag
 	}
-	return os.Getenv("ROADY_PROJECT")
+	return os.Getenv("ROADY_WORKSPACE")
 }
 
-// workspaceFor returns the workspace of the project a command targets: the
-// sub-project --project or ROADY_PROJECT names under root, or the root
-// project when neither is set. Every CLI command builds its repository here
-// so that reads and writes land in the same project (issue #154); building
-// one with wiring.NewWorkspace would silently target the root project.
+// workspaceFor opens the named workspace or the root project if no name is
+// given. It keeps CLI reads and writes in the same place (issue #154).
 func workspaceFor(root string) (*wiring.Workspace, error) {
-	ws, err := wiring.NewWorkspaceForProject(root, currentSubProject())
+	ws, err := wiring.NewWorkspaceForProject(root, currentWorkspaceName())
 	if err != nil {
-		return nil, MapError(fmt.Errorf("select project: %w", err))
+		return nil, MapError(fmt.Errorf("select workspace: %w", err))
 	}
 	return ws, nil
 }
@@ -68,5 +65,5 @@ func loadServicesForCurrentDir() (*wiring.AppServices, error) {
 	if err != nil {
 		return nil, err
 	}
-	return loadServicesForProject(root, currentSubProject())
+	return loadServicesForProject(root, currentWorkspaceName())
 }

@@ -41,7 +41,7 @@ type PolicyConfig struct {
 	SharedState *bool `yaml:"shared_state,omitempty"`
 	// Roadmap is where `roady goal render` writes the roadmap and what drift
 	// checks against the goals, relative to the repository root. Empty means
-	// ROADMAP.md at the root (and no file for a sub-project).
+	// ROADMAP.md at the root (and no file for a workspace).
 	Roadmap string `yaml:"roadmap,omitempty"`
 }
 

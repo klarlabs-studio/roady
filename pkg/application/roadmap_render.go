@@ -251,7 +251,7 @@ func notInGit(root, path string) error {
 
 // RoadmapPath is where the project's roadmap is rendered: the policy's
 // roadmap setting, relative to root, or ROADMAP.md at root. ok is false for
-// a sub-project with no setting — it has no default file.
+// a workspace with no setting — it has no default file.
 func RoadmapPath(root string, pol *domain.PolicyConfig, subProject bool) (path string, ok bool) {
 	if pol != nil && strings.TrimSpace(pol.Roadmap) != "" {
 		p := strings.TrimSpace(pol.Roadmap)

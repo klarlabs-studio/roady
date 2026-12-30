@@ -9,6 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **Breaking change.** Select named workspaces with the new names in scripts
+  and MCP calls.
+
+  | Before | Now |
+  |---|---|
+  | `--project` / `-P` | `--workspace` / `-W` |
+  | `ROADY_PROJECT` | `ROADY_WORKSPACE` |
+  | MCP `project` | MCP `workspace` |
+
+  Unset `ROADY_PROJECT` even if it is empty. Workspaces live under
+  `.roady/projects/`. MCP schema 7.0.0.
+  [Migration notes](docs/mcp-schema-changelog.md#v700--workspaces)
 - `roady git sync` completes a task only when its marked commit is merged into
   the default branch, not only for a task in review. Unmerged work is linked and
   the task stays as it is. A repository without a remote names its branch:

@@ -32,11 +32,11 @@ func BuildAppServices(root string) (*AppServices, error) {
 	return BuildAppServicesForProject(root, "")
 }
 
-// BuildAppServicesForProject constructs services scoped to a sub-project under
-// <root>/.roady/projects/<project>/. When project is empty, behaves like
+// BuildAppServicesForProject constructs services scoped to a workspace under
+// <root>/.roady/projects/<name>/. When name is empty, behaves like
 // BuildAppServices and uses the root project at <root>/.roady/.
-func BuildAppServicesForProject(root, project string) (*AppServices, error) {
-	workspace, err := NewWorkspaceForProject(root, project)
+func BuildAppServicesForProject(root, name string) (*AppServices, error) {
+	workspace, err := NewWorkspaceForProject(root, name)
 	if err != nil {
 		return nil, err
 	}
@@ -46,7 +46,7 @@ func BuildAppServicesForProject(root, project string) (*AppServices, error) {
 // buildServices is the shared implementation for building app services.
 func buildServices(workspace *Workspace) (*AppServices, error) {
 	// Create event store and publisher for event-sourced audit.
-	// Events live next to the project's other files (so sub-projects have isolated event streams).
+	// Events live next to the project's other files (so workspaces have isolated event streams).
 	eventStore, err := workspace.Repo.EventStore()
 	if err != nil {
 		return nil, fmt.Errorf("create event store: %w", err)
@@ -59,8 +59,8 @@ func buildServices(workspace *Workspace) (*AppServices, error) {
 	// Create services in dependency order
 	policySvc := application.NewPolicyService(workspace.Repo)
 	planSvc := application.NewPlanService(workspace.Repo, auditSvc)
-	// Cross-project dependencies (@project:task-id) resolve against sibling
-	// sub-projects under .roady/projects/.
+	// Workspace dependencies (@workspace:task-id) resolve against sibling
+	// workspaces under .roady/projects/.
 	planSvc.GetCoordinator().SetExternalResolver(application.NewSubProjectResolver(workspace.Repo.Root()))
 	taskSvc := application.NewTaskService(workspace.Repo, auditSvc, policySvc)
 	driftSvc := application.NewDriftService(workspace.Repo, auditSvc, storage.NewCodebaseInspector(workspace.Repo.Root()), policySvc)

@@ -1,12 +1,12 @@
-# RFC 0001: Nested Sub-Projects Under `.roady/projects/<name>/`
+# RFC 0001: Named Workspaces Under `.roady/projects/<name>/`
 
-Status: Implemented (branch `feat/nested-projects`)
+Status: Implemented. The selectors below follow [ADR 0005](../adr/0005-projects-and-initiatives.md).
 
 ## Summary
 
-Allow a single repository to host multiple Roady projects side-by-side under one `.roady/` directory by placing each named sub-project at `.roady/projects/<name>/`. Existing flat repositories continue to work unchanged — their `.roady/` contents form an implicit "root project".
+Allow a single repository to host separate plans under one `.roady/` directory by placing each named workspace at `.roady/projects/<name>/`. Existing flat repositories continue to work unchanged — their `.roady/` contents form an implicit "root project".
 
-One coding agent can now manage many feature- or product-scoped projects in the same workspace by switching `--project <name>` (CLI) or `project` (MCP) without changing directories.
+One coding agent can now manage several workspaces in one repository using `--workspace <name>` (CLI) or `workspace` (MCP) without changing directories.
 
 ## Motivation
 
@@ -29,72 +29,74 @@ repo/
     policy.yaml
     rates.yaml
     time_entries.yaml
-    projects/                      # NEW: named sub-projects
-      feature-auth/
+    projects/                      # named workspaces
+      orchard/
         spec.yaml
         plan.json
         state.json
         events.jsonl
         policy.yaml
         ...
-      feature-payments/
+      nursery/
         spec.yaml
         plan.json
         ...
 ```
 
-Sub-project names must match `^[a-z0-9][a-z0-9._-]{0,63}$`. The literal name `projects` is reserved (collision with the parent directory).
+Workspace names must match `^[a-z0-9][a-z0-9._-]{0,63}$`. The literal name `projects` is reserved (collision with the parent directory).
 
 ## CLI surface
 
-A new global flag `--project / -P` selects a sub-project; `ROADY_PROJECT` is the env-var fallback. With no flag and no env, commands target the root project.
+The global option `--workspace` / `-W` selects a workspace; `ROADY_WORKSPACE` is the environment fallback. With no flag and no env, commands target the root project.
 
 ```bash
 # Initialise the repo's root project (unchanged).
 roady init --template minimal
 
-# Initialise a feature sub-project.
-roady -P feature-auth init --template minimal
+# Initialise a feature workspace.
+roady -W orchard init --template minimal
 
-# Work in the sub-project context.
-roady -P feature-auth spec show
-roady -P feature-auth task ready
-roady -P feature-auth task start <id>
+# Work in the workspace context.
+roady -W orchard spec show
+roady -W orchard task ready
+roady -W orchard task start <id>
 
 # Or via environment.
-export ROADY_PROJECT=feature-auth
+export ROADY_WORKSPACE=orchard
 roady status
 ```
 
 ## MCP surface
 
-Every tool request struct that already takes `project_path` (path to the repo root) now also takes an optional `project` string (sub-project name).
+Every tool request struct that already takes `project_path` (path to the repo root) now also takes an optional `workspace` string (workspace name).
 
-```jsonc
+```json
 {
-  "name": "roady_get_ready_tasks",
+  "name": "roady_task",
   "arguments": {
-    "project_path": "/path/to/repo",   // workspace root
-    "project": "feature-auth"           // sub-project under .roady/projects/<name>/
+    "action": "list",
+    "status": "ready",
+    "project_path": "/path/to/repo",
+    "workspace": "orchard"
   }
 }
 ```
 
 Behaviour:
-- `project_path` empty + `project` empty → server's default services (root project at the server root).
-- `project_path` set + `project` empty → root project at the given path.
-- `project_path` set + `project` set → sub-project at `<path>/.roady/projects/<name>/`.
-- `project_path` empty + `project` set → sub-project at `<server-root>/.roady/projects/<name>/`.
+- `project_path` empty + `workspace` empty → server's default services (root project at the server root).
+- `project_path` set + `workspace` empty → root project at the given path.
+- `project_path` set + `workspace` set → workspace at `<path>/.roady/projects/<name>/`.
+- `project_path` empty + `workspace` set → workspace at `<server-root>/.roady/projects/<name>/`.
 
-Service instances are cached per `(path, project)` key.
+Service instances are cached per `(path, workspace)` key.
 
 ## Storage layer
 
-`storage.FilesystemRepository` gained an optional sub-project field. Two constructors:
+`storage.FilesystemRepository` gained an optional workspace field. Two constructors:
 
 ```go
-storage.NewFilesystemRepository(root)                          // root project
-storage.NewFilesystemRepositoryForProject(root, projectName)   // sub-project
+storage.NewFilesystemRepository(root)                            // root project
+storage.NewFilesystemRepositoryForProject(root, workspaceName)   // workspace
 ```
 
 Internal API:
@@ -106,31 +108,31 @@ All higher-level repository methods (SaveSpec, LoadPlan, SaveState, etc.) are un
 
 ## Discovery
 
-> Removed: `roady discover`, `roady org`, and `OrgService` were later deleted. Sub-projects are addressed only via `--project` / `project`.
+> `roady discover`, `roady org`, and `OrgService` were later removed. To select a workspace, use `--workspace` or `ROADY_WORKSPACE` in the CLI, or `workspace` in MCP.
 
-`OrgService.DiscoverProjectsWithSub() ([]DiscoveredProject, error)` walks the tree, returns every `.roady/` it finds AND every sub-project under `.roady/projects/<name>/`. The legacy `DiscoverProjects() ([]string, error)` is kept and now returns just the root-project paths.
+`OrgService.DiscoverProjectsWithSub() ([]DiscoveredProject, error)` walks the tree, returns every `.roady/` it finds AND every workspace under `.roady/projects/<name>/`. The legacy `DiscoverProjects() ([]string, error)` is kept and now returns just the root-project paths.
 
-`roady discover` and `roady org status` surface sub-projects with a `(name)` suffix and the on-disk path of the sub-project directory.
+`roady discover` and `roady org status` surface workspaces with a `(name)` suffix and the on-disk path of the workspace directory.
 
 ## Cache key
 
-The MCP server caches `AppServices` per `(repo-root, sub-project)` pair, so switching sub-projects in flight does not rebuild the full stack for the root project.
+The MCP server caches `AppServices` per `(repo-root, workspace)` pair, so switching workspaces in flight does not rebuild the full stack for the root project.
 
 ## Migration
 
-None required. Existing flat `.roady/` repositories continue to function exactly as before — they are treated as the root project of that repo. A sub-project can be added at any time with:
+Add a workspace with the following command.
 
 ```bash
-roady -P <new-name> init --template minimal
+roady -W <new-name> init --template minimal
 ```
 
-No data movement, no config flips.
+For scripts and MCP calls written before the rename, see the [migration notes](../mcp-schema-changelog.md#v700--workspaces).
 
 ## Out of scope
 
-- Cross-project task dependencies (`@project:task-id` syntax). Tasks remain project-scoped. A follow-up RFC can introduce cross-project references via a new `Dependency` field on `planning.Task`.
-- A single org-level dashboard collating sub-project Kanban columns. Deferred.
-- Renaming or moving sub-projects via CLI (today: edit the directory name on disk).
+- Cross-project task dependencies (`@workspace:task-id` syntax). Tasks remain project-scoped. A follow-up RFC can introduce cross-project references via a new `Dependency` field on `planning.Task`.
+- A single org-level dashboard collating workspace Kanban columns. Deferred.
+- Renaming or moving workspaces via CLI (today: edit the directory name on disk).
 
 ## Backwards compatibility
 
@@ -140,12 +142,11 @@ No data movement, no config flips.
 | `storage.NewFilesystemRepository(root)` | Unchanged signature; returns root-project repo. |
 | `wiring.NewWorkspace(root)` | Unchanged signature; returns root-project workspace. |
 | `wiring.BuildAppServices(root)` | Unchanged signature; targets root project. |
-| MCP request structs | `project_path` unchanged; `project` is new and optional. |
+| MCP request structs | `project_path` selects the repository directory. `workspace` selects a named plan there. |
 
-No deprecations.
 
 ## Tests
 
-- New package tests in `pkg/storage/filesystem_subproject_test.go` cover name validation, path scoping, isolation between root and sub-projects, and traversal rejection.
-- Updated `pkg/storage/filesystem_test.go` to clarify that nested filenames are still rejected on a root-project repo (sub-projects are addressed by constructor, not by passing nested filenames).
+- New package tests in `pkg/storage/filesystem_subproject_test.go` cover name validation, path scoping, isolation between root and workspaces, and traversal rejection.
+- Updated `pkg/storage/filesystem_test.go` to clarify that nested filenames are still rejected on a root-project repo (workspaces are addressed by constructor, not by passing nested filenames).
 - The full test suite remains green.

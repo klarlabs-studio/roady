@@ -147,31 +147,29 @@ Requests that produce data Roady stores name the tool that accepts it
 (`decompose_spec` → `roady capture`). No API key is needed for anything.
 See [`docs/prompts.md`](docs/prompts.md).
 
-## Nested sub-projects
+## Workspaces
 
-One repository can host many Roady projects in parallel:
+One repository can hold separate plans in named workspaces.
 
 ```
 repo/
-  .roady/                          # root project
-  .roady/projects/feature-auth/    # named sub-project
-  .roady/projects/feature-payments/
+  .roady/                         # root project
+  .roady/projects/orchard/        # named workspace
+  .roady/projects/nursery/
 ```
 
 ```bash
-roady -P feature-auth init --template minimal
-roady -P feature-auth task ready
-ROADY_PROJECT=feature-auth roady status
+roady --workspace orchard init --template minimal
+roady -W orchard task ready
+ROADY_WORKSPACE=orchard roady status
 ```
 
-Tasks, spec, plan, state and the audit log are namespaced per project:
-every command that reads or writes them (`goal`, `add`, `edit`, `capture`,
-`plan import`, `task`, `spec`, `status`, `next`, ...) acts on the selected
-project only and leaves the root project untouched. Coding agents switch
-context by passing `--project / -P <name>` (CLI) or `project` (MCP); agent
-hooks follow `ROADY_PROJECT`, except that `plan_files_allow` is read from the
-root project's `policy.yaml`, since it is about files in the repository. Existing flat `.roady/` repos stay unchanged. See
-[`docs/rfcs/0001-nested-projects.md`](docs/rfcs/0001-nested-projects.md).
+Tasks, spec, plan, state and the audit log belong to the selected workspace.
+Commands use the root project when no workspace is selected. MCP clients
+pass `workspace` in tool calls. Agent hooks follow `ROADY_WORKSPACE` and
+read `plan_files_allow` from the root project's `policy.yaml` because it
+applies to the whole repository.
+[Workspace layout](docs/rfcs/0001-nested-projects.md)
 
 ## What Roady is, and is not
 
@@ -193,8 +191,8 @@ Claude.md, spec-kit, Backlog.md, Linear, GitHub Projects.
 ## Everything else
 
 The headline workflow is intentionally short. Drift explanation, semantic
-drift, spec review, subagent dispatch, audit trails for review, nested
-sub-projects and more are in [`docs/advanced.md`](docs/advanced.md).
+drift, spec review, subagent dispatch, audit trails and workspaces are in
+[`docs/advanced.md`](docs/advanced.md).
 Roady deliberately has no billing, team roster, tracker sync, chat
 notifications or dashboards: it is the plan an agent works from, and the
 proof it did.

@@ -16,7 +16,7 @@ import (
 )
 
 // snapshotRootProject hashes every file of the root project under .roady/,
-// leaving out the sub-projects, so a test can prove a sub-project command
+// leaving out the workspaces, so a test can prove a workspace command
 // did not touch it.
 func snapshotRootProject(t *testing.T, root string) map[string]string {
 	t.Helper()
@@ -68,7 +68,7 @@ func readSubFile(t *testing.T, root, project, name string) string {
 }
 
 // Issue #154: every project-scoped command must read and write the project
-// --project (or ROADY_PROJECT) names, and leave the root project as it was.
+// --workspace (or ROADY_WORKSPACE) names, and leave the root project as it was.
 func TestProjectFlagScopesEveryWrite(t *testing.T) {
 	const sub = "learning-journey"
 	captureDoc := `features:
@@ -82,16 +82,16 @@ func TestProjectFlagScopesEveryWrite(t *testing.T) {
 
 	tests := []struct {
 		name   string
-		setup  [][]string // run in the sub-project before the snapshot
+		setup  [][]string // run in the workspace before the snapshot
 		stdin  string
-		args   []string // run with -P <sub>
-		file   string   // the sub-project file the write must land in
+		args   []string // run with -W <sub>
+		file   string   // the workspace file the write must land in
 		want   string
-		viaEnv bool // select the sub-project with ROADY_PROJECT instead of -P
+		viaEnv bool // select the workspace with ROADY_WORKSPACE instead of -W
 	}{
 		{name: "goal add", args: []string{"goal", "add", "Sub goal"}, file: "spec.yaml", want: "goal-sub-goal"},
 		{name: "add", args: []string{"add", "Sub task"}, file: "plan.json", want: "task-sub-task"},
-		{name: "add via ROADY_PROJECT", args: []string{"add", "Env task"}, file: "plan.json", want: "task-env-task", viaEnv: true},
+		{name: "add via ROADY_WORKSPACE", args: []string{"add", "Env task"}, file: "plan.json", want: "task-env-task", viaEnv: true},
 		{name: "capture", stdin: captureDoc, args: []string{"capture"}, file: "plan.json", want: "task-captured-req"},
 		{name: "spec add", args: []string{"spec", "add", "Sub feature", "A feature"}, file: "spec.yaml", want: "Sub feature"},
 		{name: "plan import", args: []string{"plan", "import", "PLANFILE"}, file: "plan.json", want: "Imported step one"},
@@ -132,25 +132,25 @@ func TestProjectFlagScopesEveryWrite(t *testing.T) {
 			dir, cleanup := withPlainTempDir(t)
 			defer cleanup()
 			t.Setenv("ROADY_USER", "tester")
-			t.Setenv("ROADY_PROJECT", "")
-			subProjectFlag, projectPath = "", ""
+			t.Setenv("ROADY_WORKSPACE", "")
+			workspaceFlag, projectPath = "", ""
 			t.Cleanup(func() {
-				subProjectFlag, projectPath, editTitle = "", "", ""
+				workspaceFlag, projectPath, editTitle = "", "", ""
 				editCmd.Flags().VisitAll(func(f *pflag.Flag) { f.Changed = false })
 			})
 
 			if _, err := runRoady(t, "", "init", "root", "--non-interactive", "--template", "minimal"); err != nil {
 				t.Fatalf("init root: %v", err)
 			}
-			if _, err := runRoady(t, "", "-P", sub, "init", "--non-interactive", "--template", "minimal"); err != nil {
+			if _, err := runRoady(t, "", "-W", sub, "init", "--non-interactive", "--template", "minimal"); err != nil {
 				t.Fatalf("init %s: %v", sub, err)
 			}
 			for _, step := range tc.setup {
-				if out, err := runRoady(t, "", append([]string{"-P", sub}, step...)...); err != nil {
+				if out, err := runRoady(t, "", append([]string{"-W", sub}, step...)...); err != nil {
 					t.Fatalf("setup %v: %v\n%s", step, err, out)
 				}
 			}
-			subProjectFlag = ""
+			workspaceFlag = ""
 
 			args := append([]string(nil), tc.args...)
 			for i, a := range args {
@@ -163,9 +163,9 @@ func TestProjectFlagScopesEveryWrite(t *testing.T) {
 				}
 			}
 			if tc.viaEnv {
-				t.Setenv("ROADY_PROJECT", sub)
+				t.Setenv("ROADY_WORKSPACE", sub)
 			} else {
-				args = append([]string{"-P", sub}, args...)
+				args = append([]string{"-W", sub}, args...)
 			}
 
 			before := snapshotRootProject(t, dir)
@@ -193,22 +193,22 @@ func TestProjectFlagScopesEveryWrite(t *testing.T) {
 }
 
 // Reads agree with the writes: status, goal list and task list of the
-// sub-project show what was captured there, and the root project shows none
+// workspace show what was captured there, and the root project shows none
 // of it.
 func TestProjectFlagReadsAgreeWithWrites(t *testing.T) {
 	const sub = "learning-journey"
 	_, cleanup := withPlainTempDir(t)
 	defer cleanup()
 	t.Setenv("ROADY_USER", "tester")
-	t.Setenv("ROADY_PROJECT", "")
-	subProjectFlag, projectPath = "", ""
-	t.Cleanup(func() { subProjectFlag, projectPath = "", "" })
+	t.Setenv("ROADY_WORKSPACE", "")
+	workspaceFlag, projectPath = "", ""
+	t.Cleanup(func() { workspaceFlag, projectPath = "", "" })
 
 	steps := [][]string{
 		{"init", "root", "--non-interactive", "--template", "minimal"},
-		{"-P", sub, "init", "--non-interactive", "--template", "minimal"},
-		{"-P", sub, "goal", "add", "Sub goal"},
-		{"-P", sub, "add", "Sub task"},
+		{"-W", sub, "init", "--non-interactive", "--template", "minimal"},
+		{"-W", sub, "goal", "add", "Sub goal"},
+		{"-W", sub, "add", "Sub task"},
 	}
 	for _, s := range steps {
 		if out, err := runRoady(t, "", s...); err != nil {
@@ -226,23 +226,23 @@ func TestProjectFlagReadsAgreeWithWrites(t *testing.T) {
 	}
 	for _, r := range reads {
 		t.Run(strings.Join(r.args, " "), func(t *testing.T) {
-			out, err := runRoady(t, "", append([]string{"-P", sub}, r.args...)...)
+			out, err := runRoady(t, "", append([]string{"-W", sub}, r.args...)...)
 			if err != nil {
-				t.Fatalf("-P %s %v: %v\n%s", sub, r.args, err, out)
+				t.Fatalf("-W %s %v: %v\n%s", sub, r.args, err, out)
 			}
 			if !strings.Contains(out, r.want) {
-				t.Errorf("-P %s %v lacks %q:\n%s", sub, r.args, r.want, out)
+				t.Errorf("-W %s %v lacks %q:\n%s", sub, r.args, r.want, out)
 			}
-			subProjectFlag = ""
+			workspaceFlag = ""
 			out, _ = runRoady(t, "", r.args...)
 			if strings.Contains(out, r.want) {
-				t.Errorf("root %v shows %q from the sub-project:\n%s", r.args, r.want, out)
+				t.Errorf("root %v shows %q from the workspace:\n%s", r.args, r.want, out)
 			}
 		})
 	}
 }
 
-// A sub-project that was never initialised gets the init hint rather than
+// A workspace that was never initialised gets the init hint rather than
 // the root project's state.
 func TestEmptyStateHintForMissingSubProject(t *testing.T) {
 	dir := t.TempDir()
@@ -251,13 +251,13 @@ func TestEmptyStateHintForMissingSubProject(t *testing.T) {
 	}
 	base := filepath.Join(dir, ".roady", "projects", "ghost")
 	step, ok := emptyStateHintForProject(dir, base, "ghost")
-	if !ok || step.Stage != "no-project" || step.Command != "roady --project ghost init" {
+	if !ok || step.Stage != "no-project" || step.Command != "roady --workspace ghost init" {
 		t.Fatalf("got %+v, %v", step, ok)
 	}
 }
 
 // Building a workspace with wiring.NewWorkspace targets the root project
-// whatever --project says, which is how #154 happened. Commands go through
+// whatever --workspace says, which is how #154 happened. Commands go through
 // workspaceFor; the one repository-wide read is listed here on purpose.
 func TestCLIBuildsWorkspacesForTheSelectedProject(t *testing.T) {
 	allowed := map[string]int{"hook.go": 1} // plan_files_allow is repository-wide
@@ -287,7 +287,7 @@ func TestCLIBuildsWorkspacesForTheSelectedProject(t *testing.T) {
 			if id, ok := sel.X.(*ast.Ident); ok && id.Name == "wiring" {
 				found[name]++
 				if found[name] > allowed[name] {
-					t.Errorf("%s: wiring.NewWorkspace ignores --project; use workspaceFor",
+					t.Errorf("%s: wiring.NewWorkspace ignores --workspace; use workspaceFor",
 						fset.Position(call.Pos()))
 				}
 			}

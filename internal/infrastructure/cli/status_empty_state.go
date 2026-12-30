@@ -23,7 +23,7 @@ type emptyStateStep struct {
 }
 
 // emptyStateHintForCurrentDir inspects the project the command targets (the
-// root project, or the sub-project --project or ROADY_PROJECT names) and
+// root project, or the workspace --workspace or ROADY_WORKSPACE names) and
 // returns a hint when an upstream artifact is missing (no .roady/, no
 // spec.yaml, etc). Callers can short-circuit `status` and other read-only
 // commands with the hint instead of surfacing a raw filesystem error to the
@@ -33,8 +33,8 @@ func emptyStateHintForCurrentDir() (emptyStateStep, bool) {
 	if err != nil {
 		return emptyStateStep{}, false
 	}
-	project := currentSubProject()
-	if project == "" {
+	workspace := currentWorkspaceName()
+	if workspace == "" {
 		return emptyStateHintForRoot(root)
 	}
 	ws, err := workspaceFor(root)
@@ -42,7 +42,7 @@ func emptyStateHintForCurrentDir() (emptyStateStep, bool) {
 		// An invalid name: the command itself reports it.
 		return emptyStateStep{}, false
 	}
-	return emptyStateHintForProject(root, ws.Repo.ProjectBase(), project)
+	return emptyStateHintForProject(root, ws.Repo.ProjectBase(), workspace)
 }
 
 func emptyStateHintForRoot(root string) (emptyStateStep, bool) {
@@ -50,9 +50,9 @@ func emptyStateHintForRoot(root string) (emptyStateStep, bool) {
 }
 
 // emptyStateHintForProject checks the project whose files live in base, under
-// the repository root. project is the sub-project's name, empty for the root
+// the repository root. workspace is the workspace's name, empty for the root
 // project.
-func emptyStateHintForProject(root, base, project string) (emptyStateStep, bool) {
+func emptyStateHintForProject(root, base, workspace string) (emptyStateStep, bool) {
 	roadyDir := filepath.Join(root, ".roady")
 	if !pathExists(roadyDir) {
 		return emptyStateStep{
@@ -63,11 +63,11 @@ func emptyStateHintForProject(root, base, project string) (emptyStateStep, bool)
 		}, true
 	}
 
-	if project != "" && !pathExists(base) {
+	if workspace != "" && !pathExists(base) {
 		return emptyStateStep{
 			Stage:   "no-project",
-			Reason:  fmt.Sprintf("No sub-project %q under .roady/projects/.", project),
-			Command: fmt.Sprintf("roady --project %s init", project),
+			Reason:  fmt.Sprintf("No workspace %q under .roady/projects/.", workspace),
+			Command: fmt.Sprintf("roady --workspace %s init", workspace),
 		}, true
 	}
 

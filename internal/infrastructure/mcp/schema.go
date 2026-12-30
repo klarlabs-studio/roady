@@ -8,7 +8,7 @@ import (
 )
 
 // SchemaVersion is the current MCP tool schema version (semver).
-const SchemaVersion = "6.2.1"
+const SchemaVersion = "7.0.0"
 
 // DeprecatedField records a field or tool that has been deprecated.
 type DeprecatedField struct {

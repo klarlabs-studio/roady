@@ -6,14 +6,14 @@ import (
 	"github.com/felixgeelhaar/roady/pkg/storage"
 )
 
-// SubProjectResolver answers cross-project dependency lookups by reading the
-// named sub-project's execution state under .roady/projects/<name>/.
+// SubProjectResolver answers workspace dependency lookups by reading the
+// named workspace's execution state under .roady/projects/<name>/.
 //
 // It exists so the domain can ask "is @auth:task-signup done?" without
 // knowing anything about directories.
 type SubProjectResolver struct {
 	root string
-	// cache avoids re-reading a sibling project's state once per dependency
+	// cache avoids re-reading a workspace's state once per dependency
 	// on a plan that references it many times.
 	cache map[string]*planning.ExecutionState
 }
@@ -24,7 +24,7 @@ func NewSubProjectResolver(root string) *SubProjectResolver {
 
 var _ project.ExternalStatusResolver = (*SubProjectResolver)(nil)
 
-// ExternalTaskStatus reports a task's status in another sub-project.
+// ExternalTaskStatus reports a task's status in another workspace.
 //
 // The second return distinguishes "not done" from "cannot be found", which
 // callers need: an unresolvable reference is a broken plan, while an

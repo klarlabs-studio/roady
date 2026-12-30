@@ -47,7 +47,7 @@ func (s *InitService) buildSpec(projectName string) *spec.ProductSpec {
 
 func (s *InitService) InitializeProject(name string) error {
 	if s.repo.IsInitialized() {
-		return fmt.Errorf("project already initialized")
+		return fmt.Errorf("already initialized")
 	}
 
 	if err := s.repo.Initialize(); err != nil {

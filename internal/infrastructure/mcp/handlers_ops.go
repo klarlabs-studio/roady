@@ -23,73 +23,73 @@ func capSlice(s []string) []string {
 type InitArgs struct {
 	Name        string `json:"name" jsonschema:"description=The name of the project"`
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
+	Workspace   string `json:"workspace,omitempty" jsonschema:"description=Workspace in .roady/projects (default: root)"`
 }
 
 type GetSpecArgs struct {
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
+	Workspace   string `json:"workspace,omitempty" jsonschema:"description=Workspace in .roady/projects (default: root)"`
 }
 
 type GetPlanArgs struct {
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
+	Workspace   string `json:"workspace,omitempty" jsonschema:"description=Workspace in .roady/projects (default: root)"`
 }
 
 type GetStateArgs struct {
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
+	Workspace   string `json:"workspace,omitempty" jsonschema:"description=Workspace in .roady/projects (default: root)"`
 }
 
 type GeneratePlanArgs struct {
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
+	Workspace   string `json:"workspace,omitempty" jsonschema:"description=Workspace in .roady/projects (default: root)"`
 }
 
 type ApprovePlanArgs struct {
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
+	Workspace   string `json:"workspace,omitempty" jsonschema:"description=Workspace in .roady/projects (default: root)"`
 }
 
 type ExplainSpecArgs struct {
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
+	Workspace   string `json:"workspace,omitempty" jsonschema:"description=Workspace in .roady/projects (default: root)"`
 }
 
 type ExplainDriftArgs struct {
 	Patch       bool   `json:"patch,omitempty" jsonschema:"description=Ask for a unified diff that closes the drift instead of an explanation. Intent and staleness drift are excluded: they are decisions about what to build, not changes a diff can make."`
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
+	Workspace   string `json:"workspace,omitempty" jsonschema:"description=Workspace in .roady/projects (default: root)"`
 }
 
 type AcceptDriftArgs struct {
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
+	Workspace   string `json:"workspace,omitempty" jsonschema:"description=Workspace in .roady/projects (default: root)"`
 }
 
 type CheckPolicyArgs struct {
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
+	Workspace   string `json:"workspace,omitempty" jsonschema:"description=Workspace in .roady/projects (default: root)"`
 }
 
 type GitSyncArgs struct {
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
+	Workspace   string `json:"workspace,omitempty" jsonschema:"description=Workspace in .roady/projects (default: root)"`
 }
 
 type SuggestPrioritiesArgs struct {
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
+	Workspace   string `json:"workspace,omitempty" jsonschema:"description=Workspace in .roady/projects (default: root)"`
 }
 
 type ReviewSpecArgs struct {
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
+	Workspace   string `json:"workspace,omitempty" jsonschema:"description=Workspace in .roady/projects (default: root)"`
 }
 
 type GetSnapshotArgs struct {
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
+	Workspace   string `json:"workspace,omitempty" jsonschema:"description=Workspace in .roady/projects (default: root)"`
 }
 
 // TasksArgs filters the task list behind roady_task list.
@@ -104,7 +104,7 @@ type TasksArgs struct {
 	Offset        int      `json:"offset,omitempty" jsonschema:"description=Number of tasks to skip, for paging through a large plan."`
 	Detail        bool     `json:"detail,omitempty" jsonschema:"description=Include each task's full description. Off by default because descriptions dominate the payload."`
 	ProjectPath   string   `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project       string   `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
+	Workspace     string   `json:"workspace,omitempty" jsonschema:"description=Workspace in .roady/projects (default: root)"`
 }
 
 // AuditTrailArgs selects what to build an evidence trail about. Exactly one
@@ -116,22 +116,22 @@ type AuditTrailArgs struct {
 	Session     string `json:"session_id,omitempty" jsonschema:"description=Only include events from this session ID."`
 	Since       string `json:"since,omitempty" jsonschema:"description=Only include events since this point: 7d, 2w, or an absolute date like 2026-07-01."`
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
+	Workspace   string `json:"workspace,omitempty" jsonschema:"description=Workspace in .roady/projects (default: root)"`
 }
 
 type SmartDecomposeArgs struct {
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
+	Workspace   string `json:"workspace,omitempty" jsonschema:"description=Workspace in .roady/projects (default: root)"`
 }
 
 type SpecAnalyzeArgs struct {
 	Dir         string `json:"dir" jsonschema:"description=Directory of markdown documents to analyze, relative to the project or absolute. Example: docs/"`
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
+	Workspace   string `json:"workspace,omitempty" jsonschema:"description=Workspace in .roady/projects (default: root)"`
 }
 
 func (s *Server) handleSpecAnalyze(ctx context.Context, args SpecAnalyzeArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath, args.Workspace)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -169,11 +169,11 @@ func (s *Server) handleSpecAnalyze(ctx context.Context, args SpecAnalyzeArgs) (a
 
 type PlanMutateArgs struct {
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
+	Workspace   string `json:"workspace,omitempty" jsonschema:"description=Workspace in .roady/projects (default: root)"`
 }
 
 func (s *Server) handlePlanPrune(ctx context.Context, args PlanMutateArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath, args.Workspace)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -198,7 +198,7 @@ func (s *Server) handlePlanPrune(ctx context.Context, args PlanMutateArgs) (any,
 }
 
 func (s *Server) handlePlanReject(ctx context.Context, args PlanMutateArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath, args.Workspace)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -209,7 +209,7 @@ func (s *Server) handlePlanReject(ctx context.Context, args PlanMutateArgs) (any
 }
 
 func (s *Server) handleAuditVerify(ctx context.Context, args AuditVerifyArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath, args.Workspace)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -253,12 +253,12 @@ func (s *Server) handleAuditVerify(ctx context.Context, args AuditVerifyArgs) (a
 // AuditVerifyArgs adds the committed baseline to the usual project selectors.
 type AuditVerifyArgs struct {
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
+	Workspace   string `json:"workspace,omitempty" jsonschema:"description=Workspace in .roady/projects (default: root)"`
 	Baseline    string `json:"baseline,omitempty" jsonschema:"description=Git revision whose committed events.jsonl must still be fully present (default: HEAD; use the protected branch in CI)"`
 }
 
 func (s *Server) handleSpecValidate(ctx context.Context, args PlanMutateArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath, args.Workspace)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -281,11 +281,11 @@ func (s *Server) handleSpecValidate(ctx context.Context, args PlanMutateArgs) (a
 type SpecImportArgs struct {
 	Path        string `json:"path" jsonschema:"description=Markdown file to import as the spec, relative to the project or absolute."`
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
+	Workspace   string `json:"workspace,omitempty" jsonschema:"description=Workspace in .roady/projects (default: root)"`
 }
 
 func (s *Server) handleSpecImport(ctx context.Context, args SpecImportArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath, args.Workspace)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -307,7 +307,7 @@ func (s *Server) handleSpecImport(ctx context.Context, args SpecImportArgs) (any
 }
 
 func (s *Server) handleStateRebuild(ctx context.Context, args PlanMutateArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath, args.Workspace)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -323,7 +323,7 @@ func (s *Server) handleStateRebuild(ctx context.Context, args PlanMutateArgs) (a
 }
 
 func (s *Server) handleSpecLock(ctx context.Context, args PlanMutateArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath, args.Workspace)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -340,7 +340,7 @@ func (s *Server) handleSpecLock(ctx context.Context, args PlanMutateArgs) (any, 
 }
 
 func (s *Server) handleGitSync(ctx context.Context, args GitSyncArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath, args.Workspace)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -352,7 +352,7 @@ func (s *Server) handleGitSync(ctx context.Context, args GitSyncArgs) (any, erro
 }
 
 func (s *Server) handleExplainSpec(ctx context.Context, args ExplainSpecArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath, args.Workspace)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -367,7 +367,7 @@ func (s *Server) handleExplainSpec(ctx context.Context, args ExplainSpecArgs) (a
 }
 
 func (s *Server) handleSuggestPriorities(ctx context.Context, args SuggestPrioritiesArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath, args.Workspace)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -382,7 +382,7 @@ func (s *Server) handleSuggestPriorities(ctx context.Context, args SuggestPriori
 }
 
 func (s *Server) handleReviewSpec(ctx context.Context, args ReviewSpecArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath, args.Workspace)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -397,7 +397,7 @@ func (s *Server) handleReviewSpec(ctx context.Context, args ReviewSpecArgs) (any
 }
 
 func (s *Server) handleExplainDrift(ctx context.Context, args ExplainDriftArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath, args.Workspace)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -421,7 +421,7 @@ func (s *Server) handleExplainDrift(ctx context.Context, args ExplainDriftArgs) 
 }
 
 func (s *Server) handleAcceptDrift(ctx context.Context, args AcceptDriftArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath, args.Workspace)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -435,11 +435,11 @@ type AddFeatureArgs struct {
 	Title       string `json:"title" jsonschema:"description=The title of the new feature"`
 	Description string `json:"description" jsonschema:"description=A detailed description of the feature"`
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
+	Workspace   string `json:"workspace,omitempty" jsonschema:"description=Workspace in .roady/projects (default: root)"`
 }
 
 func (s *Server) handleAddFeature(ctx context.Context, args AddFeatureArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath, args.Workspace)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -456,7 +456,7 @@ func (s *Server) handleAddFeature(ctx context.Context, args AddFeatureArgs) (any
 }
 
 func (s *Server) handleApprovePlan(ctx context.Context, args ApprovePlanArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath, args.Workspace)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -468,19 +468,23 @@ func (s *Server) handleApprovePlan(ctx context.Context, args ApprovePlanArgs) (a
 }
 
 func (s *Server) handleInit(ctx context.Context, args InitArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	kind := "Project"
+	if args.Workspace != "" {
+		kind = "Workspace"
+	}
+	svc, err := s.servicesForPath(args.ProjectPath, args.Workspace)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
 	err = svc.Init.InitializeProject(args.Name)
 	if err != nil {
-		return mcpErrCause("Failed to initialize project. Check directory permissions and ensure the name is valid.", err), nil
+		return mcpErrCause(fmt.Sprintf("%s could not be initialized.", kind), err), nil
 	}
-	return fmt.Sprintf("Project %s initialized successfully", args.Name), nil
+	return fmt.Sprintf("%s %s initialized successfully", kind, args.Name), nil
 }
 
 func (s *Server) handleGetSpec(ctx context.Context, args GetSpecArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath, args.Workspace)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -492,7 +496,7 @@ func (s *Server) handleGetSpec(ctx context.Context, args GetSpecArgs) (any, erro
 }
 
 func (s *Server) handleGetPlan(ctx context.Context, args GetPlanArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath, args.Workspace)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -504,7 +508,7 @@ func (s *Server) handleGetPlan(ctx context.Context, args GetPlanArgs) (any, erro
 }
 
 func (s *Server) handleGetState(ctx context.Context, args GetStateArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath, args.Workspace)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -516,7 +520,7 @@ func (s *Server) handleGetState(ctx context.Context, args GetStateArgs) (any, er
 }
 
 func (s *Server) handleGeneratePlan(ctx context.Context, args GeneratePlanArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath, args.Workspace)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -528,7 +532,7 @@ func (s *Server) handleGeneratePlan(ctx context.Context, args GeneratePlanArgs) 
 }
 
 func (s *Server) handleCheckPolicy(ctx context.Context, args CheckPolicyArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath, args.Workspace)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -546,7 +550,7 @@ func (s *Server) handleCheckPolicy(ctx context.Context, args CheckPolicyArgs) (a
 // The trail was CLI-only until now, which left the agents this feature was
 // built for unable to ask.
 func (s *Server) handleAuditTrail(ctx context.Context, args AuditTrailArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath, args.Workspace)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -582,7 +586,7 @@ func parseTrailSince(value string) (time.Time, error) {
 }
 
 func (s *Server) handleGetSnapshot(ctx context.Context, args GetSnapshotArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath, args.Workspace)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -616,7 +620,7 @@ func (s *Server) handleGetSnapshot(ctx context.Context, args GetSnapshotArgs) (a
 // The legacy per-status handlers below delegate to it so the response shape
 // stays identical and a single code path serves both old and new tool names.
 func (s *Server) handleTasks(ctx context.Context, args TasksArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath, args.Workspace)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -652,7 +656,7 @@ func (s *Server) handleTasks(ctx context.Context, args TasksArgs) (any, error) {
 }
 
 func (s *Server) handleSmartDecompose(ctx context.Context, args SmartDecomposeArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath, args.Workspace)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}

@@ -332,7 +332,7 @@ func outputStatusText(cmd *cobra.Command, productSpec *spec.ProductSpec, plan *p
 		fmt.Printf("\nDRIFT DETECTED: %d issues found. Run 'roady drift detect' for details.\n", driftCount)
 	}
 
-	fmt.Printf("\nAudit Trail: %s\n", auditLogPath(currentSubProject()))
+	fmt.Printf("\nAudit Trail: %s\n", auditLogPath(currentWorkspaceName()))
 	return nil
 }
 
@@ -395,13 +395,13 @@ func printStatusTasks(tasks []planning.Task, board *planning.Board, mark string)
 	}
 }
 
-// auditLogPath is where the audit log of the named project lives, relative to
+// auditLogPath is where the audit log of the named workspace lives, relative to
 // the repository root; empty names the root project.
-func auditLogPath(project string) string {
-	if project == "" {
+func auditLogPath(workspace string) string {
+	if workspace == "" {
 		return ".roady/events.jsonl"
 	}
-	return path.Join(".roady", "projects", project, "events.jsonl")
+	return path.Join(".roady", "projects", workspace, "events.jsonl")
 }
 
 // filterTasks applies all active filters to the task list

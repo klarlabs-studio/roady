@@ -63,8 +63,9 @@ removed; git history has them.
   a fresh clone starts from it, and `roady state rebuild` reconstructs it
   from the committed event log. `shared_state: false` in `policy.yaml` keeps
   state per checkout ([rfcs/0002-shared-execution-state.md](rfcs/0002-shared-execution-state.md)).
-- Nested sub-projects (`--project` / `project`) keep separate plans in one
-  repository ([rfcs/0001-nested-projects.md](rfcs/0001-nested-projects.md)).
+- Workspaces keep separate plans in one repository. Select one with
+  `--workspace` / `-W`, `ROADY_WORKSPACE` or MCP `workspace`.
+  [Workspace layout](rfcs/0001-nested-projects.md)
 
 ## Proving it done
 

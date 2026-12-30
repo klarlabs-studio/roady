@@ -121,7 +121,7 @@ var hookGuardWriteCmd = &cobra.Command{
 		}
 		// plan_files_allow is about files in the checkout, which belong to
 		// the repository, so it is read from the root project's policy
-		// whichever sub-project the session works in.
+		// whichever workspace the session works in.
 		var allow []string
 		if pol, err := wiring.NewWorkspace(root).Repo.LoadPolicy(); err == nil && pol != nil {
 			allow = pol.PlanFilesAllow
@@ -188,10 +188,8 @@ func readHookInput(r io.Reader) hookInput {
 }
 
 // hookProjectRoot finds the roady project the hook runs for: the session's
-// cwd or the agent's project-dir variable (after --project), else the
-// working directory. It
-// walks up to the directory holding .roady, so a session started in a
-// subdirectory still finds it.
+// cwd or the agent's project-dir variable (after --path), else the working
+// directory. It walks up to the directory holding .roady.
 func hookProjectRoot(in hookInput) (string, bool) {
 	var starts []string
 	if projectPath != "" {

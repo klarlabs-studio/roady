@@ -314,7 +314,7 @@ func (c *Coordinator) GetInProgressTasks(ctx context.Context) ([]TaskSummary, er
 }
 
 // ExternalStatusResolver reports the status of a task in another
-// sub-project. Supplied by the application layer, which knows how to reach
+// workspace. Supplied by the application layer, which knows how to reach
 // .roady/projects/<name>/; the domain does not.
 type ExternalStatusResolver interface {
 	ExternalTaskStatus(project, taskID string) (planning.TaskStatus, bool)

@@ -28,14 +28,14 @@ func (e *ConflictError) Error() string {
 // state is restored from the log with `roady state rebuild`.
 type StateMissingError struct {
 	TaskEvents int
-	// Project is the sub-project name, empty for the root project.
+	// Project is the workspace name, empty for the root project.
 	Project string
 }
 
 func (e *StateMissingError) Error() string {
 	cmd := "roady state rebuild"
 	if e.Project != "" {
-		cmd = "roady -P " + e.Project + " state rebuild"
+		cmd = "roady --workspace " + e.Project + " state rebuild"
 	}
 	return fmt.Sprintf("execution state is missing: there is no state.json, but the audit log records %d task events, "+
 		"so every task would read as pending. Run `%s` to restore it from the log", e.TaskEvents, cmd)
