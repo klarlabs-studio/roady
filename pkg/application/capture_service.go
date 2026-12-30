@@ -163,7 +163,9 @@ type CaptureOptions struct {
 	// Via names the path the capture came through, for adoption metrics:
 	// ViaPlanImport for a plan file brought in by hand, ViaPlanImportAuto
 	// for one a hook imported when the user approved it.
-	Via string
+	Via               string
+	ProjectAssignment *ProjectAssignmentEdit
+	projectSplit      *projectAssignmentSplit
 }
 
 // Capture paths recorded as "via" on the event.
@@ -182,24 +184,25 @@ func (s *CaptureService) Capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 
 // Split breaks a task into parts and returns their ids. The parts are worked
 // out from the plan as it is under the lock, so they take over the decision,
-// priority, labels and dependencies the task has at that moment.
+// priority, labels, dependencies and project assignment it has at that moment.
 func (s *CaptureService) Split(id string, parts []string, sequential bool, opts CaptureOptions) (*CaptureResult, []string, error) {
-	var ids []string
+	split := &projectAssignmentSplit{task: id}
+	opts.projectSplit = split
 	result, err := s.captureFrom(func() (CaptureDoc, string, error) {
 		plan, err := s.repo.LoadPlan()
 		if err != nil {
 			return CaptureDoc{}, "", fmt.Errorf("load plan: %w", err)
 		}
 		var doc CaptureDoc
-		if doc, ids, err = SplitTaskDoc(plan, id, parts, sequential); err != nil {
+		if doc, split.parts, err = SplitTaskDoc(plan, id, parts, sequential); err != nil {
 			return doc, "", err
 		}
-		for i := range ids { // the parts come first, the task itself last
+		for i := range split.parts { // the parts come first, the task itself last
 			doc.Tasks[i].triage = &triageStep{partOf: id}
 		}
-		return doc, SplitNote(id, ids), nil
+		return doc, SplitNote(id, split.parts), nil
 	}, opts)
-	return result, ids, err
+	return result, split.parts, err
 }
 
 // AddPrivate adds a task to a project's private tasks and returns its id. The
@@ -330,6 +333,19 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 		}
 	}
 
+	assignments, err := s.projectAssignments(opts, prevPlan, nextPlan)
+	if err != nil {
+		return nil, err
+	}
+	if assignments != nil {
+		if err := checkProjectActor(s.audit, opts.Actor); err != nil {
+			return nil, err
+		}
+		for _, change := range assignments.tasks {
+			result.Updated = append(result.Updated, change.summary(dryRun && opts.projectSplit != nil && opts.ProjectAssignment == nil))
+		}
+	}
+
 	// Compare normalised copies: decoding applies defaults (an empty task
 	// priority reads back as medium), so an in-memory plan and its round-trip
 	// can differ without anything having changed.
@@ -341,7 +357,14 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 		if dryRun {
 			return result, nil
 		}
-		return result, markUndecided(s.repo, prevPlan) // an earlier try may have failed there
+		if assignments == nil {
+			return result, markUndecided(s.repo, prevPlan) // an earlier try may have failed there
+		}
+		if err := assignments.store.SaveProjects(assignments.catalog); err != nil {
+			return nil, err
+		}
+		result.Applied = true
+		return result, assignments.record(s, opts.Actor)
 	}
 
 	mode := policy.PlanApprovalScope
@@ -367,14 +390,20 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 		// Labels do not say that the plan still describes the work.
 		save = rw.RewritePlan
 	}
-	if err := save(nextPlan); err != nil {
+	if assignments != nil {
+		err = assignments.store.SavePlanWithProjects(nextPlan, assignments.catalog, !tracker.onlyLabels())
+	} else {
+		err = save(nextPlan)
+	}
+	if err != nil {
 		return nil, fmt.Errorf("save plan: %w", err)
 	}
+	assignmentAudit := assignments.record(s, opts.Actor)
 	// The markers of accepted tasks go once they are accepted.
 	marked := markUndecided(s.repo, nextPlan)
 	if specChanged {
 		if err := s.repo.SaveSpec(nextSpec); err != nil {
-			return nil, errors.Join(fmt.Errorf("save spec: %w", err), marked)
+			return nil, errors.Join(fmt.Errorf("save spec: %w", err), marked, assignmentAudit)
 		}
 	}
 	// The lock records the intent the plan was made from; without this every
@@ -383,11 +412,11 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 	// user does that (`roady drift accept`). Labels say nothing about intent.
 	if inStep && !tracker.onlyLabels() {
 		if err := s.repo.SaveSpecLock(nextSpec); err != nil {
-			return nil, errors.Join(fmt.Errorf("save spec lock: %w", err), marked)
+			return nil, errors.Join(fmt.Errorf("save spec lock: %w", err), marked, assignmentAudit)
 		}
 	}
 	result.Applied = true
-	return result, errors.Join(s.record(guard, guarded, nextPlan.ID, opts, tracker, result), marked)
+	return result, errors.Join(s.record(guard, guarded, nextPlan.ID, opts, tracker, result), marked, assignmentAudit)
 }
 
 // record writes what a capture changed into the audit log.

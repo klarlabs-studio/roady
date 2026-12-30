@@ -7,6 +7,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `roady status --figures --json` reports recorded task and project dates,
+  counts and pace, with reasons for unknown values.
+  [Status figures](docs/advanced.md#status-figures)
+- **Projects and milestones on the command line.** `roady project` creates
+  and lists projects, manages milestones and shows how many tasks are done
+  or started. Both add commands return a stable random id, with `--json`
+  for JSON output. Assign tasks with `roady add` or `roady edit` and filter
+  `roady task list` with `--project ID` or `--milestone ID`. A milestone id
+  on its own identifies its project. Parts of a split
+  task inherit its assignment. Private tasks cannot be assigned.
+  The first project creates `.roady/projects.json`,
+  which `roady git resolve` can merge.
+  [Project commands](docs/advanced.md#projects-and-milestones)
+
+### Changed
+
+- **Breaking change.** Select named workspaces with the new names in scripts
+  and MCP calls.
+
+  | Before | Now |
+  |---|---|
+  | `--project` / `-P` | `--workspace` / `-W` |
+  | `ROADY_PROJECT` | `ROADY_WORKSPACE` |
+  | MCP `project` | MCP `workspace` |
+
+  Unset `ROADY_PROJECT` even if it is empty. Workspaces live under
+  `.roady/projects/`. MCP schema 7.0.0.
+  [Migration notes](docs/mcp-schema-changelog.md#v700--workspaces)
+
 ## [0.33.1] - 2026-12-30
 
 ### Changed

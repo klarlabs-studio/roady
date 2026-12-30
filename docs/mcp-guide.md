@@ -88,7 +88,21 @@ every agent's prompt.
 | `roady_git` | `sync` |
 | `roady_status` | — progress and tasks; `snapshot: true` for the task ids in each lifecycle bucket |
 | `roady_query` | — project context for a question, for your model to answer |
-| `roady_init` | — a new project |
+| `roady_init` | — initialize a project or workspace |
+
+### Select a workspace
+
+Pass `workspace` on any tool call to use the plan under
+`.roady/projects/<name>/`. Pass `project_path` to choose a repository
+directory, or omit it to use the server root. With no workspace selected, the
+call uses that repository's root project.
+
+```json
+{"name":"roady_task","arguments":{"action":"list","status":"ready","workspace":"orchard"}}
+```
+
+Schema 7.0.0 refuses calls that still pass `project`.
+[Migration notes](mcp-schema-changelog.md#v700--workspaces)
 
 ### Decisions need the user
 

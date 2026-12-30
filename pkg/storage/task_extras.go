@@ -50,17 +50,13 @@ func readTaskExtras(path string) (*taskExtras, error) {
 
 func parseTaskExtras(data []byte) (*taskExtras, error) {
 	var x taskExtras
-	if err := json.Unmarshal(data, &x); err != nil {
-		return nil, fmt.Errorf("%s is not valid (after a merge that stopped, run `roady git resolve`): %w", TasksFile, err)
-	}
-	if x.Format > tasksFormat {
-		return nil, fmt.Errorf("%s has format %d and this roady reads up to %d: a newer roady wrote it, update this one", TasksFile, x.Format, tasksFormat)
-	}
-	// A field this roady does not know would be gone after its next write.
-	strict := json.NewDecoder(bytes.NewReader(data))
-	strict.DisallowUnknownFields()
-	if err := strict.Decode(&taskExtras{}); err != nil {
-		return nil, fmt.Errorf("%s: %w", TasksFile, err)
+	if err := decodeArtifact(TasksFile, data, &x, func() error {
+		if x.Format > tasksFormat {
+			return fmt.Errorf("%s has format %d and this roady reads up to %d: a newer roady wrote it, update this one", TasksFile, x.Format, tasksFormat)
+		}
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 	return &x, nil
 }
@@ -129,7 +125,7 @@ func detachTaskExtras(p *planning.Plan, stored *taskExtras) (*planning.Plan, *ta
 // encode writes one line per group, label and task, tasks in id order. Git
 // merges by line, so branches that change tasks away from each other merge.
 func (x *taskExtras) encode() ([]byte, error) {
-	var groups, labels, tasks []string
+	var groups, labels []string
 	for _, g := range x.Groups {
 		line, err := oneLine(g)
 		if err != nil {
@@ -144,19 +140,28 @@ func (x *taskExtras) encode() ([]byte, error) {
 		}
 		labels = append(labels, line)
 	}
-	for _, id := range slices.Sorted(maps.Keys(x.Tasks)) {
+	tasks, err := entryLines(x.Tasks)
+	if err != nil {
+		return nil, err
+	}
+	return fmt.Appendf(nil, "{\n  \"format\": %d,\n  \"groups\": [%s],\n  \"labels\": [%s],\n  \"tasks\": {%s}\n}\n",
+		x.Format, block(groups), block(labels), block(tasks)), nil
+}
+
+func entryLines[T any](entries map[string]T) ([]string, error) {
+	lines := make([]string, 0, len(entries))
+	for _, id := range slices.Sorted(maps.Keys(entries)) {
 		key, err := oneLine(id)
 		if err != nil {
 			return nil, err
 		}
-		value, err := oneLine(x.Tasks[id])
+		value, err := oneLine(entries[id])
 		if err != nil {
 			return nil, err
 		}
-		tasks = append(tasks, key+": "+value)
+		lines = append(lines, key+": "+value)
 	}
-	return fmt.Appendf(nil, "{\n  \"format\": %d,\n  \"groups\": [%s],\n  \"labels\": [%s],\n  \"tasks\": {%s}\n}\n",
-		x.Format, block(groups), block(labels), block(tasks)), nil
+	return lines, nil
 }
 
 // block puts each line on its own, indented; nothing for no lines.
@@ -181,26 +186,29 @@ func oneLine(v any) (string, error) {
 // differs from what is there. The returned undo puts the previous content
 // back, for when the plan it belongs to could not be written.
 func writeTaskExtras(path string, x *taskExtras, write func(string, []byte) error) (undo func() error, err error) {
-	unchanged := func() error { return nil }
 	if x == nil {
-		return unchanged, nil
+		return func() error { return nil }, nil
 	}
 	data, err := x.encode()
 	if err != nil {
 		return nil, fmt.Errorf("marshal %s: %w", TasksFile, err)
 	}
-	previous, readErr := readOwn(path)
-	if readErr != nil && !os.IsNotExist(readErr) {
-		return nil, fmt.Errorf("read %s: %w", TasksFile, readErr)
+	previous, err := readOwn(path)
+	if err != nil && !os.IsNotExist(err) {
+		return nil, fmt.Errorf("read %s: %w", TasksFile, err)
 	}
-	if readErr == nil && bytes.Equal(previous, data) {
-		return unchanged, nil
+	return replaceIfChanged(path, data, previous, write)
+}
+
+func replaceIfChanged(path string, data, previous []byte, write func(string, []byte) error) (func() error, error) {
+	if bytes.Equal(previous, data) {
+		return func() error { return nil }, nil
 	}
 	if err := write(path, data); err != nil {
-		return nil, fmt.Errorf("write %s: %w", TasksFile, err)
+		return nil, err
 	}
 	return func() error {
-		if os.IsNotExist(readErr) {
+		if previous == nil {
 			return os.Remove(path)
 		}
 		return write(path, previous)
@@ -211,4 +219,20 @@ func writeTaskExtras(path string, x *taskExtras, write func(string, []byte) erro
 func HasTaskExtras(p *planning.Plan) bool {
 	_, extras := detachTaskExtras(p, nil)
 	return extras != nil
+}
+
+// decodeArtifact reads the format first and then checks for unknown fields.
+func decodeArtifact(name string, data []byte, target any, checkFormat func() error) error {
+	if err := json.Unmarshal(data, target); err != nil {
+		return fmt.Errorf("%s is not valid (after a merge that stopped, run `roady git resolve`): %w", name, err)
+	}
+	if err := checkFormat(); err != nil {
+		return err
+	}
+	strict := json.NewDecoder(bytes.NewReader(data))
+	strict.DisallowUnknownFields()
+	if err := strict.Decode(target); err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	return nil
 }

@@ -293,7 +293,8 @@ roady move task-load-test --req perf-budget
 - **split** — each part becomes `task-<id>-<part>` in the same feature and
   takes over what the task waited for; the task now waits for its parts, so
   its dependents and its check stay where they were. `--sequential` chains
-  the parts.
+  the parts. The parts inherit any project and milestone with `roady split`.
+  Project and milestone assignments through MCP are planned for a later step.
 - **move** — re-homes a task under another requirement or feature.
 
 All four take `--dry-run` and `--json`. They only touch tasks, so under

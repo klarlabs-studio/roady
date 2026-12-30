@@ -87,7 +87,7 @@ func TestATextThatNamesAPrivateTaskChangesNothing(t *testing.T) {
 		{"ana", "", []string{"task", "verify", "task-b", "--override", "see " + id}},
 		{"ana", "", []string{"task", "accept", "task-b", "--reason", "see " + id}},
 		{id, "", []string{"task", "reopen", "task-b"}},
-		{"ana", "", []string{"init", "-P", id, "sub"}},
+		{"ana", "", []string{"init", "-W", id, "sub"}},
 		{"ana", string(plan), []string{"hook", "plan-approved"}},
 	} {
 		before := files()

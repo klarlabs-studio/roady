@@ -51,14 +51,20 @@ func (r *FilesystemRepository) RecordEvent(event domain.Event) (err error) {
 // everything else reads through LoadEvents, which deduplicates so projections
 // cannot double-count.
 func (r *FilesystemRepository) LoadEventsRaw() ([]domain.Event, error) {
-	return r.loadEvents(false)
+	return r.loadEvents(false, false)
 }
 
 func (r *FilesystemRepository) LoadEvents() ([]domain.Event, error) {
-	return r.loadEvents(true)
+	return r.loadEvents(true, false)
 }
 
-func (r *FilesystemRepository) loadEvents(dedupe bool) ([]domain.Event, error) {
+// LoadEventsStrict reports malformed lines so a read-only report does not
+// silently undercount work after a damaged or incomplete write.
+func (r *FilesystemRepository) LoadEventsStrict() ([]domain.Event, error) {
+	return r.loadEvents(true, true)
+}
+
+func (r *FilesystemRepository) loadEvents(dedupe, strict bool) ([]domain.Event, error) {
 	path, err := r.ResolvePath(EventsFile)
 	if err != nil {
 		return nil, err
@@ -72,13 +78,18 @@ func (r *FilesystemRepository) loadEvents(dedupe bool) ([]domain.Event, error) {
 		return nil, fmt.Errorf("failed to read events file: %w", err)
 	}
 
-	return ParseEvents(data, dedupe), nil
+	return parseEvents(data, dedupe, strict)
 }
 
 // ParseEvents decodes an events.jsonl body. It is shared by the working-copy
 // loader and by verification against a committed copy of the log, so both
 // read the file the same way.
 func ParseEvents(data []byte, dedupe bool) []domain.Event {
+	events, _ := parseEvents(data, dedupe, false)
+	return events
+}
+
+func parseEvents(data []byte, dedupe, strict bool) ([]domain.Event, error) {
 	// events.jsonl is append-only and merged with `merge=union` (see
 	// .gitattributes), so a merge can reproduce a line that both branches
 	// already had. Deduplicating by event ID here keeps projections —
@@ -89,13 +100,16 @@ func ParseEvents(data []byte, dedupe bool) []domain.Event {
 	var events []domain.Event
 	seen := map[string]bool{}
 	lines := bytes.Split(data, []byte("\n"))
-	for _, line := range lines {
+	for i, line := range lines {
 		if len(bytes.TrimSpace(line)) == 0 {
 			continue
 		}
 		var e domain.Event
 		if err := json.Unmarshal(line, &e); err != nil {
-			continue // Skip malformed lines
+			if strict {
+				return nil, fmt.Errorf("unmarshal event on line %d: %w", i+1, err)
+			}
+			continue
 		}
 		if dedupe && e.ID != "" {
 			if seen[e.ID] {
@@ -106,5 +120,5 @@ func ParseEvents(data []byte, dedupe bool) []domain.Event {
 		events = append(events, e)
 	}
 
-	return events
+	return events, nil
 }

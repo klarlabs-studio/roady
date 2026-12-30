@@ -42,13 +42,17 @@ func (s *AuditService) Log(action string, actor string, metadata map[string]any)
 		prevHash = events[len(events)-1].Hash
 	}
 
+	stored, err := domain.StoredMetadata(s.prov.Apply(metadata))
+	if err != nil {
+		return err
+	}
 	event := domain.Event{
 		HashAlgo:  domain.HashAlgoCurrent,
 		ID:        uuid.New().String(),
 		Timestamp: time.Now(),
 		Action:    action,
 		Actor:     actor,
-		Metadata:  s.prov.Apply(metadata),
+		Metadata:  stored,
 		PrevHash:  prevHash,
 	}
 	event.Hash = event.CalculateHash()

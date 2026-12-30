@@ -12,7 +12,7 @@ import (
 var hostOnly = map[string]bool{"setup": true, "hook": true, "mcp": true, "completion": true, "config": true, "doctor": true, "help": true}
 
 // cliOnlyForNow commands get their MCP tool in a change of their own.
-var cliOnlyForNow = map[string]bool{"import": true, "issues": true}
+var cliOnlyForNow = map[string]bool{"import": true, "issues": true, "project": true}
 
 // verbAlias maps CLI verbs to the MCP action that covers them.
 var verbAlias = map[string]map[string]string{

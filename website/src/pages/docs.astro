@@ -27,6 +27,7 @@ import Footer from '../components/Footer.astro';
           <a href="#spec-commands" class="text-violet-400 hover:text-violet-300 transition-colors">Spec Commands</a>
           <a href="#plan-commands" class="text-violet-400 hover:text-violet-300 transition-colors">Plan Commands</a>
           <a href="#task-commands" class="text-violet-400 hover:text-violet-300 transition-colors">Task Commands</a>
+          <a href="#project-commands" class="text-violet-400 hover:text-violet-300 transition-colors">Projects and Milestones</a>
           <a href="#drift-commands" class="text-violet-400 hover:text-violet-300 transition-colors">Drift</a>
           <a href="#status-commands" class="text-violet-400 hover:text-violet-300 transition-colors">Status & Audit</a>
           <a href="#integration-commands" class="text-violet-400 hover:text-violet-300 transition-colors">Git & MCP</a>
@@ -317,6 +318,26 @@ import Footer from '../components/Footer.astro';
               <code class="text-sm text-gray-300">roady task reopen [task-id]</code>
             </div>
           </div>
+        </div>
+      </section>
+
+      <section id="project-commands" class="mb-16">
+        <h2 class="text-2xl font-bold text-white mb-6">Projects and Milestones</h2>
+        <div class="glass rounded-xl p-6">
+          <p class="text-gray-400 mb-4">Projects are optional. Adding a project prints its id. List and show give ids and names. All three commands accept <code>--json</code>.</p>
+          <div class="bg-black/40 rounded-lg p-4 mb-4">
+            <code class="text-sm text-gray-300 block">roady project add "Summer release" --status planned</code>
+            <code class="text-sm text-gray-300 block">roady project edit project-37c3a9c1 --target 2027-06-02</code>
+            <code class="text-sm text-gray-300 block">roady project list</code>
+            <code class="text-sm text-gray-300 block">roady project show project-37c3a9c1 --json</code>
+          </div>
+          <p class="text-gray-400 mb-4">Adding a milestone prints its id and accepts <code>--json</code>. Use the milestone id to edit or remove it. Removing a milestone leaves its tasks in the project.</p>
+          <div class="bg-black/40 rounded-lg p-4 mb-4">
+            <code class="text-sm text-gray-300 block">roady project milestone add project-37c3a9c1 "Review" --order 1</code>
+            <code class="text-sm text-gray-300 block">roady project milestone edit milestone-b37a0001 --name "Final review"</code>
+            <code class="text-sm text-gray-300 block">roady project milestone remove milestone-b37a0001</code>
+          </div>
+          <p class="text-gray-400">Assign or filter repository tasks with <code>--project ID</code> and <code>--milestone ID</code> on <code>roady add</code>, <code>roady edit</code> and <code>roady task list</code>. A milestone id alone selects its project too. On edit, use <code>--milestone=</code> to clear the milestone or <code>--project=</code> to clear both assignments.</p>
         </div>
       </section>
 

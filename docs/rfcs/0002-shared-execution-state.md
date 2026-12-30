@@ -39,7 +39,7 @@ covered: `events.jsonl` stays in the checkout and is committed, and
 - The authoritative state lives at
   `<git-common-dir>/roady/<project-dir>/state.json`, where `<project-dir>` is
   the project's directory relative to the worktree root (`.roady`, or
-  `.roady/projects/<name>` for a sub-project). The same path in every
+  `.roady/projects/<name>` for a workspace). The same path in every
   worktree resolves to the same file; two roady projects in one repository
   stay apart.
 - The common directory is found without running git: walk up from the

@@ -4,7 +4,7 @@
 #   #144 defer a task behind a later one, with a recorded reason
 #   #149 MCP approval is bounded and falls back to the CLI
 #   #151 first-class due dates in CLI and MCP
-#   #154 --project routes every write to the selected sub-project
+#   #154 --workspace routes every write to the selected workspace
 export FIXTURE=issues
 . "$(dirname "$0")/../lib/common.sh"
 header "closed issues #144 #149 #151 #154"
@@ -97,14 +97,14 @@ echo "  events: $before -> $(wc -l <.roady/events.jsonl) (dry run + one real cap
 P=$(ws i154 git)
 cd "$P" || exit 1
 r init root >/dev/null
-r -P learning-journey init --non-interactive --template minimal >/dev/null 2>&1
+r -W learning-journey init --non-interactive --template minimal >/dev/null 2>&1
 before=$(snapshot "$P")
-r -P learning-journey goal add "Learn Go" >/dev/null
-r -P learning-journey add "Read the tour" >/dev/null
+r -W learning-journey goal add "Learn Go" >/dev/null
+r -W learning-journey add "Read the tour" >/dev/null
 after=$(snapshot "$P")
-[ "$before" = "$after" ] && record "#154" root-unchanged PASS "goal add / add with -P leave the root byte-identical" \
-  || record "#154" root-unchanged FAIL "goal add / add with -P leave the root byte-identical"
-expect "#154" sub-plan "the sub-project has the task" -- sh -c "'$ROADY' -P learning-journey task list | grep -q task-read-the-tour"
-expect "#154" sub-goal "the sub-project has the goal" -- sh -c "'$ROADY' -P learning-journey goal list | grep -q 'Learn Go'"
-expect "#154" sub-audit "the sub-project's audit log has the captures" -- grep -q plan.capture .roady/projects/learning-journey/events.jsonl
+[ "$before" = "$after" ] && record "#154" root-unchanged PASS "goal add / add with -W leave the root byte-identical" \
+  || record "#154" root-unchanged FAIL "goal add / add with -W leave the root byte-identical"
+expect "#154" sub-plan "the workspace has the task" -- sh -c "'$ROADY' -W learning-journey task list | grep -q task-read-the-tour"
+expect "#154" sub-goal "the workspace has the goal" -- sh -c "'$ROADY' -W learning-journey goal list | grep -q 'Learn Go'"
+expect "#154" sub-audit "the workspace's audit log has the captures" -- grep -q plan.capture .roady/projects/learning-journey/events.jsonl
 finish

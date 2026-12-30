@@ -53,7 +53,8 @@ Examples:
   roady status --status todo
   roady status -s in_progress,triage -p high
   roady status --ready --limit 5
-  roady status --json`,
+  roady status --json
+  roady status --figures --json --by week`,
 	RunE: runStatusCmd,
 }
 
@@ -114,12 +115,18 @@ type driftJSONOutput struct {
 }
 
 func runStatusCmd(cmd *cobra.Command, args []string) error {
+	if err := checkFiguresFlags(cmd); err != nil {
+		return err
+	}
 	if err := planning.ValidateDueFilter(statusDue); err != nil {
 		return err
 	}
 	statuses, err := planning.ParseStatusFilter(statusFilter)
 	if err != nil {
 		return err
+	}
+	if statusFigures {
+		return runStatusFigures(cmd, statuses)
 	}
 	if _, err := planning.ParseTaskPriorities(priorityFilter); err != nil {
 		return err
@@ -332,7 +339,7 @@ func outputStatusText(cmd *cobra.Command, productSpec *spec.ProductSpec, plan *p
 		fmt.Printf("\nDRIFT DETECTED: %d issues found. Run 'roady drift detect' for details.\n", driftCount)
 	}
 
-	fmt.Printf("\nAudit Trail: %s\n", auditLogPath(currentSubProject()))
+	fmt.Printf("\nAudit Trail: %s\n", auditLogPath(currentWorkspaceName()))
 	return nil
 }
 
@@ -395,13 +402,13 @@ func printStatusTasks(tasks []planning.Task, board *planning.Board, mark string)
 	}
 }
 
-// auditLogPath is where the audit log of the named project lives, relative to
+// auditLogPath is where the audit log of the named workspace lives, relative to
 // the repository root; empty names the root project.
-func auditLogPath(project string) string {
-	if project == "" {
+func auditLogPath(workspace string) string {
+	if workspace == "" {
 		return ".roady/events.jsonl"
 	}
-	return path.Join(".roady", "projects", project, "events.jsonl")
+	return path.Join(".roady", "projects", workspace, "events.jsonl")
 }
 
 // filterTasks applies all active filters to the task list
@@ -580,6 +587,7 @@ func init() {
 	statusCmd.Flags().BoolVar(&snapshotMode, "snapshot", false,
 		"Show coordinator-based project snapshot with progress and categorized task counts")
 
+	addFiguresFlags(statusCmd)
 	addPrivateFlags(statusCmd)
 	RootCmd.AddCommand(statusCmd)
 }

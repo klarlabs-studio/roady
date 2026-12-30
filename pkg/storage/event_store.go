@@ -9,6 +9,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/felixgeelhaar/roady/pkg/domain"
 	"github.com/felixgeelhaar/roady/pkg/domain/events"
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"github.com/google/uuid"
@@ -66,6 +67,10 @@ func (s *FileEventStore) Append(event *events.BaseEvent) (err error) {
 
 	// Ensure Action mirrors Type for backward compatibility
 	event.EnsureAction()
+
+	if event.Metadata, err = domain.StoredMetadata(event.Metadata); err != nil {
+		return err
+	}
 
 	// Chain to previous event
 	event.PrevHash = s.lastHash

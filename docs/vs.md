@@ -134,7 +134,7 @@ day 3 of a feature.
 
 ## Honest limitations
 
-- **Single-repo plans.** Each repo owns its `.roady/`; sub-projects
+- **Single-repo plans.** Each repo owns its `.roady/`; workspaces
   split one repo, but there is no cross-repo rollup.
 - **No real-time multi-user UI.** State syncs via git push/pull plus
   optimistic locking. `.roady/events.jsonl` union-merges and still

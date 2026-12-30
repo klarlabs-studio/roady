@@ -5,17 +5,17 @@ import "strings"
 // DependencyRef is one entry in a task's DependsOn list.
 //
 // Most dependencies point at another task in the same plan. An org-level plan
-// also needs to say "this waits on work in another sub-project", which is what
+// also needs to say "this waits on work in another workspace", which is what
 // Project carries: `@feature-auth:task-signup`.
 type DependencyRef struct {
-	// Project names the sub-project under .roady/projects/<name>/, or is
+	// Project names the workspace under .roady/projects/<name>/, or is
 	// empty for a dependency inside this plan.
 	Project string
 	// TaskID is the task depended upon.
 	TaskID string
 }
 
-// IsExternal reports whether the dependency lives in another sub-project.
+// IsExternal reports whether the dependency lives in another workspace.
 func (r DependencyRef) IsExternal() bool { return r.Project != "" }
 
 // String renders the canonical form. ParseDependencyRef round-trips it, so a
@@ -29,13 +29,13 @@ func (r DependencyRef) String() string {
 
 // ParseDependencyRef reads one DependsOn entry.
 //
-// The canonical form is `@project:task`. The sigil-less `project:task` is also
+// The canonical form is `@workspace:task`. The sigil-less `workspace:task` is also
 // accepted because it predates the sigil and is already stored in real plans —
-// rejecting it would silently reinterpret a cross-project dependency as a
+// rejecting it would silently reinterpret a dependency on another workspace as a
 // dangling local one, which reads as a broken plan rather than a format
 // change.
 //
-// Anything that does not yield both a project and a task is treated as a local
+// Anything that does not yield both a workspace and a task is treated as a local
 // task ID verbatim, so an unfamiliar shape degrades to "task not found" rather
 // than being silently split apart.
 func ParseDependencyRef(raw string) DependencyRef {
@@ -50,7 +50,7 @@ func ParseDependencyRef(raw string) DependencyRef {
 	return DependencyRef{Project: project, TaskID: task}
 }
 
-// ExternalDependencies returns the task's cross-project dependencies.
+// ExternalDependencies returns the task's dependencies on other workspaces.
 func (t Task) ExternalDependencies() []DependencyRef {
 	var refs []DependencyRef
 	for _, dep := range t.DependsOn {

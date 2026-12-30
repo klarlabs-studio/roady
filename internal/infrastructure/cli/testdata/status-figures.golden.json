@@ -1,0 +1,184 @@
+{
+  "format": 1,
+  "as_of": "2027-01-15T18:00:00+01:00",
+  "time_zone": "Europe/Berlin",
+  "commit": null,
+  "uncommitted": null,
+  "private_included": false,
+  "projects": [
+    {
+      "id": "project-37c3a9c1",
+      "name": "Release",
+      "status": "completed",
+      "start": null,
+      "target": "2027-01-10",
+      "first_started": "2027-01-05T09:12:00+01:00",
+      "completed": "2027-01-07T11:00:00+01:00",
+      "tasks": {
+        "backlog": 0,
+        "canceled": 1,
+        "done": 1,
+        "in_progress": 0,
+        "in_review": 0,
+        "todo": 1,
+        "triage": 0
+      },
+      "milestones": [
+        {
+          "id": "milestone-b37a0001",
+          "name": "Review",
+          "order": 2,
+          "status": null,
+          "start": null,
+          "target": null,
+          "first_started": "2027-01-05T09:12:00+01:00",
+          "completed": null,
+          "tasks": {
+            "backlog": 0,
+            "canceled": 1,
+            "done": 1,
+            "in_progress": 0,
+            "in_review": 0,
+            "todo": 1,
+            "triage": 0
+          }
+        }
+      ],
+      "update": null,
+      "update_age_hours": null
+    }
+  ],
+  "tasks": [
+    {
+      "id": "task-main",
+      "project": "project-37c3a9c1",
+      "milestone": "milestone-b37a0001",
+      "status": "done",
+      "created": "2027-01-04T09:00:00+01:00",
+      "started": "2027-01-05T09:12:00+01:00",
+      "done": "2027-01-06T16:42:00+01:00",
+      "depends_on": []
+    },
+    {
+      "id": "task-old",
+      "project": null,
+      "milestone": null,
+      "status": "done",
+      "created": null,
+      "started": null,
+      "done": null,
+      "depends_on": []
+    },
+    {
+      "id": "task-part",
+      "project": "project-37c3a9c1",
+      "milestone": "milestone-b37a0001",
+      "status": "todo",
+      "created": "2027-01-11T10:00:00+01:00",
+      "started": null,
+      "done": null,
+      "depends_on": [
+        "task-main"
+      ],
+      "age_hours": 104
+    },
+    {
+      "id": "task-stopped",
+      "project": "project-37c3a9c1",
+      "milestone": "milestone-b37a0001",
+      "status": "canceled",
+      "created": "2027-01-04T09:00:00+01:00",
+      "started": null,
+      "done": null,
+      "depends_on": []
+    }
+  ],
+  "period": {
+    "since": "2027-01-04",
+    "by": "week",
+    "buckets": [
+      {
+        "from": "2027-01-04",
+        "added": 1,
+        "done": 1
+      },
+      {
+        "from": "2027-01-11",
+        "added": 1,
+        "done": 0
+      }
+    ]
+  },
+  "start_to_done": {
+    "tasks": 1,
+    "median_hours": 31.5,
+    "slowest_tenth_hours": null
+  },
+  "initiatives": null,
+  "unknown": [
+    {
+      "field": "commit",
+      "reason": "no Git repository"
+    },
+    {
+      "field": "initiatives",
+      "reason": "initiative figures are not available"
+    },
+    {
+      "field": "projects.project-37c3a9c1.milestones.milestone-b37a0001.completed",
+      "reason": "milestone completion is not recorded"
+    },
+    {
+      "field": "projects.project-37c3a9c1.milestones.milestone-b37a0001.start",
+      "reason": "milestone start dates are not set"
+    },
+    {
+      "field": "projects.project-37c3a9c1.milestones.milestone-b37a0001.status",
+      "reason": "milestone status is not recorded"
+    },
+    {
+      "field": "projects.project-37c3a9c1.milestones.milestone-b37a0001.target",
+      "reason": "no date set"
+    },
+    {
+      "field": "projects.project-37c3a9c1.start",
+      "reason": "no date set"
+    },
+    {
+      "field": "projects.project-37c3a9c1.update",
+      "reason": "project updates and health are not available"
+    },
+    {
+      "field": "projects.project-37c3a9c1.update_age_hours",
+      "reason": "project updates and health are not available"
+    },
+    {
+      "field": "start_to_done.slowest_tenth_hours",
+      "reason": "1 task, needs 10"
+    },
+    {
+      "field": "tasks.task-old.created",
+      "reason": "no creation recorded in the audit log"
+    },
+    {
+      "field": "tasks.task-old.done",
+      "reason": "no current completion recorded in the audit log"
+    },
+    {
+      "field": "tasks.task-old.started",
+      "reason": "no start recorded in the audit log"
+    },
+    {
+      "field": "tasks.task-part.started",
+      "reason": "no start recorded in the audit log"
+    },
+    {
+      "field": "tasks.task-stopped.started",
+      "reason": "no start recorded in the audit log"
+    },
+    {
+      "field": "uncommitted",
+      "reason": "no Git repository"
+    }
+  ]
+}

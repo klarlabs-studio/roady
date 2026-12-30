@@ -6,6 +6,18 @@
 - **Minor** (1.x.0): New optional fields (`omitempty`), new tools, fields deprecated
 - **Major** (x.0.0): Required fields added/removed, tool signatures changed
 
+## v7.0.0 — Workspaces
+
+**Breaking change.** Replace the optional `project` argument with
+`workspace` in tool calls. A call that supplies `project` fails before the
+tool reads or writes files, even if the value is empty or null.
+
+For example, call `roady_task` with
+`{"action":"list","status":"ready","workspace":"orchard"}`. The workspace
+lives under `.roady/projects/orchard/`. Use `project_path` for the
+repository directory. With no workspace selected, calls use the root project.
+The Go SDK now expects schema major 7.
+
 ## v6.2.1 — Who acts, and merged work
 
 **Description only**: an `actor` or `agent` left out defaults to `ROADY_USER`,

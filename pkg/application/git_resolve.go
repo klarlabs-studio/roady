@@ -41,6 +41,8 @@ type ResolveResult struct {
 type mergeRepo interface {
 	ReadUnmerged() (*storage.Unmerged, error)
 	WriteMergedPlan(*planning.Plan) error
+	LoadProjects() (*planning.ProjectCatalog, error)
+	WriteMergedProjects(*planning.ProjectCatalog) error
 	Snapshot() (undo func(ownState bool) error, err error)
 	WriteMergedLog([]byte) error
 	StageMerged(names []string) error
@@ -95,6 +97,7 @@ type merge struct {
 	plan                  *planning.Plan
 	state                 *planning.ExecutionState
 	writePlan, writeState bool
+	projects              *planning.ProjectCatalog
 	// before is the state the merge started from.
 	before *planning.ExecutionState
 	result ResolveResult
@@ -156,11 +159,37 @@ func (m *merge) read() (err error) {
 		m.mergeStates()
 	}
 	m.finishedWork()
+	if err := m.mergeProjects(); err != nil {
+		return err
+	}
 	// The decisions that came with the plan need their markers.
 	if m.state != nil && m.state.MarkUndecided(m.plan) {
 		m.writeState = true
 	}
 	m.result.Resolved = m.toWrite()
+	return nil
+}
+
+func (m *merge) mergeProjects() error {
+	sides := m.un.Projects
+	if sides == nil {
+		return nil
+	}
+	c, conflicts := planning.MergeProjects(sides.Base, sides.Ours, sides.Theirs, m.prefer)
+	m.result.Conflicts = append(m.result.Conflicts, conflicts...)
+	if len(m.result.Conflicts) > 0 && m.prefer == "" {
+		return nil
+	}
+	if err := c.Check(); err != nil {
+		return fmt.Errorf("the merged %s would not hold: %w; settle it on one of the branches and merge again", storage.ProjectsFile, err)
+	}
+	if !m.stoppedOn(storage.ProjectsFile) {
+		there, err := m.repo.LoadProjects()
+		if err == nil && sameJSON(there, c) {
+			return nil
+		}
+	}
+	m.projects = c
 	return nil
 }
 
@@ -175,6 +204,9 @@ func (m *merge) toWrite() []string {
 	}
 	if m.writeState && m.state != nil {
 		names = append(names, storage.StateFile)
+	}
+	if m.projects != nil {
+		names = append(names, storage.ProjectsFile)
 	}
 	slices.Sort(names)
 	return slices.Compact(names)
@@ -299,6 +331,12 @@ func (m *merge) writeFiles() error {
 			return fmt.Errorf("write the plan: %w", err)
 		}
 		written = append(written, storage.PlanFile, storage.TasksFile)
+	}
+	if m.projects != nil {
+		if err := m.repo.WriteMergedProjects(m.projects); err != nil {
+			return fmt.Errorf("write %s: %w", storage.ProjectsFile, err)
+		}
+		written = append(written, storage.ProjectsFile)
 	}
 	if len(written) == 0 {
 		return nil

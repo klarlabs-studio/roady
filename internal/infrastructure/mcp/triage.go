@@ -10,23 +10,24 @@ import (
 
 // TriageArgs is `roady triage <action>`.
 type TriageArgs struct {
-	Action   string   `json:"action,omitempty" jsonschema:"description=list (default: tasks waiting for a decision, oldest first, with what each still needs)|accept (to Todo; needs a priority and a label of the group Type)|decline (with a reason)|snooze (hide until a day or a change)"`
-	TaskID   string   `json:"task_id,omitempty" jsonschema:"description=The task (all actions but list)"`
-	Priority string   `json:"priority,omitempty" jsonschema:"description=accept: low, medium or high, when the task has none yet"`
-	Labels   []string `json:"labels,omitempty" jsonschema:"description=accept: labels to add, e.g. bug"`
-	Backlog  bool     `json:"backlog,omitempty" jsonschema:"description=accept: to the backlog instead of Todo"`
-	Reason   string   `json:"reason,omitempty" jsonschema:"description=decline: why"`
-	Until    string   `json:"until,omitempty" jsonschema:"description=snooze: YYYY-MM-DD"`
-	Snoozed  bool     `json:"snoozed,omitempty" jsonschema:"description=list: snoozed tasks too"`
-	Limit    int      `json:"limit,omitempty" jsonschema:"description=list: at most this many tasks (default 50, at most 200)"`
-	Offset   int      `json:"offset,omitempty" jsonschema:"description=list: tasks to skip, for the next page"`
-	Detail   bool     `json:"detail,omitempty" jsonschema:"description=list: with each task's full description"`
-	Agent    string   `json:"agent,omitempty" jsonschema:"description=Who decides; recorded on the task and in the audit trail"`
-	scope
+	Action      string   `json:"action,omitempty" jsonschema:"description=list (default: tasks waiting for a decision, oldest first, with what each still needs)|accept (to Todo; needs a priority and a label of the group Type)|decline (with a reason)|snooze (hide until a day or a change)"`
+	TaskID      string   `json:"task_id,omitempty" jsonschema:"description=The task (all actions but list)"`
+	Priority    string   `json:"priority,omitempty" jsonschema:"description=accept: low, medium or high, when the task has none yet"`
+	Labels      []string `json:"labels,omitempty" jsonschema:"description=accept: labels to add, e.g. bug"`
+	Backlog     bool     `json:"backlog,omitempty" jsonschema:"description=accept: to the backlog instead of Todo"`
+	Reason      string   `json:"reason,omitempty" jsonschema:"description=decline: why"`
+	Until       string   `json:"until,omitempty" jsonschema:"description=snooze: YYYY-MM-DD"`
+	Snoozed     bool     `json:"snoozed,omitempty" jsonschema:"description=list: snoozed tasks too"`
+	Limit       int      `json:"limit,omitempty" jsonschema:"description=list: at most this many tasks (default 50, at most 200)"`
+	Offset      int      `json:"offset,omitempty" jsonschema:"description=list: tasks to skip, for the next page"`
+	Detail      bool     `json:"detail,omitempty" jsonschema:"description=list: with each task's full description"`
+	Agent       string   `json:"agent,omitempty" jsonschema:"description=Who decides; recorded on the task and in the audit trail"`
+	ProjectPath string   `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
+	Workspace   string   `json:"workspace,omitempty" jsonschema:"description=Workspace in .roady/projects (default: root)"`
 }
 
 func (s *Server) handleTriage(_ context.Context, a TriageArgs) (any, error) {
-	ws, err := s.servicesForPath(a.ProjectPath, a.Project)
+	ws, err := s.servicesForPath(a.ProjectPath, a.Workspace)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}

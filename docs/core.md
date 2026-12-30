@@ -244,7 +244,20 @@ Command groups:
 - `roady spec *`: `import`, `validate/lint`, `explain`.
 - `roady plan *`: `generate`, `approve`, `reject`, `prune`.
 - `roady drift *`: `detect`, `explain`.
+- `roady project add NAME --status STATUS [--json]`, `roady project edit ID`,
+  `roady project list` and `roady project show ID` manage projects.
+- `roady project milestone add PROJECT-ID NAME [--json]`,
+  `roady project milestone edit ID` and `roady project milestone remove ID`
+  manage milestones. Both add commands return the generated id.
+- `roady add`, `roady edit` and `roady task list` take `--project ID` and
+  `--milestone ID`. A milestone id works on its own. Use `--workspace NAME`
+  to select a workspace.
+  [Project commands](advanced.md#projects-and-milestones)
 - `roady status`: High-level summary.
+- `roady status --figures --json` reports recorded dates, task counts and
+  pace. Use `--project ID`, `--label` and `--status` to filter and
+  `--since YYYY-MM-DD --by day|week` to set the period.
+  [Status figures](advanced.md#status-figures)
 
 Flags:
 - `--validate`: Strict check.

@@ -94,7 +94,8 @@ func ordinary(path string) error {
 	return nil
 }
 
-// projectFiles are the files of a project in its folder.
+// projectFiles are checked when opening the workspace. The optional project
+// catalog is checked when an operation uses it.
 var projectFiles = []string{SpecFile, SpecLockFile, PlanFile, TasksFile, StateFile, PolicyFile, EventsFile}
 
 // CheckFiles refuses a project with anything but ordinary files. Whoever opens
