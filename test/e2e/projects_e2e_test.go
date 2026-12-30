@@ -72,10 +72,10 @@ func TestProjectCommands(t *testing.T) {
 	review := c.addMilestoneID(summer, "Review", "--order", "2")
 	c.roady("project", "milestone", "edit", review, "--name", "Final review", "--target", "2027-05-01")
 	planFile := filepath.Join(c.dir, ".roady", "plan.json")
-	before := workspaceFiles(t, c.dir)[planFile]
+	before := checkoutFiles(t, c.dir)[planFile]
 	c.roady("edit", "base-one", "--project", summer, "--milestone", review)
 	c.roady("edit", "base-two", "--project="+summer)
-	if workspaceFiles(t, c.dir)[planFile] != before {
+	if checkoutFiles(t, c.dir)[planFile] != before {
 		t.Fatal("assigning tasks changed the plan")
 	}
 	c.roady("add", "Extra notes", "--id", "extra", "--project", summer, "--milestone", review)
@@ -196,19 +196,18 @@ func TestProjectRefusalsLeaveFilesAlone(t *testing.T) {
 	summer := c.addProjectID("Summer", "--status", "Planned")
 	autumn := c.addProjectID("Autumn", "--status", "Backlog")
 	review := c.addMilestoneID(autumn, "Review")
-	workspace := filepath.Join(c.dir, ".roady", "projects", "garden")
-	if err := os.MkdirAll(workspace, 0o700); err != nil {
+	separate := filepath.Join(c.dir, ".roady", "projects", "garden")
+	if err := os.MkdirAll(separate, 0o700); err != nil {
 		t.Fatal(err)
 	}
 	garden := c.addProjectID("Garden", "--status", "Backlog")
 	c.roady("edit", "base-two", "--project", garden)
-	c.roady("--workspace", "summer", "init", "Summer")
 	private := c.roady("add", "Personal note", "--private")
 	privateID := regexp.MustCompile(`private-[0-9a-f]{8}`).FindString(private)
 	if privateID == "" {
 		t.Fatal(private)
 	}
-	before := workspaceFiles(t, c.dir)
+	before := checkoutFiles(t, c.dir)
 	for _, tt := range []struct {
 		args []string
 		want string
@@ -222,22 +221,22 @@ func TestProjectRefusalsLeaveFilesAlone(t *testing.T) {
 		{[]string{"add", "Private task", "--private", "--project", summer}, "private task"},
 		{[]string{"edit", privateID, "--project", summer}, "private task"},
 		{[]string{"project", "edit", summer, "--description", privateID}, "private task"},
-		{[]string{"add", "Wrong place", "--project", "garden"}, "--workspace"},
-		{[]string{"edit", "base-one", "--project", "garden"}, "--workspace"},
-		{[]string{"task", "list", "--project", "garden"}, "--workspace"},
-		{[]string{"project", "show", "garden"}, "--workspace"},
-		{[]string{"status", "--project", summer}, "--workspace"},
+		{[]string{"add", "Wrong place", "--project", "garden"}, "roady project adopt"},
+		{[]string{"edit", "base-one", "--project", "garden"}, "roady project adopt"},
+		{[]string{"task", "list", "--project", "garden"}, "roady project adopt"},
+		{[]string{"project", "show", "garden"}, "invalid project id"},
+		{[]string{"status", "--project", summer}, "roady project adopt"},
 	} {
 		out, err := c.run(builtRoady, tt.args...)
 		if err == nil || !strings.Contains(out, tt.want) {
 			t.Errorf("%v: want refusal with %q, got %v\n%s", tt.args, tt.want, err, out)
 		}
-		if !maps.Equal(before, workspaceFiles(t, c.dir)) {
+		if !maps.Equal(before, checkoutFiles(t, c.dir)) {
 			t.Fatalf("%v changed files on refusal", tt.args)
 		}
 	}
 	c.roady("edit", "base-one", "--title", "Changed", "--project", summer, "--dry-run")
-	if !maps.Equal(before, workspaceFiles(t, c.dir)) {
+	if !maps.Equal(before, checkoutFiles(t, c.dir)) {
 		t.Fatal("dry run wrote files")
 	}
 }
@@ -338,11 +337,11 @@ func TestResolveCompetingProjectAssignments(t *testing.T) {
 	c.roady("edit", "base-one", "--project", winter)
 	c.commit("winter")
 	c.stops("merge", "topic")
-	before := workspaceFiles(t, c.dir)
+	before := checkoutFiles(t, c.dir)
 	if out, err := c.run(builtRoady, "git", "resolve"); err == nil || !strings.Contains(out, "base-one") || !strings.Contains(out, "assignment") {
 		t.Errorf("want assignment conflict, got %v\n%s", err, out)
 	}
-	if !maps.Equal(before, workspaceFiles(t, c.dir)) {
+	if !maps.Equal(before, checkoutFiles(t, c.dir)) {
 		t.Fatal("unsettled resolve changed files")
 	}
 	c.roady("git", "resolve", "--prefer", "theirs")
@@ -358,12 +357,12 @@ func TestUnknownProjectFieldRefusesTaskEdit(t *testing.T) {
 	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	before := workspaceFiles(t, c.dir)
+	before := checkoutFiles(t, c.dir)
 	if out, err := c.run(builtRoady, "edit", "base-one", "--title", "Changed", "--project", "project-abcdef01"); err == nil ||
 		!strings.Contains(out, "projects.json") || !strings.Contains(out, `unknown field "health"`) {
 		t.Errorf("want refusal of unknown field, got %v\n%s", err, out)
 	}
-	if !maps.Equal(before, workspaceFiles(t, c.dir)) {
+	if !maps.Equal(before, checkoutFiles(t, c.dir)) {
 		t.Fatal("refusal changed files")
 	}
 }
@@ -399,7 +398,7 @@ func TestPlainTaskListDoesNotReadProjects(t *testing.T) {
 
 func TestProjectAddGuidanceAndHelp(t *testing.T) {
 	c := newCheckout(t)
-	before := workspaceFiles(t, c.dir)
+	before := checkoutFiles(t, c.dir)
 	for _, tt := range []struct {
 		args []string
 		want string
@@ -413,7 +412,7 @@ func TestProjectAddGuidanceAndHelp(t *testing.T) {
 			t.Errorf("%v: want %q, got %v\n%s", tt.args, tt.want, err, out)
 		}
 	}
-	if !maps.Equal(before, workspaceFiles(t, c.dir)) {
+	if !maps.Equal(before, checkoutFiles(t, c.dir)) {
 		t.Fatal("refusal changed files")
 	}
 	for _, tt := range []struct {
@@ -437,12 +436,12 @@ func TestSplitProjectTask(t *testing.T) {
 	summer := c.addProjectID("Summer", "--status", "planned")
 	review := c.addMilestoneID(summer, "Review")
 	c.roady("edit", "base-one", "--project", summer, "--milestone", review)
-	before := workspaceFiles(t, c.dir)
+	before := checkoutFiles(t, c.dir)
 	if out := c.roady("split", "base-one", "Draft", "Proof", "--dry-run"); !strings.Contains(out, "assignment:task-base-one-draft (project "+summer+", milestone "+review+")") ||
 		!strings.Contains(out, "assignment:task-base-one-proof (project "+summer+", milestone "+review+")") {
 		t.Errorf("dry run should show the parts' assignments:\n%s", out)
 	}
-	if !maps.Equal(before, workspaceFiles(t, c.dir)) {
+	if !maps.Equal(before, checkoutFiles(t, c.dir)) {
 		t.Fatal("dry run changed files")
 	}
 	c.roady("split", "base-one", "Draft", "Proof")
@@ -453,8 +452,8 @@ func TestSplitProjectTask(t *testing.T) {
 		t.Errorf("finished part should count in progress:\n%s", out)
 	}
 	path := filepath.Join(c.dir, ".roady", "projects.json")
-	want := workspaceFiles(t, c.dir)[path]
-	if out := c.roady("split", "base-two", "Draw", "Paint"); strings.Contains(out, "assignment:") || workspaceFiles(t, c.dir)[path] != want {
+	want := checkoutFiles(t, c.dir)[path]
+	if out := c.roady("split", "base-two", "Draw", "Paint"); strings.Contains(out, "assignment:") || checkoutFiles(t, c.dir)[path] != want {
 		t.Errorf("unassigned split changed the catalog:\n%s", out)
 	}
 }
@@ -473,17 +472,17 @@ func TestCapturePrerequisitesLeavesThemUnassigned(t *testing.T) {
 			{"id": "proof", "title": "Proof"},
 		},
 	}
-	before := workspaceFiles(t, c.dir)
+	before := checkoutFiles(t, c.dir)
 	args["dry_run"] = true
-	if out := workspaceMCPCall(t, peer, "roady_capture", args); out.IsError ||
+	if out := callMCPTool(t, peer, "roady_capture", args); out.IsError ||
 		strings.Contains(out.Text(), "assignment:") {
 		t.Errorf("dry run should preview only task changes:\n%s", out.Text())
 	}
-	if !maps.Equal(before, workspaceFiles(t, c.dir)) {
+	if !maps.Equal(before, checkoutFiles(t, c.dir)) {
 		t.Fatal("MCP dry run changed files")
 	}
 	delete(args, "dry_run")
-	if out := workspaceMCPCall(t, peer, "roady_capture", args); out.IsError ||
+	if out := callMCPTool(t, peer, "roady_capture", args); out.IsError ||
 		!strings.Contains(out.Text(), `"applied":true`) || strings.Contains(out.Text(), "assignment:") {
 		t.Errorf("capture should save only task changes:\n%s", out.Text())
 	}
@@ -494,7 +493,7 @@ func TestCapturePrerequisitesLeavesThemUnassigned(t *testing.T) {
 		strings.Contains(out, "draft") || strings.Contains(out, "proof") {
 		t.Errorf("only the original task should belong to the milestone:\n%s", out)
 	}
-	files := workspaceFiles(t, c.dir)
+	files := checkoutFiles(t, c.dir)
 	path := filepath.Join(c.dir, ".roady", "projects.json")
 	if files[path] != before[path] {
 		t.Error("adding prerequisites changed projects.json")
@@ -508,7 +507,7 @@ func TestCapturePrerequisitesLeavesThemUnassigned(t *testing.T) {
 func assertSplitAssignments(t *testing.T, c checkout, summer, review string, ids []string) {
 	t.Helper()
 	list := c.roady("task", "list", "--project", summer, "--milestone", review)
-	files := workspaceFiles(t, c.dir)
+	files := checkoutFiles(t, c.dir)
 	log := files[filepath.Join(c.dir, ".roady", "events.jsonl")]
 	for _, id := range ids {
 		if !strings.Contains(list, " "+id+" ") {
@@ -541,11 +540,11 @@ func TestSplitWithoutAssignmentAndRefusePrivateSplit(t *testing.T) {
 	if id == "" {
 		t.Fatal(private)
 	}
-	before := workspaceFiles(t, c.dir)
+	before := checkoutFiles(t, c.dir)
 	if out, err := c.run(builtRoady, "split", id, "Draft", "Proof"); err == nil || !strings.Contains(out, "a private task cannot be split") {
 		t.Errorf("private split should be refused: %v\n%s", err, out)
 	}
-	if !maps.Equal(before, workspaceFiles(t, c.dir)) {
-		t.Fatal("private split changed workspace files")
+	if !maps.Equal(before, checkoutFiles(t, c.dir)) {
+		t.Fatal("private split changed repository files")
 	}
 }

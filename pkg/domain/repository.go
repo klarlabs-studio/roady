@@ -10,7 +10,7 @@ import (
 // This is a composed interface that embeds all domain-specific repositories for backward compatibility.
 // New code should depend on the specific sub-interfaces they need.
 type Repository interface {
-	// Workspace lifecycle
+	// Repository lifecycle
 	Initialize() error
 	IsInitialized() bool
 

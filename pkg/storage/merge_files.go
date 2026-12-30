@@ -347,7 +347,7 @@ func (r *FilesystemRepository) stagesOf(which string) (map[string][3]string, err
 		meta, path, ok := strings.Cut(entry, "\t")
 		fields := strings.Fields(meta) // mode, blob, stage
 		if !ok || len(fields) != 3 || filepath.Dir(filepath.FromSlash(path)) != base {
-			continue // a workspace resolves its own files
+			continue // only resolve the files of the repository plan
 		}
 		name := filepath.Base(path)
 		s := stages[name]

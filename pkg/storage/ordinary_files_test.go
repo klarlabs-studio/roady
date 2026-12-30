@@ -86,7 +86,7 @@ func TestProjectCatalogChecksItsOwnFile(t *testing.T) {
 	}
 	link(t, r, ProjectsFile)
 	if err := r.CheckFiles(); err != nil {
-		t.Errorf("opening the workspace should not check the catalog: %v", err)
+		t.Errorf("opening the plan store should not check the catalog: %v", err)
 	}
 	_, loadErr := r.LoadProjects()
 	for _, err := range []error{loadErr, r.SaveProjects(catalog)} {

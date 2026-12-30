@@ -6,11 +6,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
 	"time"
 
-	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"github.com/felixgeelhaar/roady/pkg/domain/spec"
 	"go.klarlabs.de/fortify/retry"
 	"gopkg.in/yaml.v3"
@@ -29,36 +27,10 @@ const PolicyFile = "policy.yaml"
 const StateFile = "state.json"
 const EventsFile = "events.jsonl"
 
-// workspaceNamePattern restricts workspace names to a safe, lowercase, slug-like form.
-// Names must start with [a-z0-9] and may contain [a-z0-9._-]. Max 64 chars.
-// The literal "projects" is reserved because it is the parent directory name.
-var workspaceNamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,63}$`)
-
-// ValidateProjectName returns nil if name is a valid workspace identifier.
-// Empty name is valid and refers to the root project.
-func ValidateProjectName(name string) error {
-	if name == "" {
-		return nil
-	}
-	if name == "." || name == ".." {
-		return fmt.Errorf("invalid workspace name: %q", name)
-	}
-	if name == ProjectsDir {
-		return fmt.Errorf("workspace name %q is reserved", name)
-	}
-	if strings.ContainsAny(name, "/\\") {
-		return fmt.Errorf("workspace name must not contain path separators: %q", name)
-	}
-	if !workspaceNamePattern.MatchString(name) {
-		return fmt.Errorf("workspace name must match %s: %q", workspaceNamePattern, name)
-	}
-	return nil
-}
-
 type FilesystemRepository struct {
-	root          string
-	workspaceName string // empty = root project; otherwise stored under .roady/projects/<name>/
-	retryConfig   retry.Config
+	root        string
+	adoptionDir string // used to read a separate plan during adoption
+	retryConfig retry.Config
 
 	// For the private tasks of a project (private_store.go): where they are,
 	// and the repository they belong to.
@@ -66,8 +38,7 @@ type FilesystemRepository struct {
 	publicRepo *FilesystemRepository
 }
 
-// NewFilesystemRepository returns a repository scoped to the root project
-// (<root>/.roady/). Equivalent to NewFilesystemRepositoryForProject(root, "").
+// NewFilesystemRepository opens the repository plan at <root>/.roady/.
 func NewFilesystemRepository(root string) *FilesystemRepository {
 	return &FilesystemRepository{
 		root: root,
@@ -79,54 +50,24 @@ func NewFilesystemRepository(root string) *FilesystemRepository {
 	}
 }
 
-// NewFilesystemRepositoryForProject returns a repository scoped to a named
-// workspace at <root>/.roady/projects/<name>/. When name is empty,
-// behaves like NewFilesystemRepository. Returns an error if the workspace name
-// is invalid.
-func NewFilesystemRepositoryForProject(root, name string) (*FilesystemRepository, error) {
-	if err := ValidateProjectName(name); err != nil {
-		return nil, err
-	}
-	r := NewFilesystemRepository(root)
-	r.workspaceName = name
-	return r, nil
-}
-
-// Root returns the workspace root directory.
+// Root returns the repository directory.
 func (r *FilesystemRepository) Root() string {
 	return r.root
 }
 
-// SubProject returns the workspace name this repository is scoped to,
-// or "" if it is scoped to the root project.
-func (r *FilesystemRepository) SubProject() string {
-	return r.workspaceName
-}
-
-// IsSubProject reports whether this repository is scoped to a named
-// workspace rather than the root project.
-func (r *FilesystemRepository) IsSubProject() bool {
-	return r.workspaceName != ""
-}
-
-// ProjectBase returns the directory that contains this project's files.
-// For the root project that is <root>/.roady. For a workspace it is
-// <root>/.roady/projects/<name>. These folders may be links: that is how a plan
-// is kept outside the repository. Only the files in them may not.
+// ProjectBase is the directory that holds the plan files. The directory
+// may be a symlink so the plan can live outside the repository.
 func (r *FilesystemRepository) ProjectBase() string {
 	if r.IsPrivate() {
 		return r.privateDir
 	}
-	base := filepath.Join(r.root, RoadyDir)
-	if r.workspaceName == "" {
-		return base
+	if r.adoptionDir != "" {
+		return r.adoptionDir
 	}
-	return filepath.Join(base, ProjectsDir, r.workspaceName)
+	return filepath.Join(r.root, RoadyDir)
 }
 
-// ResolvePath ensures the path is within this project's directory and prevents
-// traversal. For root projects the base is <root>/.roady; for workspaces it
-// is <root>/.roady/projects/<name>. Only direct children are allowed.
+// ResolvePath allows only direct children of the plan directory.
 func (r *FilesystemRepository) ResolvePath(filename string) (string, error) {
 	if filename == "" {
 		return "", fmt.Errorf("filename cannot be empty")
@@ -148,11 +89,6 @@ func (r *FilesystemRepository) Initialize() error {
 	path := r.ProjectBase()
 	_, statErr := os.Stat(path)
 	fresh := os.IsNotExist(statErr)
-	if fresh {
-		if err := planning.RefusePrivate("the workspace name", []byte(r.workspaceName)); err != nil {
-			return err
-		}
-	}
 	// G301: Use 0700 for directories
 	if err := os.MkdirAll(path, 0700); err != nil {
 		return fmt.Errorf("failed to create project directory: %w", err)

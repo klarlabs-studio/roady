@@ -12,6 +12,10 @@ import (
 // RoadyRevision reports the checkout's HEAD and whether .roady has changes.
 // A checkout without a commit has a nil head. Outside git both values are nil.
 func (r *FilesystemRepository) RoadyRevision(ctx context.Context) (head *string, dirty *bool, err error) {
+	return r.roadyRevision(ctx)
+}
+
+func (r *FilesystemRepository) roadyRevision(ctx context.Context, exclude ...string) (head *string, dirty *bool, err error) {
 	_, top, ok := gitCommonDir(r.root)
 	if !ok {
 		return nil, nil, nil
@@ -36,7 +40,11 @@ func (r *FilesystemRepository) RoadyRevision(ctx context.Context) (head *string,
 		return nil, nil, fmt.Errorf("read HEAD: %w", err)
 	}
 
-	out, err = git("status", "--porcelain=v1", "--untracked-files=all", "--ignore-submodules=dirty", "--", RoadyDir)
+	args := []string{"status", "--porcelain=v1", "--untracked-files=all", "--ignore-submodules=dirty", "--", RoadyDir}
+	for _, path := range exclude {
+		args = append(args, ":(top,literal,exclude)"+path)
+	}
+	out, err = git(args...)
 	if err != nil {
 		return nil, nil, fmt.Errorf("read .roady changes: %w", err)
 	}

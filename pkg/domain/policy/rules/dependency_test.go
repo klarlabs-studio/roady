@@ -33,11 +33,10 @@ func TestDependencyRuleDetectsViolation(t *testing.T) {
 	}
 }
 
-// A verified dependency is complete; so is one in another project, which
-// this project's state cannot speak for.
-func TestDependencyRuleAcceptsVerifiedAndExternal(t *testing.T) {
+// A verified dependency satisfies the dependency rule.
+func TestDependencyRuleAcceptsVerified(t *testing.T) {
 	plan := &planning.Plan{Tasks: []planning.Task{
-		{ID: "a"}, {ID: "b", DependsOn: []string{"a", "@other:x"}},
+		{ID: "a"}, {ID: "b", DependsOn: []string{"a"}},
 	}}
 	state := planning.NewExecutionState("p")
 	state.SetTaskStatus("a", planning.StatusVerified)

@@ -94,7 +94,7 @@ func ordinary(path string) error {
 	return nil
 }
 
-// projectFiles are checked when opening the workspace. The optional project
+// projectFiles are checked when opening the plan store. The optional project
 // catalog is checked when an operation uses it.
 var projectFiles = []string{SpecFile, SpecLockFile, PlanFile, TasksFile, StateFile, PolicyFile, EventsFile}
 

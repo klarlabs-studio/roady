@@ -14,7 +14,7 @@ import (
 // TestMCPServicesHappyPath tests MCP services end-to-end through direct service calls.
 // This validates that the same services used by MCP tools work correctly.
 func TestMCPServicesHappyPath(t *testing.T) {
-	// Setup temp workspace
+	// Set up a temporary checkout
 	tempDir, err := os.MkdirTemp("", "roady-mcp-e2e-*")
 	if err != nil {
 		t.Fatal(err)

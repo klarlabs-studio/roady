@@ -152,5 +152,5 @@ func (r *FilesystemRepository) missingStateError(taskEvents int) error {
 	if taskEvents == 0 {
 		return nil
 	}
-	return &planning.StateMissingError{TaskEvents: taskEvents, Project: r.SubProject()}
+	return &planning.StateMissingError{TaskEvents: taskEvents}
 }

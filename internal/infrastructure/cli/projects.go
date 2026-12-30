@@ -276,7 +276,7 @@ func init() {
 	projectCmd := &cobra.Command{Use: "project", Short: "Group tasks into projects and milestones"}
 	milestoneCmd := &cobra.Command{Use: "milestone", Short: "Manage a project's milestones"}
 	milestoneCmd.AddCommand(newMilestoneChangeCmd(true), newMilestoneChangeCmd(false), removeMilestoneCmd)
-	projectCmd.AddCommand(newProjectChangeCmd(true), newProjectChangeCmd(false), projectListCmd, projectShowCmd, milestoneCmd)
+	projectCmd.AddCommand(newProjectChangeCmd(true), newProjectChangeCmd(false), projectListCmd, projectShowCmd, newProjectAdoptCmd(), milestoneCmd)
 	for _, cmd := range []*cobra.Command{projectListCmd, projectShowCmd} {
 		cmd.Flags().Bool("json", false, "Print the result as JSON")
 	}

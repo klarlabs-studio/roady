@@ -207,7 +207,8 @@ func (p *Plan) CheckMerged() error {
 		has[t.ID] = true
 	}
 	for _, t := range p.Tasks {
-		for _, dep := range t.LocalDependencies() {
+		for _, raw := range t.DependsOn {
+			dep := strings.TrimSpace(raw)
 			if !has[dep] {
 				return fmt.Errorf("%s depends on %s, which is not in the plan", t.ID, dep)
 			}

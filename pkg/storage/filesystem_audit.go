@@ -51,7 +51,7 @@ func (r *FilesystemRepository) RecordEvent(event domain.Event) (err error) {
 // everything else reads through LoadEvents, which deduplicates so projections
 // cannot double-count.
 func (r *FilesystemRepository) LoadEventsRaw() ([]domain.Event, error) {
-	return r.loadEvents(false, false)
+	return r.loadEvents(false, true)
 }
 
 func (r *FilesystemRepository) LoadEvents() ([]domain.Event, error) {
@@ -78,18 +78,25 @@ func (r *FilesystemRepository) loadEvents(dedupe, strict bool) ([]domain.Event, 
 		return nil, fmt.Errorf("failed to read events file: %w", err)
 	}
 
-	return parseEvents(data, dedupe, strict)
+	events, ledgers, err := readAdoptedLog(data, dedupe, strict)
+	if err != nil {
+		return nil, err
+	}
+	if dedupe && len(ledgers) > 0 {
+		projectAdoptedEvents(events, ledgers)
+	}
+	return events, nil
 }
 
 // ParseEvents decodes an events.jsonl body. It is shared by the working-copy
 // loader and by verification against a committed copy of the log, so both
 // read the file the same way.
 func ParseEvents(data []byte, dedupe bool) []domain.Event {
-	events, _ := parseEvents(data, dedupe, false)
+	events, _ := parseEvents(data, dedupe, false, nil)
 	return events
 }
 
-func parseEvents(data []byte, dedupe, strict bool) ([]domain.Event, error) {
+func parseEvents(data []byte, dedupe, strict bool, unhashed map[string]string) ([]domain.Event, error) {
 	// events.jsonl is append-only and merged with `merge=union` (see
 	// .gitattributes), so a merge can reproduce a line that both branches
 	// already had. Deduplicating by event ID here keeps projections —
@@ -116,6 +123,9 @@ func parseEvents(data []byte, dedupe, strict bool) ([]domain.Event, error) {
 				continue
 			}
 			seen[e.ID] = true
+		}
+		if unhashed != nil && e.ID != "" && e.Hash == "" {
+			unhashed[e.ID] = unhashedAdoptionProof(line)
 		}
 		events = append(events, e)
 	}

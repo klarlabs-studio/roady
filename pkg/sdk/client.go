@@ -200,7 +200,7 @@ func (c *Client) QueryProject(ctx context.Context, question string) (string, err
 
 // --- Messaging ---
 
-// --- Workspace Sync ---
+// --- Repository Sync ---
 
 // --- Smart Decompose ---
 

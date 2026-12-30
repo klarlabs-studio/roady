@@ -127,7 +127,7 @@ func TestClonesOfOneRemoteShareTheirPrivateTasks(t *testing.T) {
 	}
 }
 
-func TestWorktreesAndSubProjects(t *testing.T) {
+func TestWorktreesSharePrivateTasks(t *testing.T) {
 	dataDir(t)
 	repo := clone(t, "")
 	addPrivate(t, repo, privateID)
@@ -136,21 +136,6 @@ func TestWorktreesAndSubProjects(t *testing.T) {
 	git(t, repo.Root(), "worktree", "add", "-q", tree)
 	if got := sees(t, storage.NewFilesystemRepository(tree)); got != privateID {
 		t.Errorf("a worktree sees %q", got)
-	}
-	sub, err := storage.NewFilesystemRepositoryForProject(repo.Root(), "docs")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := sees(t, sub); got != "" {
-		t.Errorf("a sub-project sees %q of the main one", got)
-	}
-	shared := clone(t, "git@github.com:Acme/app.git")
-	addPrivate(t, shared, "private-00000001")
-	if sub, err = storage.NewFilesystemRepositoryForProject(shared.Root(), "docs"); err != nil {
-		t.Fatal(err)
-	}
-	if got := sees(t, sub); got != "" {
-		t.Errorf("a sub-project sees %q through the remote", got)
 	}
 	// Moved on disk, a repository without a remote is still the same.
 	moved := filepath.Join(t.TempDir(), "moved")
@@ -497,27 +482,6 @@ func TestAPointerThatCannotBeReadIsReported(t *testing.T) {
 		if _, err := storage.CreatePrivate(repo); err == nil {
 			t.Errorf("%s: created", name)
 		}
-	}
-}
-
-func TestAPointerCountsForItsOwnProjectOnly(t *testing.T) {
-	dataDir(t)
-	repo := clone(t, "")
-	addPrivate(t, repo, privateID)
-	sub, err := storage.NewFilesystemRepositoryForProject(repo.Root(), "docs")
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw, err := os.ReadFile(pointerOf(repo, ".roady")) // #nosec G304 -- test directory
-	if err != nil {
-		t.Fatal(err)
-	}
-	path := pointerOf(repo, ".roady/projects/docs")
-	if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o700), os.WriteFile(path, raw, 0o600)); err != nil {
-		t.Fatal(err)
-	}
-	if got := sees(t, sub); got != "" {
-		t.Errorf("the sub-project sees %q", got)
 	}
 }
 
