@@ -66,10 +66,9 @@ roady capture --dry-run < plan.yaml
   spec rules, dependencies that exist, no cycles, valid priorities and checks.
   If anything fails, nothing is written, and every rejection is reported with
   its item and reason. The CLI exits non-zero.
-- **Sending it again.** Goals, decisions, features, requirements and their
-  tasks are found by their ids, so they are not written twice. Other new tasks
-  are added again, because their names held in the first call only: to change
-  one, use the id from the first answer.
+- **Idempotent.** Sending the same document again writes nothing, records no
+  event, and leaves the plan's approval as it was. See
+  [sending a task again](#sending-a-task-again).
 - **Unknown keys are refused**, so a misspelt field is an error rather than
   silently dropped.
 
@@ -294,12 +293,31 @@ Once a task has such a record, earlier releases from 0.32.0 on refuse the
 project rather than add the task a second time. Releases up to 0.31.1 do not
 read `tasks.json` and would add it: update them.
 
-Because ids are random, two branches that both make the tasks of one new
-requirement, or import one new issue or step, make two tasks. `roady drift
-detect` names a requirement with two; cancel one.
+Because ids are random, two branches that each make the task of the same requirement, issue or plan step give two tasks after a merge (`roady drift detect` names them for a requirement; cancel one).
 
 The commit roady suggests says both: `Fix the login [roady:task-7c1e09ab]`.
 Only the mark counts.
+
+## Sending a task again
+
+An entry under a name of its own (or without an `id`) whose title a task
+already has is that task. Titles are compared as `roady add` compares them:
+case and outer spaces do not count. The answer maps the name to the task's id
+and lists it under `existing`; `depends_on` in the same document then means
+that task. Two entries with one title are one task.
+
+Such an entry edits the task exactly as one named by the id does. The fields it
+gives replace those of the task: `title` (its case), `description`, `priority`,
+`estimate`, `due_date`, `depends_on`, `requirement`, `feature_id`, `goal`,
+`check`, `source`, `labels`, `add_labels`, `drop_labels`, and `accept` and
+`status` for its triage. Fields left out keep their value. It does not change
+the work on a task: a finished task stays finished, and changing the check of
+started work still needs `--change-checks`.
+
+A task renamed in the meantime is not found by its old title: sending the old
+document then adds a task with that title, and entries that depend on the name
+now wait for the new one. To add a second task with a title that is taken, give
+it another title first.
 
 ## One task at a time
 

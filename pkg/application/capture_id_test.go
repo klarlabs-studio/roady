@@ -127,7 +127,7 @@ func TestAnIDThatIsTakenIsNotGivenAgain(t *testing.T) {
 	application.MakeTaskID = func(string) string { id := ids[0]; ids = ids[1:]; return id }
 	t.Cleanup(func() { application.MakeTaskID = namedIDs })
 	repo := captureRepo()
-	res := capture(t, repo, application.CaptureDoc{Tasks: []application.CaptureTask{{ID: "a", Title: str("Same")}, {ID: "b", Title: str("Same")}}})
+	res := capture(t, repo, application.CaptureDoc{Tasks: []application.CaptureTask{{ID: "a", Title: str("One")}, {ID: "b", Title: str("Two")}}})
 	if res.IDs["a"] != "task-aaaaaaaa" || res.IDs["b"] != "task-bbbbbbbb" {
 		t.Fatalf("%+v", res)
 	}

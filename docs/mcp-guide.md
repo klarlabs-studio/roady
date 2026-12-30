@@ -146,7 +146,8 @@ roady gives each new task its id. `docs` above is a name for this call, and
 `task-jwt` names the task of requirement `jwt`, listed in the same call. The
 answer maps both to the real ids, and names the titles:
 `{"ids": {"docs": "task-7c1e09ab", "task-jwt": "task-a0b31c55"}, ...}`. Use
-those from then on.
+those from then on. A title that a task has already is that task, so the same
+call sent again changes nothing ([sending a task again](capture.md#sending-a-task-again)).
 
 ### roady_task
 ```json
@@ -171,7 +172,7 @@ The user is asked in their client; the plan is approved only on their yes.
 # What am I doing, and what does done mean?
 brief = await mcp.call("roady_next")
 
-# Record the plan the agent made (all or nothing)
+# Record the plan the agent made (all or nothing, idempotent)
 captured = await mcp.call("roady_capture", {"features": [...], "tasks": [...]})
 task = captured["ids"]["task-jwt"]
 

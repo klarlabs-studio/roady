@@ -1,7 +1,9 @@
 package application
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -104,6 +106,8 @@ type identified struct {
 	tasks []CaptureTask
 	// names maps the names the capture gave tasks to their ids.
 	names map[string]string
+	// sameTitle are the tasks an entry was taken for because of its title.
+	sameTitle []string
 	// fresh maps each id made here to what the caller calls the task.
 	fresh map[string]string
 }
@@ -118,7 +122,9 @@ func (n identified) id(name string) string {
 
 // identify gives every task of a capture its id. An id that is in the plan
 // means that task. Any other is a name that holds inside this capture, so that
-// depends_on can point at a task made in the same one. requirements are those
+// depends_on can point at a task made in the same one. Under such a name, a
+// title that a task has already means that task, as with `roady add`, so that
+// a capture sent again adds nothing. requirements are those
 // the capture lists: task-<requirement id> names the task of each. plan has
 // their tasks already.
 func identify(tasks []CaptureTask, plan *planning.Plan, requirements []string, private bool, result *CaptureResult) identified {
@@ -133,6 +139,8 @@ func identify(tasks []CaptureTask, plan *planning.Plan, requirements []string, p
 			out.names["task-"+r] = id
 		}
 	}
+
+	titles := titleIndex(plan, tasks, exists)
 
 	for _, ct := range tasks {
 		name := strings.TrimSpace(ct.ID)
@@ -157,12 +165,16 @@ func identify(tasks []CaptureTask, plan *planning.Plan, requirements []string, p
 		case out.names[name] != "":
 			ct.ID = out.names[name]
 		case titled:
-			ct.ID = ids.next("name:" + name)
+			if id, ok := titles.find(*ct.Title); ok {
+				ct.ID = id
+				out.sameTitle = append(out.sameTitle, id)
+			} else {
+				ct.ID = ids.next("name:" + name)
+				titles = append(titles, titledTask{*ct.Title, ct.ID})
+				out.fresh[ct.ID] = cmp.Or(name, strconv.Quote(*ct.Title))
+			}
 			if name != "" {
 				out.names[name] = ct.ID
-				out.fresh[ct.ID] = name
-			} else {
-				out.fresh[ct.ID] = strconv.Quote(*ct.Title)
 			}
 		case name == "":
 			result.Rejected = append(result.Rejected, CaptureRejection{Item: "task:", Reason: "a new task needs a title"})
@@ -198,4 +210,51 @@ func (n identified) asNamed(rejected []CaptureRejection) {
 			rejected[i].Reason = strings.ReplaceAll(rejected[i].Reason, id, name)
 		}
 	}
+}
+
+type titledTask struct{ title, id string }
+
+type taskTitleIndex []titledTask
+
+// titleIndex lists the plan's tasks under the titles they have once the capture
+// has renamed those it names by id: a title given up in the same call is free.
+func titleIndex(plan *planning.Plan, tasks []CaptureTask, exists map[string]bool) taskTitleIndex {
+	renamed := map[string]string{}
+	for _, ct := range tasks {
+		if id := strings.TrimSpace(ct.ID); exists[id] && ct.Title != nil {
+			renamed[id] = *ct.Title
+		}
+	}
+	out := make(taskTitleIndex, 0, len(plan.Tasks))
+	for _, t := range plan.Tasks {
+		out = append(out, titledTask{cmp.Or(renamed[t.ID], t.Title), t.ID})
+	}
+	return out
+}
+
+// find is the first task with the title.
+func (x taskTitleIndex) find(title string) (string, bool) {
+	i := slices.IndexFunc(x, func(t titledTask) bool { return sameTitle(t.title, title) })
+	if i < 0 {
+		return "", false
+	}
+	return x[i].id, true
+}
+
+// sameTitle is how roady tells that a task to add is there already.
+func sameTitle(a, b string) bool {
+	return strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(b))
+}
+
+// thereBefore are the tasks taken by their titles that the plan had before this
+// capture, each once.
+func (n identified) thereBefore(plan *planning.Plan) []string {
+	had := orEmptyPlan(plan).Titles()
+	var out []string
+	for _, id := range n.sameTitle {
+		if _, ok := had[id]; ok && !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
 }

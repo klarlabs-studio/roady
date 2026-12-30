@@ -17,8 +17,9 @@ calls. The Go SDK expects schema major 7.
 
 **Task ids.** roady gives every new task its id. An `id` in `roady_capture`
 that no task has is a name inside that call; the answer has `ids` (name to id)
-and `titles` (id to title). `id` of a captured task is optional. Sending new
-tasks again adds them again, so `roady_capture` is no longer marked idempotent.
+and `titles` (id to title). `id` of a captured task is optional. Under such a
+name, a title that a task already has means that task, listed in `existing`, so
+`roady_capture` stays idempotent.
 Tasks, briefs, decisions, figures, history and dispatch answers carry titles
 beside ids, and tasks have `made_from` where roady makes them again.
 

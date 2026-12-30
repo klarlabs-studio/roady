@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 
 	"github.com/felixgeelhaar/roady/pkg/application"
@@ -41,9 +42,11 @@ that depends_on can point at it; the answer says which id each name got. In
 the same way task-<requirement id> names the task of a requirement listed in
 the document. An id of a task that is in the plan means that task.
 
-Sending the same document again changes nothing for goals, decisions, features,
-requirements and their tasks. It adds the other new tasks again: to change one,
-use its id.
+Under a name of your own, a title that a task already has (ignoring case and
+outer spaces, as roady add does) is that task: it is edited like one named by
+its id, and the answer says it was there already. So sending the same document
+again changes nothing. A task renamed in the meantime is not found by its old
+title, which then adds a task.
 
 Reads FILE (or --file FILE), or stdin when no file is given. On stdin it gives
 up when nothing arrives within a minute; - as the file waits as long as it
@@ -150,7 +153,26 @@ func parseCaptureDoc(raw []byte) (application.CaptureDoc, error) {
 	return doc, nil
 }
 
+// printExisting says which entries were tasks already, and under what names.
+func printExisting(w io.Writer, r *application.CaptureResult) {
+	for _, id := range r.Existing {
+		var names []string
+		for name, taken := range r.IDs {
+			if taken == id && !strings.Contains(name, "#") {
+				names = append(names, name)
+			}
+		}
+		slices.Sort(names)
+		text := planning.Ref(id, r.Titles[id]) + " was there already"
+		if len(names) > 0 {
+			text += " (" + strings.Join(names, ", ") + " in this capture)"
+		}
+		_, _ = fmt.Fprintf(w, "  = %s\n", text)
+	}
+}
+
 func printCaptureResult(w io.Writer, r *application.CaptureResult) {
+	defer printExisting(w, r)
 	switch {
 	case len(r.Rejected) > 0:
 		_, _ = fmt.Fprintln(w, "Nothing written: the capture was rejected.")

@@ -53,7 +53,7 @@ func AddTaskDoc(plan *planning.Plan, a AddTask) (CaptureDoc, string, error) {
 	switch {
 	case id != "": // a task that is there, or else a name as in any capture
 	default:
-		if i := slices.IndexFunc(plan.Tasks, func(t planning.Task) bool { return strings.EqualFold(strings.TrimSpace(t.Title), title) }); i >= 0 {
+		if i := slices.IndexFunc(plan.Tasks, func(t planning.Task) bool { return sameTitle(t.Title, title) }); i >= 0 {
 			id = plan.Tasks[i].ID
 		} else {
 			id, generated = newIDs(plan, a.private).next(title), true

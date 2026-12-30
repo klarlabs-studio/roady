@@ -175,8 +175,8 @@ what it unblocks. Start it with `+"`roady task start <id>`"+`.
 ## Recording work: `+"`roady capture`"+`
 
 One write for any amount of intent, from a single task to a whole plan. Items
-are upserted by id, so the same shape edits; it is all or nothing. Preview with
-`+"`--dry-run`"+`.
+are upserted by id, so the same document edits; it is all or nothing, and
+re-sending it changes nothing. Preview with `+"`--dry-run`"+`.
 
 `+"```bash"+`
 roady capture <<'EOF'
@@ -200,8 +200,8 @@ EOF
 - roady gives every new task its id, `+"`task-`"+` and eight letters and digits. The
   id you write on a new task only holds inside the document, for
   `+"`depends_on`"+`; `+"`task-<requirement id>`"+` names the task of a requirement in
-  it. The answer maps each name to the real id: use that from then on. Sending
-  a new task again adds it again.
+  it. The answer maps each name to the real id: use that from then on. A title
+  that a task has already is that task, not a second one.
 - A requirement gets its task automatically.
 - A task names a `+"`requirement`"+` (or a `+"`feature_id`"+`) and a `+"`title`"+` when new.
 - Give each requirement a `+"`check`"+`: a command that passes when it is done

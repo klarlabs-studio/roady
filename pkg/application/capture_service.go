@@ -136,6 +136,9 @@ type CaptureResult struct {
 	TaskID string `json:"task_id,omitempty"`
 	// IDs maps the names the capture gave new tasks to the ids they have.
 	IDs map[string]string `json:"ids,omitempty"`
+	// Existing are the tasks an entry was taken for because of its title: they
+	// were there already, and no task was added for the entry.
+	Existing []string `json:"existing,omitempty"`
 	// Titles are the titles of the tasks the answer names, by id.
 	Titles map[string]string `json:"titles,omitempty"`
 }
@@ -184,8 +187,7 @@ const (
 )
 
 // Capture applies doc atomically: either every item is applied or none is.
-// What is named by an id is written once however often it is sent; a new task
-// under a name of the caller's own is added each time. Captures
+// Sending the same document twice changes nothing the second time. Captures
 // from concurrent processes are applied one after the other, each to the
 // intent the previous one left.
 func (s *CaptureService) Capture(doc CaptureDoc, opts CaptureOptions) (*CaptureResult, error) {
@@ -325,6 +327,9 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 
 	result.Created, result.Updated, result.Unchanged = tracker.summary()
 	result.PlanID = nextPlan.ID
+	if len(result.Rejected) == 0 {
+		result.Existing = named.thereBefore(prevPlan)
+	}
 	result.Titles = namedTasks(nextPlan, result)
 	if len(result.Rejected) > 0 {
 		named.asNamed(result.Rejected)
@@ -567,6 +572,9 @@ func namedTasks(plan *planning.Plan, result *CaptureResult) map[string]string {
 	items := append(append([]string{}, result.Created...), result.Updated...)
 	for _, r := range result.Rejected {
 		items = append(items, r.Item)
+	}
+	for _, id := range result.Existing {
+		items = append(items, "task:"+id)
 	}
 	for _, item := range items {
 		if id, ok := strings.CutPrefix(item, "task:"); ok && all[id] != "" {

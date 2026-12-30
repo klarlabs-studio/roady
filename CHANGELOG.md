@@ -33,17 +33,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **A new task gets a random id**, `task-` and eight hex digits, however it is
   made; its title is its name. Tasks you have keep their ids, and every command
-  takes old and new ones. This changes what you do:
-  - `roady add` prints the id. `--id` can name a task in the plan, not a new one.
-  - In `roady capture` the `id` of a new task is a name inside that document,
-    for `depends_on`; the answer says which id it got. Sending the document
-    again adds such tasks again. To change one, use its id.
-  - Scripts that guessed an id from a title or a requirement have to read it
-    from the answer (`--json`).
-  - Once a project has a new task made from the spec or a plan file, releases
-    0.32.0 to 0.33.1 refuse its `tasks.json`. Releases up to 0.31.1 do not read
-    it and would add such tasks a second time. Update both.
-    [Task ids](docs/capture.md#task-ids)
+  takes old and new ones. In `roady capture` the `id` of a new task is a name
+  inside that document, for `depends_on`; the answer says which id it got. A
+  title that a task already has is that task, so sending the document again
+  adds nothing. [Task ids](docs/capture.md#task-ids)
 - **One plan per repository.** Projects and milestones group tasks inside
   the repository plan. Run `roady project adopt --dry-run` to preview moving
   separate plans from 0.33.1. Run `roady project adopt` to apply the move.
@@ -52,6 +45,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The old CLI selectors `--project NAME` and `-P`, the `ROADY_PROJECT`
   environment variable and the MCP `project` field report migration
   guidance. [MCP schema 7.0.0](docs/mcp-schema-changelog.md#v700--one-plan-per-repository)
+
+### Fixed
+
+- `roady plan generate` keeps the order of the tasks that do not come from the
+  spec; it shuffled them.
+
+### What changes for you
+
+- `roady add --id` can name a task in the plan, not a new one. A script that
+  used it, or that guessed an id from a title or a requirement, has to read the
+  id from the answer (`--json`).
+- Once a project has a new task made from a requirement, a feature or a plan
+  file, releases 0.32.0 to 0.33.1 refuse its `tasks.json`. Releases up to 0.31.1
+  do not read the file and would add such tasks a second time. Update them.
 
 ## [0.33.1] - 2026-12-30
 

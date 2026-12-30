@@ -19,7 +19,9 @@ by the caller. Two tasks could collide, and a renamed task kept the wrong name.
   issue's link, as before.
 - A task without a link and with the old built id still matches, so no existing
   project is rewritten.
-- In a capture the id of a new task is a name inside that call.
+- In a capture the id of a new task is a name inside that call. Under it, a
+  title that a task already has means that task, as with `roady add`, so that a
+  capture repeated after a lost answer adds nothing.
 
 ## Consequences
 
@@ -27,8 +29,7 @@ by the caller. Two tasks could collide, and a renamed task kept the wrong name.
   until then. Releases 0.32.0 to 0.33.1 refuse format 3, which keeps them from
   adding the tasks a second time. Releases up to 0.31.1 do not read the file
   and would add them.
-- Capturing the same document again adds again the tasks that are not tied to a
-  requirement.
+- Capture cannot make a second task with a title that is taken. After a rename,
+  the old title makes a new task.
 - Two branches that make the task of the same requirement, issue or step make
   two tasks. Built ids used to merge them. Drift reports it for requirements.
-- `roady add` still adds no second task with a title that is there.
