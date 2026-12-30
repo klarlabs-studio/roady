@@ -32,9 +32,18 @@ with the features and requirements behind it.
 
 Every item is keyed by id and upserted; fields left out keep their current
 value, so the same shape edits an item. A requirement gets its task
-(task-<requirement id>) automatically. The capture is all or nothing: if any
-item is invalid, nothing is written and each rejection is reported. Sending the
-same document again changes nothing.
+automatically. The capture is all or nothing: if any item is invalid, nothing
+is written and each rejection is reported.
+
+roady gives each new task its id (task- and eight letters and digits). The id
+you write on a new task is a name that holds inside this document only, so
+that depends_on can point at it; the answer says which id each name got. In
+the same way task-<requirement id> names the task of a requirement listed in
+the document. An id of a task that is in the plan means that task.
+
+Sending the same document again changes nothing for goals, decisions, features,
+requirements and their tasks. It adds the other new tasks again: to change one,
+use its id.
 
 Reads FILE (or --file FILE), or stdin when no file is given. On stdin it gives
 up when nothing arrives within a minute; - as the file waits as long as it
@@ -53,13 +62,14 @@ takes:
           check:
             run: go test ./internal/invoice -run TestNumbering
   tasks:
-    - id: task-invoice-migration
+    - id: migration
       title: Migrate existing invoice numbers
       requirement: seq-numbers
       depends_on: [task-seq-numbers]
-    - id: task-invoice-docs
+    - id: docs
       title: Document the numbering scheme
       feature_id: invoices
+      depends_on: [migration]
   EOF
 
 To defer a task, submit the new depends_on lists for both the deferred task

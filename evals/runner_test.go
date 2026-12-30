@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"testing"
 
 	"gopkg.in/yaml.v3"
@@ -91,12 +92,25 @@ func runFixture(t *testing.T, fixtureDir string) {
 			summariseTasks(plan.Tasks), summariseGolden(golden.Tasks))
 	}
 
+	// Ids are random. The goldens name each task by what it is made from.
+	named := map[string]string{}
+	for _, task := range plan.Tasks {
+		_, from, ok := strings.Cut(task.MadeFrom, ":")
+		if !ok {
+			t.Fatalf("task %q does not say what it was made from", task.ID)
+		}
+		named[task.ID] = "task-" + from
+	}
+
 	gotByID := make(map[string]goldenTask, len(plan.Tasks))
 	for _, task := range plan.Tasks {
-		deps := append([]string(nil), task.DependsOn...)
+		deps := make([]string, 0, len(task.DependsOn))
+		for _, d := range task.DependsOn {
+			deps = append(deps, named[d])
+		}
 		sort.Strings(deps)
-		gotByID[task.ID] = goldenTask{
-			ID:        task.ID,
+		gotByID[named[task.ID]] = goldenTask{
+			ID:        named[task.ID],
 			FeatureID: task.FeatureID,
 			DependsOn: deps,
 		}

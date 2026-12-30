@@ -15,6 +15,13 @@ even when the value is empty or null. Run `roady project adopt` in the
 repository to move its separate plans, then remove `project` from tool
 calls. The Go SDK expects schema major 7.
 
+**Task ids.** roady gives every new task its id. An `id` in `roady_capture`
+that no task has is a name inside that call; the answer has `ids` (name to id)
+and `titles` (id to title). `id` of a captured task is optional. Sending new
+tasks again adds them again, so `roady_capture` is no longer marked idempotent.
+Tasks, briefs, decisions, figures, history and dispatch answers carry titles
+beside ids, and tasks have `made_from` where roady makes them again.
+
 ## v6.2.1 — Who acts, and merged work
 
 **Description only**: an `actor` or `agent` left out defaults to `ROADY_USER`,

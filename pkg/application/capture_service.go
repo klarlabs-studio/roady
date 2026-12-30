@@ -30,7 +30,7 @@ type CaptureDoc struct {
 	Decisions []CaptureDecision `json:"decisions,omitempty" yaml:"decisions,omitempty" jsonschema:"description=Decisions to record or update: title, choice, context, consequences, and the goals/features/requirements they apply to"`
 	Goals     []CaptureGoal     `json:"goals,omitempty" yaml:"goals,omitempty" jsonschema:"description=Roadmap goals to add or update: outcomes with a horizon (now, next, later) that features link to"`
 	Features  []CaptureFeature  `json:"features,omitempty" yaml:"features,omitempty" jsonschema:"description=Features to add or update; each may carry requirements"`
-	Tasks     []CaptureTask     `json:"tasks,omitempty" yaml:"tasks,omitempty" jsonschema:"description=Tasks to add or update. A requirement already gets a task (task-<requirement id>); list tasks here to add more or to edit one"`
+	Tasks     []CaptureTask     `json:"tasks,omitempty" yaml:"tasks,omitempty" jsonschema:"description=Tasks to add or update. A requirement already gets a task; list tasks here to add more or to edit one"`
 }
 
 // CaptureDecision upserts a decision record. Title and choice are required
@@ -90,7 +90,7 @@ type CaptureTask struct {
 	Priority    *string         `json:"priority,omitempty" yaml:"priority,omitempty" jsonschema:"description=low, medium or high"`
 	Estimate    *string         `json:"estimate,omitempty" yaml:"estimate,omitempty"`
 	DueDate     *string         `json:"due_date,omitempty" yaml:"due_date,omitempty" jsonschema:"description=YYYY-MM-DD (due through that local day) or RFC3339 with offset; empty string clears"`
-	DependsOn   *[]string       `json:"depends_on,omitempty" yaml:"depends_on,omitempty" jsonschema:"description=IDs of tasks this one depends on (replaces the current list)"`
+	DependsOn   *[]string       `json:"depends_on,omitempty" yaml:"depends_on,omitempty" jsonschema:"description=Tasks this one depends on: ids in the plan, or names given to tasks in this call (replaces the current list)"`
 	FeatureID   *string         `json:"feature_id,omitempty" yaml:"feature_id,omitempty" jsonschema:"description=Feature the task belongs to"`
 	Requirement *string         `json:"requirement,omitempty" yaml:"requirement,omitempty" jsonschema:"description=Requirement the task serves; implies its feature"`
 	Goal        *string         `json:"goal,omitempty" yaml:"goal,omitempty" jsonschema:"description=Goal for unplanned work (a task with no requirement or feature)"`

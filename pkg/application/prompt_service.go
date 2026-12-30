@@ -148,9 +148,9 @@ func (s *PromptService) DecomposeSpec(_ context.Context) (*prompt.Request, error
 		Operation: prompt.OpDecomposeSpec,
 		System:    "You are a senior engineer breaking a specification into an executable plan.",
 		Prompt:    b.String(),
-		ExpectedFormat: `{"tasks": [{"id": "task-...", "title": "...", "description": "...", ` +
+		ExpectedFormat: `{"tasks": [{"id": "a name of your own, or the id of a task in the plan", "title": "...", "description": "...", ` +
 			`"priority": "low|medium|high", "estimate": "4h", "feature_id": "...", ` +
-			`"depends_on": ["task-..."]}]}`,
+			`"depends_on": ["names or ids"]}]}`,
 		WriteBack: "roady_capture",
 		Guidance:  "Produce the tasks yourself, then record them with roady_capture (or `roady capture` on the CLI): the same JSON, validated all or nothing.",
 	}, nil

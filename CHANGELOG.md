@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Every place that shows a task shows its title beside its id, and the commit
+  roady suggests says both: `Fix the login [roady:task-7c1e09ab]`. JSON and
+  MCP answers have the title in a field of its own.
+- `roady drift detect` names a requirement that two tasks were made from, as
+  two branches that both generate the plan can do.
+
 - `roady status --figures --json` reports recorded task and project dates,
   counts and pace, with reasons for unknown values.
   [Status figures](docs/advanced.md#status-figures)
@@ -25,6 +31,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **A new task gets a random id**, `task-` and eight hex digits, however it is
+  made; its title is its name. Tasks you have keep their ids, and every command
+  takes old and new ones. This changes what you do:
+  - `roady add` prints the id. `--id` can name a task in the plan, not a new one.
+  - In `roady capture` the `id` of a new task is a name inside that document,
+    for `depends_on`; the answer says which id it got. Sending the document
+    again adds such tasks again. To change one, use its id.
+  - Scripts that guessed an id from a title or a requirement have to read it
+    from the answer (`--json`).
+  - Once a project has a new task made from the spec or a plan file, older
+    releases refuse its `tasks.json`. Update them. [Task ids](docs/capture.md#task-ids)
 - **One plan per repository.** Projects and milestones group tasks inside
   the repository plan. Run `roady project adopt --dry-run` to preview moving
   separate plans from 0.33.1. Run `roady project adopt` to apply the move.

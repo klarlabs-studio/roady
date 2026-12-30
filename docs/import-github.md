@@ -16,7 +16,7 @@ changes nothing on GitHub.
 | On the issue | On the task |
 |---|---|
 | title, text, link | the same; the link says which issue the task is |
-| number | the id, `task-gh-12` (a private task has a random one) |
+| number | nothing: the id is a new one, and the link says which issue it is |
 | `P1`, `P2`, `P3` | priority high, medium, low |
 | `bug`, `enhancement`, `documentation` | the type Bug, Feature, Maintenance |
 | a label the project defines | that label |
@@ -91,7 +91,7 @@ before it closes it. It does not notice when work is taken back after the task
 was verified or accepted, so read the list before you say yes.
 
 An issue is closed only in the repository its task was imported from, as
-completed and with the comment "Done in roady, task task-gh-12." Private tasks
+completed and with the comment "Done in roady, task task-7c1e09ab." Private tasks
 are left out without `--private`, and the comment does not name their id.
 `--apply` needs a terminal, because a person has to say yes. There is no MCP tool
 for it yet.

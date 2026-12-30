@@ -312,7 +312,7 @@ func (s *Server) registerTools() {
 		Handler(s.handleNext)
 
 	s.tool("roady_capture").
-		Description("Record goals, decisions, features, requirements and tasks, one or many, upserted by id (omitted fields keep their value). A requirement gets task-<id>. All or nothing; each rejection is returned. dry_run previews. To defer work, replace the depends_on lists of all affected tasks in one call and use reason to record why. The CLI's add, edit, split, move and decide are shortcuts for this.").
+		Description("Record goals, decisions, features, requirements and tasks, one or many, upserted by id (omitted fields keep their value). roady gives each new task its id (task- and eight hex digits): an id you write on a new task is a name inside this call only, for depends_on, and task-<requirement id> names the task of a requirement in the call; ids in the answer maps names to ids. An id of a task in the plan means that task. A requirement gets its task. Sending new tasks again adds them again, so edit by id. All or nothing; each rejection is returned. dry_run previews. To defer work, replace the depends_on lists of all affected tasks in one call and use reason to record why. The CLI's add, edit, split, move and decide are shortcuts for this.").
 		Handler(s.handleCapture)
 
 	s.tool("roady_goal").

@@ -39,8 +39,9 @@ var toolBehaviours = map[string]toolBehaviour{
 	"roady_audit":  {readOnly: true, idempotent: true},
 	"roady_policy": {readOnly: true, idempotent: true},
 
-	// Upserts; re-sending the same document is a no-op.
-	"roady_capture": {idempotent: true},
+	// Upserts by id, but a task sent again under a name of the caller's own is
+	// added again.
+	"roady_capture": {},
 	// Transitions are reversible through the FSM; check and dispatch record.
 	"roady_task": {},
 	// Reads git history; moves tasks it finds markers for.

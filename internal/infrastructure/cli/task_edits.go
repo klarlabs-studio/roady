@@ -113,8 +113,8 @@ var addCmd = &cobra.Command{
 	Short: "Add one task",
 	Long: `Add one task to the plan without writing a capture document.
 
-  roady add "Handle an empty input file" --req pdf-gen --after task-pdf-gen
-  roady add "Load test the endpoint" --after task-rate-limits --before task-release
+  roady add "Handle an empty input file" --req pdf-gen --after task-7c1e09ab
+  roady add "Load test the endpoint" --after task-7c1e09ab --before task-2b9d40f1
   roady add "Crash on an empty file" --priority high --label bug --accept
   roady add "Rotate the leaked key" --private
 
@@ -183,10 +183,10 @@ var editCmd = &cobra.Command{
 	Short: "Change fields of one task",
 	Long: `Change one task's fields; anything not given stays as it is.
 
-  roady edit task-pdf-gen --priority high --estimate 2d
-  roady edit task-pdf-gen --add-dep task-fonts --drop-dep task-old-renderer
-  roady edit task-pdf-gen --check-run "go test ./pdf"
-  roady edit task-pdf-gen --add-label bug --drop-label "needs info"
+  roady edit task-7c1e09ab --priority high --estimate 2d
+  roady edit task-7c1e09ab --add-dep task-2b9d40f1 --drop-dep task-a0b31c55
+  roady edit task-7c1e09ab --check-run "go test ./pdf"
+  roady edit task-7c1e09ab --add-label bug --drop-label "needs info"
 
 Changing the check of work already started needs --change-checks, and is
 recorded as an override.`,
@@ -256,9 +256,9 @@ var splitCmd = &cobra.Command{
 	Short: "Break a task into parts",
 	Long: `Break a task into two or more parts.
 
-  roady split task-pdf-gen "Lay out the page" "Embed fonts" "Write the file"
+  roady split task-7c1e09ab "Lay out the page" "Embed fonts" "Write the file"
 
-Each part becomes task-<id>-<part> in the same feature. The parts take over
+Each part becomes a task of its own in the same feature. The parts take over
 what the task waited for, and the task now waits for its parts: it stays where
 it was for everything that depends on it, and keeps its acceptance check as
 proof that the parts add up. --sequential chains the parts in order.`,
