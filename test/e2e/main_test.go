@@ -20,6 +20,12 @@ var builtRoady string
 // and skip when it was not there, which go test reports as "ok"; a binary left
 // over from another commit passed for the code under test.
 func TestMain(m *testing.M) {
+	// The tests choose the workspace themselves, whatever the shell has set.
+	for _, name := range []string{"ROADY_WORKSPACE", "ROADY_PROJECT"} {
+		if err := os.Unsetenv(name); err != nil {
+			panic(err)
+		}
+	}
 	os.Exit(buildAndRun(m))
 }
 
