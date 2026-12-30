@@ -1146,10 +1146,21 @@
       "feature_id": "",
       "origin": "human",
       "source": {}
+    },
+    {
+      "id": "task-sync-completes-unfinished-work",
+      "title": "git sync completes work that nobody has merged or redone",
+      "description": "Two ways a mark completes a task too early. (1) A task still in progress is completed by its mark although the marked commit is on a branch that is not merged (pinned by TestSyncCompletesWorkInProgressFromAnUnmergedBranch). (2) A reopened task is completed again by the old mark of the work that was reopened (seen in the code, not yet reproduced by a test).",
+      "priority": "high",
+      "estimate": "",
+      "depends_on": [],
+      "feature_id": "",
+      "origin": "human",
+      "source": {}
     }
   ],
   "approval_status": "approved",
   "created_at": "2026-01-31T18:00:00+01:00",
-  "updated_at": "2026-12-29T14:00:10.949521+01:00",
-  "version": 12
+  "updated_at": "2026-12-30T00:21:12.078058+01:00",
+  "version": 14
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/felixgeelhaar/roady/pkg/application"
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"github.com/felixgeelhaar/roady/pkg/domain/project"
+	"github.com/felixgeelhaar/roady/pkg/domain/provenance"
 	"github.com/spf13/cobra"
 )
 
@@ -149,7 +150,7 @@ also after compaction) and each time the agent writes a file (the write-guard
 hook); this renews it explicitly. A claim nobody renews runs out and the task goes back to pending,
 so an agent that crashed does not hold it forever.
 
-A claim is held by who you are (ROADY_USER, git user.name or USER), not by
+A claim is held by who you are (ROADY_USER, in an agent session the agent, else git user.name or USER), not by
 the process: after a restart you renew it as the same name. Only the holder
 completes, blocks or stops a claimed task; a person can act on someone
 else's with --override "<reason>", which is audited.`,
@@ -260,11 +261,15 @@ func outputTaskSummaries(title string, tasks []project.TaskSummary, jsonOut bool
 }
 
 // resolveCurrentOwner determines who "me" is for owner-scoped task queries.
-// Precedence: ROADY_USER, then git user.name, then USER. Returns "" when no
-// identity is configured, which callers must treat as an error rather than as
-// a query for unassigned tasks.
+// Precedence: ROADY_USER, then the agent whose session this is, then git
+// user.name, then USER: what an agent does is never recorded as the person of
+// the git config. Returns "" when no identity is configured, which callers
+// must treat as an error rather than as a query for unassigned tasks.
 func resolveCurrentOwner(gitUserName func() string) string {
 	if v := strings.TrimSpace(os.Getenv("ROADY_USER")); v != "" {
+		return v
+	}
+	if v := provenance.DetectAgent(os.Getenv); v != "" {
 		return v
 	}
 	if v := strings.TrimSpace(gitUserName()); v != "" {
@@ -292,7 +297,7 @@ var taskAssignedCmd = &cobra.Command{
 
 var taskMineCmd = &cobra.Command{
 	Use:   "mine",
-	Short: "List tasks assigned to you (ROADY_USER, git user.name, or USER)",
+	Short: "List tasks assigned to you (ROADY_USER, the agent of this session, git user.name, or USER)",
 	Args:  cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		owner := resolveCurrentOwner(gitConfigUserName)

@@ -16,7 +16,9 @@ var gitSyncCmd = &cobra.Command{
 	Args:  cobra.NoArgs,
 	Short: "Scan recent git commits for task completion markers [roady:task-id]",
 	Long: `Scan the last ten commits for [roady:task-id] marks and complete the tasks
-they name. A mark counts in the subject, or on a line of its own in the body,
+they name whose work is merged: the commit is reachable from the default branch,
+that of git config roady.defaultBranch, else of origin/HEAD. Otherwise the
+commit is linked and the command says why the task stays open. A mark counts in the subject, or on a line of its own in the body,
 also after a squash merge. One that is quoted (running text, code, a revert)
 does not count, and the command says so.`,
 	RunE: func(cmd *cobra.Command, args []string) error {

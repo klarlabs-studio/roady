@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- `roady git sync` completes a task only when its marked commit is merged into
+  the default branch, not only for a task in review. Unmerged work is linked and
+  the task stays as it is. A repository without a remote names its branch:
+  `git config roady.defaultBranch main`.
+- In an agent session the command line records the agent, not the person of the
+  git config. A claim taken before under that person's name needs
+  `ROADY_USER` set to it, or `--override`, to complete.
+- `roady status` shows no version after the project's name; `--json` keeps
+  `version`, the field of `spec.yaml`.
+
+### Fixed
+
+- A reopened task is not completed again by the mark of the work that was
+  reopened.
+- Over MCP, a call that names nobody is recorded as `ROADY_USER` where it is
+  set, else `ai-agent`.
+- `roady status` shows no priority where nobody chose one (it said `medium`),
+  and with a spec and no plan it names every way to a plan.
+
 ## [0.33.0] - 2026-12-29
 
 ### Added

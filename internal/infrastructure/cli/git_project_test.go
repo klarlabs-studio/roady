@@ -30,6 +30,8 @@ func TestGitCommandsReadTheProjectsCommits(t *testing.T) {
 	run(t, "plan", "approve")
 	git(project, "add", ".")
 	git(project, "commit", "-q", "-m", "chore: start")
+	// The project has no remote: it names its default branch.
+	git(project, "config", "roady.defaultBranch", git(project, "rev-parse", "--abbrev-ref", "HEAD"))
 
 	elsewhere := t.TempDir()
 	git(elsewhere, "init", "-q")

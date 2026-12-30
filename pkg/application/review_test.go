@@ -173,7 +173,7 @@ func TestSyncCompletesReviewedWorkOnlyWhenMerged(t *testing.T) {
 		says    string
 	}{
 		"unmerged":          {arrange: func(g git) { g("config", "roady.defaultBranch", "main"); g("checkout", "-q", "work") }, done: false, says: "not merged into main"},
-		"default unknown":   {arrange: func(g git) { g("merge", "-q", "work") }, done: false, says: "default branch is unknown"},
+		"default unknown":   {arrange: func(g git) { g("config", "--unset", "roady.defaultBranch"); g("merge", "-q", "work") }, done: false, says: "default branch is unknown"},
 		"set but not there": {arrange: func(g git) { g("config", "roady.defaultBranch", "trunk"); g("merge", "-q", "work") }, done: false, says: `"trunk"`},
 		"merged":            {arrange: func(g git) { g("config", "roady.defaultBranch", "main"); g("merge", "-q", "work") }, done: true, says: "merged into main"},
 		"squashed": {arrange: func(g git) {
@@ -182,11 +182,13 @@ func TestSyncCompletesReviewedWorkOnlyWhenMerged(t *testing.T) {
 			g("commit", "-q", "-m", "Both (#7)", "-m", "* feat: one [roady:t1]\n\n* feat: two [roady:t2]")
 		}, done: true, says: "merged into main"},
 		"origin/HEAD": {arrange: func(g git) {
+			g("config", "--unset", "roady.defaultBranch")
 			g("merge", "-q", "work")
 			g("update-ref", "refs/remotes/origin/main", "HEAD")
 			g("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
 		}, done: true, says: "merged into origin/main"},
 		"merged here, not pushed": {arrange: func(g git) {
+			g("config", "--unset", "roady.defaultBranch")
 			g("update-ref", "refs/remotes/origin/main", "HEAD")
 			g("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
 			g("merge", "-q", "work")
@@ -222,21 +224,6 @@ func TestSyncCompletesReviewedWorkOnlyWhenMerged(t *testing.T) {
 				t.Errorf("the commit is linked either way:\n%s", out)
 			}
 		})
-	}
-}
-
-// As before: a task still in progress is completed by its mark wherever the
-// commit is.
-func TestSyncCompletesWorkInProgressFromAnUnmergedBranch(t *testing.T) {
-	g := branchWithTwoTasks(t)
-	g("config", "roady.defaultBranch", "main")
-	g("checkout", "-q", "work")
-	repo, svc := threeTaskService(t)
-	repo.State.TaskStates["t1"] = planning.TaskResult{Status: planning.StatusInProgress, Owner: "ana"}
-	_, err := svc.SyncMarkers(5)
-	must(t, err)
-	if got := repo.State.GetTaskStatus("t1"); got != planning.StatusDone {
-		t.Errorf("t1 is %s", got)
 	}
 }
 
@@ -298,9 +285,11 @@ func TestSyncDoesNotUndoAReturn(t *testing.T) {
 			t.Errorf("unclaimed=%v: t1 is %s, was %s\n%s", unclaimed, got, before, out)
 		}
 
-		// Work committed after the return counts as for any task.
+		// Work committed after the return counts as for any task, once merged.
 		t.Setenv("GIT_COMMITTER_DATE", time.Now().Add(time.Hour).Format(time.RFC3339))
 		g("commit", "-q", "--allow-empty", "-m", "rework [roady:t1]")
+		g("checkout", "-q", "main")
+		g("merge", "-q", "work")
 		_, err = svc.SyncMarkers(5)
 		must(t, err)
 		if got := repo.State.GetTaskStatus("t1"); got != planning.StatusDone {

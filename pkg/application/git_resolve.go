@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"slices"
+	"time"
 
 	"github.com/felixgeelhaar/roady/pkg/domain"
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
@@ -232,7 +233,7 @@ func (m *merge) finishedWork() {
 		}
 	}
 	for _, c := range planning.FinishedWithAnotherCheck(m.plan, m.state, ours, theirs) {
-		m.state.SetTaskStatus(c.Item, planning.StatusPending)
+		m.state.Reopen(c.Item, time.Now())
 		m.result.Reopened = append(m.result.Reopened, c.Item)
 		m.writeState = true
 	}

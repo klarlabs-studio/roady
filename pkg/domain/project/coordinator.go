@@ -552,7 +552,7 @@ func (c *Coordinator) ReopenTask(ctx context.Context, taskID string) error {
 		}
 	}
 
-	state.SetTaskStatus(taskID, planning.StatusPending)
+	state.Reopen(taskID, time.Now())
 	if err := c.stateRepo.Save(ctx, state); err != nil {
 		return err
 	}

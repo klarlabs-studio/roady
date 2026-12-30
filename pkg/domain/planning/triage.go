@@ -94,6 +94,15 @@ func (t *Task) PriorityGiven() {
 	}
 }
 
+// ChosenPriority is the priority somebody gave the task, "" where nobody did.
+// A task without one is loaded as medium, which orders it but says nothing.
+func (t Task) ChosenPriority() TaskPriority {
+	if t.Triage != nil && slices.Contains(t.Triage.Needs, NeedsPriority) {
+		return ""
+	}
+	return t.Priority
+}
+
 // Undecided reports whether nobody accepted the task, or someone canceled it,
 // whatever became of the work on it, and as what it is shown.
 func (t Task) Undecided() (BoardStatus, bool) {

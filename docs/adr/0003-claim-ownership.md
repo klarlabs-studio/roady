@@ -52,7 +52,8 @@ General practice:
 ## Decision
 
 1. **A claim is held by an identity.** The identity is the actor name:
-   `ROADY_USER`, git `user.name`, `$USER` on the CLI, or `actor` on MCP. A
+   `ROADY_USER`, the agent of an agent session, git `user.name`, `$USER` on
+   the CLI, or `actor`, else `ROADY_USER`, on MCP. A
    session is a process of that identity, not the identity itself. The same
    name in a new session is the same holder: it renews, completes, blocks
    and stops. This is what Kubernetes and beads do.

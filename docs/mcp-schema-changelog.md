@@ -6,6 +6,12 @@
 - **Minor** (1.x.0): New optional fields (`omitempty`), new tools, fields deprecated
 - **Major** (x.0.0): Required fields added/removed, tool signatures changed
 
+## v6.2.1 — Who acts, and merged work
+
+**Description only**: an `actor` or `agent` left out defaults to `ROADY_USER`,
+else `ai-agent`; `roady_git` `sync` completes only merged work. A task nobody
+gave a priority has `priority: ""` in `roady_status`.
+
 ## v6.2.0 — Waiting for review
 
 **New**: actions `submit` (with `ref`) and `return` (with `reason` and

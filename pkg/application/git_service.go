@@ -21,7 +21,8 @@ func NewGitService(repo domain.WorkspaceRepository, root string, taskSvc *TaskSe
 	return &GitService{repo: repo, root: root, taskSvc: taskSvc}
 }
 
-// SyncMarkers scans the last n commits for [roady:task-id] markers and completes tasks.
+// SyncMarkers scans the last n commits for [roady:task-id] markers and
+// completes the tasks whose marked work is merged.
 func (s *GitService) SyncMarkers(n int) ([]string, error) {
 	// Validate input bounds to prevent abuse
 	if n < 1 {
@@ -38,24 +39,38 @@ func (s *GitService) SyncMarkers(n int) ([]string, error) {
 
 	results := []string{}
 	commits := drift.ParseCommitLog(out)
-	gate := s.reviewGate(commits)
+	gate := s.mergeGate(commits)
 	// Oldest first, so a task is completed before the ones that wait for it.
 	for _, commit := range slices.Backward(commits) {
 		// A commit may name several tasks; each is completed.
 		for _, id := range markedTasks(commit) {
-			if s.inReview(id) {
-				results = append(results, s.syncReviewed(id, commit.Hash, gate))
-				continue
-			}
-			if why := s.sentBack(id, commit.Hash); why != "" {
-				results = append(results, fmt.Sprintf("Task %s: not completed: %s", id, why))
-				continue
-			}
-			results = append(results, s.syncTask(id, commit.Hash))
+			results = append(results, s.syncMark(id, commit.Hash, gate))
 		}
 		results = append(results, ignoredMarks(commit)...)
 	}
 	return results, nil
+}
+
+// syncMark applies one mark of a commit to its task, and says what happened.
+func (s *GitService) syncMark(taskID, hash string, gate mergeGate) string {
+	if s.inReview(taskID) {
+		return s.syncReviewed(taskID, hash, gate)
+	}
+	// A finished task only gets the commit as evidence. It must not reach
+	// syncTask, which would complete it if it were reopened meanwhile.
+	if s.finished(taskID) {
+		return s.syncFinished(taskID, hash)
+	}
+	if why := s.sentBack(taskID, hash); why != "" {
+		return fmt.Sprintf("Task %s: not completed: %s", taskID, why)
+	}
+	if s.unknown(taskID) {
+		return fmt.Sprintf("Task %s: skip (not in the plan)", taskID)
+	}
+	if why := gate.holds(taskID, "it changed while sync ran"); why != "" {
+		return s.syncHeld(taskID, hash, why)
+	}
+	return s.syncTask(taskID, hash)
 }
 
 // markedTasks returns the tasks a commit's marks name, in order. A repeat is
@@ -94,11 +109,8 @@ func (s *GitService) syncTask(taskID, hash string) string {
 	// A task completed before its commit existed still needs the commit as
 	// evidence: skipping it left completed work with no linked commit, which
 	// verify_requires_evidence then refused.
-	if linked, done := s.linkCommitToFinishedTask(taskID, hash); done {
-		if linked {
-			return fmt.Sprintf("Task %s: linked %s as evidence (already %s)", taskID, hash[:8], s.statusOf(taskID))
-		}
-		return fmt.Sprintf("Task %s: %s already linked", taskID, hash[:8])
+	if s.finished(taskID) {
+		return s.syncFinished(taskID, hash)
 	}
 
 	// A commit naming a task nobody started is still the work: start it first
@@ -120,6 +132,18 @@ func (s *GitService) syncTask(taskID, hash string) string {
 	default:
 		return fmt.Sprintf("Task %s: completed via %s", taskID, hash[:8])
 	}
+}
+
+// syncFinished links the commit to a finished task and never moves it.
+func (s *GitService) syncFinished(taskID, hash string) string {
+	linked, done := s.linkCommitToFinishedTask(taskID, hash)
+	switch {
+	case !done:
+		return fmt.Sprintf("Task %s: %s could not be linked; run `roady git sync` again", taskID, hash[:8])
+	case linked:
+		return fmt.Sprintf("Task %s: linked %s as evidence (already %s)", taskID, hash[:8], s.statusOf(taskID))
+	}
+	return fmt.Sprintf("Task %s: %s already linked", taskID, hash[:8])
 }
 
 // linkCommitToFinishedTask records hash as evidence on a task that is already

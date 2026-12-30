@@ -3,7 +3,6 @@ package mcp
 import (
 	"context"
 	"slices"
-	"strings"
 
 	"github.com/felixgeelhaar/roady/pkg/application"
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
@@ -56,10 +55,7 @@ func (s *Server) handleTriage(_ context.Context, a TriageArgs) (any, error) {
 	if err != nil {
 		return mcpErr(err.Error()), nil
 	}
-	actor := strings.TrimSpace(a.Agent)
-	if actor == "" {
-		actor = "ai-agent"
-	}
+	actor := actingAs(a.Agent)
 	result, err := application.NewCaptureService(ws.Workspace.Repo, ws.Workspace.Audit).Capture(doc, application.CaptureOptions{Actor: actor, Origin: planning.OriginAI, Note: "Triage: " + a.Action + " " + a.TaskID})
 	if err != nil {
 		return mcpErr(err.Error()), nil

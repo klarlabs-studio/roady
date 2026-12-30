@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 )
 
 func at(min int) time.Time {
@@ -195,6 +197,10 @@ func TestHasEvidence(t *testing.T) {
 		{name: "no task", trail: Trail{}, want: false},
 		{name: "no evidence", trail: Trail{Task: &TaskFacts{}}, want: false},
 		{name: "commit evidence", trail: Trail{Task: &TaskFacts{Evidence: []string{"abc"}}}, want: true},
+		// What roady notes itself when work goes back is no proof of it.
+		{name: "only a reopening", trail: Trail{Task: &TaskFacts{Evidence: []string{"Reopened at 2026-08-01T09:00:00Z"}}}, want: false},
+		{name: "only a return", trail: Trail{Task: &TaskFacts{Evidence: []string{planning.ReturnNote(at(0), "ben", "no test")}}}, want: false},
+		{name: "a commit after a reopening", trail: Trail{Task: &TaskFacts{Evidence: []string{"Reopened at 2026-08-01T09:00:00Z", "abc"}}}, want: true},
 		{name: "external ref", trail: Trail{Task: &TaskFacts{ExternalRefs: map[string]string{"jira": "E-1"}}}, want: true},
 	}
 

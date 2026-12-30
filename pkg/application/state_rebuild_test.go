@@ -304,3 +304,22 @@ func TestRebuildUnblockClearsTheReason(t *testing.T) {
 		t.Errorf("block survived the unblock: %+v", b)
 	}
 }
+
+// Without its note a rebuilt task that was reopened would be completed again
+// by the mark of the work that was reopened.
+func TestRebuildKeepsTheNoteOfAReopening(t *testing.T) {
+	state := planning.NewExecutionState("p")
+	events := []domain.Event{
+		evt(1, "task.transition", "alice", map[string]any{"task_id": "t1", "event": "complete", "status": "done"}),
+		evt(2, "task.evidence", "git-automation", map[string]any{"task_id": "t1", "evidence": "Commit: abc123"}),
+		evt(3, "task.transition", "bob", map[string]any{"task_id": "t1", "event": "reopen", "status": "pending", "evidence": "the export is wrong"}),
+	}
+	for i := range events {
+		applyEventToState(state, &events[i])
+	}
+	r := state.TaskStates["t1"]
+	at, ok := r.LastReopen()
+	if !ok || !at.Equal(events[2].Timestamp) || !r.LinkedBeforeReopen("Commit: abc123") {
+		t.Errorf("%v %v %v", ok, at, r.Evidence)
+	}
+}

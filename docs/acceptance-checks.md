@@ -125,7 +125,9 @@ already accepted.
 
 Missing evidence is reported before the check runs, so a refusal does not cost
 a test suite. `roady git sync` links a marked commit to a task that was
-completed before the commit existed, rather than skipping it.
+completed before the commit existed, rather than skipping it. An open task is
+completed by its mark only once the commit is
+[merged](coordination.md#merged-work-only); until then the commit is linked.
 
 ### Where the mark goes
 

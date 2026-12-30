@@ -36,6 +36,7 @@ roady that does not know a key there ignores the whole policy.
 - "Before" is judged by commit dates, so a fast-forward merge, or clocks that
   disagree, can leave a task waiting or, in the second case, complete it early.
 - A squash merge cannot be matched to the submitted commit: the mark decides.
-- A task still in progress is completed by its mark on any branch, as before.
+- A task that is not in review is completed by its mark only when the work is
+  merged too ([Merged work only](../coordination.md#merged-work-only)).
 
 See [Waiting for review](../coordination.md#waiting-for-review).

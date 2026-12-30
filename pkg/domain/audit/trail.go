@@ -17,9 +17,11 @@
 package audit
 
 import (
+	"slices"
 	"sort"
 	"time"
 
+	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"github.com/felixgeelhaar/roady/pkg/domain/provenance"
 )
 
@@ -96,12 +98,14 @@ type ActorRoll struct {
 
 // HasEvidence reports whether anything was offered as proof the work
 // happened — a commit hash, a link, or an external issue reference. A task
-// marked done with no evidence is the classic audit finding.
+// marked done with no evidence is the classic audit finding. The notes of a
+// return or a reopening are kept among the evidence and prove nothing.
 func (t *Trail) HasEvidence() bool {
 	if t.Task == nil {
 		return false
 	}
-	return len(t.Task.Evidence) > 0 || len(t.Task.ExternalRefs) > 0
+	proof := func(e string) bool { return !planning.IsSentBackNote(e) }
+	return slices.ContainsFunc(t.Task.Evidence, proof) || len(t.Task.ExternalRefs) > 0
 }
 
 // Unattributed reports how many entries carry no agent or session. Entries

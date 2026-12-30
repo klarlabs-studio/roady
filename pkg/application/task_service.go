@@ -56,7 +56,7 @@ func (s *TaskService) TransitionTask(taskID string, event string, actor string, 
 	if err := refusePrivateText(s.repo, actor, evidence, s.claimOverride); err != nil {
 		return err
 	}
-	if planning.IsReturnNote(evidence) {
+	if planning.IsSentBackNote(evidence) {
 		return errReturnNote
 	}
 	ctx := context.Background()
@@ -295,7 +295,11 @@ func (s *TaskService) transitionWithFSM(taskID string, event string, actor strin
 	newState := fsm.Current()
 	// SetTaskStatus ends what belonged to the old status (a claim, a block,
 	// an acceptance, a verification) as every other transition does.
-	state.SetTaskStatus(taskID, planning.TaskStatus(newState))
+	if event == "reopen" {
+		state.Reopen(taskID, time.Now())
+	} else {
+		state.SetTaskStatus(taskID, planning.TaskStatus(newState))
+	}
 	result := state.TaskStates[taskID]
 
 	if event == "start" {

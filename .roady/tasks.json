@@ -24,6 +24,7 @@
     "task-regular-files-only": {"labels":["Security"]},
     "task-spec-removal-proposal": {"labels":["Maintenance"]},
     "task-status-no-priority": {"labels":["Bug"],"triage":{"status":"accepted","since":"2026-12-28T14:32:58.063956Z","accepted_by":"agent:roady","accepted_at":"2026-12-28T14:32:58.063956Z"}},
-    "task-status-plan-hint": {"labels":["Improvement"],"triage":{"status":"accepted","since":"2026-12-28T14:32:58.134185Z","accepted_by":"agent:roady","accepted_at":"2026-12-28T14:32:58.134185Z"}}
+    "task-status-plan-hint": {"labels":["Improvement"],"triage":{"status":"accepted","since":"2026-12-28T14:32:58.134185Z","accepted_by":"agent:roady","accepted_at":"2026-12-28T14:32:58.134185Z"}},
+    "task-sync-completes-unfinished-work": {"labels":["Bug"],"triage":{"status":"accepted","since":"2026-12-29T23:21:12.072664Z","accepted_by":"agent:roady","accepted_at":"2026-12-29T23:21:12.072664Z"}}
   }
 }

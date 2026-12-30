@@ -62,7 +62,7 @@ roady import github               # open issues → tasks, see docs/import-githu
 # 4. Drive execution from inside your AI editor
 roady next                        # the task, why it exists, what done means
 # ...agent implements, commits with [roady:task-id] marker...
-roady git sync                    # state moves forward automatically
+roady git sync                    # merged work moves its task to done
 roady git suggest                 # commits made without a marker, and their likely task
 roady git link <commit> <task-id> # ...record one as that task's evidence
 roady task check <task-id>        # done means the acceptance check passes
@@ -78,7 +78,7 @@ auditable.
 ## Who is on what
 
 ```bash
-roady task mine                   # your tasks (ROADY_USER, git user.name, or USER)
+roady task mine                   # your tasks (ROADY_USER, the agent, git user.name, or USER)
 roady task unassigned             # work nobody has started
 ```
 

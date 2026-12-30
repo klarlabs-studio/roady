@@ -37,6 +37,7 @@ func branchWithTwoTasks(t *testing.T) (git func(args ...string)) {
 		git("commit", "-q", "-m", message)
 	}
 	git("init", "-q", "-b", "main")
+	git("config", "roady.defaultBranch", "main")
 	commit("start", "start")
 	git("checkout", "-q", "-b", "work")
 	commit("one", "feat: one [roady:t1]\n\nWhy, and not to be confused with [roady:t3].")

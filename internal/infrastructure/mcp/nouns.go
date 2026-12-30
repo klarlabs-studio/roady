@@ -139,10 +139,7 @@ func (s *Server) handleReview(a TaskArgs) (any, error) {
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
-	actor := a.Agent
-	if actor == "" {
-		actor = "ai-agent"
-	}
+	actor := actingAs(a.Agent)
 	if a.SessionID != "" || a.Agent != "" {
 		previous := svc.Audit.Provenance()
 		svc.Audit.SetProvenance(previous.WithSession(a.SessionID, a.Agent))
@@ -329,7 +326,7 @@ func (s *Server) handlePolicy(ctx context.Context, a VerbArgs) (any, error) {
 
 // GitArgs is `roady git <action>`.
 type GitArgs struct {
-	Action string `json:"action,omitempty" jsonschema:"description=sync (default: move tasks forward from [roady:<task>] markers)|suggest (commits no task claims, with the task each most likely served)|link (record commit as task_id's evidence)|resolve (merge plan.json, tasks.json, state.json and events.jsonl after a git merge stopped on them)"`
+	Action string `json:"action,omitempty" jsonschema:"description=sync (default: complete tasks whose [roady:<task>] marks are merged into the default branch)|suggest (commits no task claims, with the task each most likely served)|link (record commit as task_id's evidence)|resolve (merge plan.json, tasks.json, state.json and events.jsonl after a git merge stopped on them)"`
 	Commit string `json:"commit,omitempty" jsonschema:"description=link: the commit (hash or ref)"`
 	TaskID string `json:"task_id,omitempty" jsonschema:"description=link: the task the commit served"`
 	Limit  int    `json:"limit,omitempty" jsonschema:"description=suggest: at most this many commits (default 50)"`
@@ -359,10 +356,7 @@ func (s *Server) handleGit(ctx context.Context, a GitArgs) (any, error) {
 			}
 			return map[string]any{"unclaimed": sugs, "hint": "Link a commit to the task it served with action link (commit, task_id); drift stops counting it."}, nil
 		}
-		actor := a.Agent
-		if actor == "" {
-			actor = "ai-agent"
-		}
+		actor := actingAs(a.Agent)
 		if a.Action == "resolve" {
 			side, err := planning.ParseMergeSide(a.Prefer)
 			if err != nil {
@@ -442,7 +436,7 @@ func (s *Server) handleGoal(ctx context.Context, a GoalArgs) (any, error) {
 	if err != nil {
 		return mcpErr(err.Error()), nil
 	}
-	result, err := svc.Capture.Capture(doc, application.CaptureOptions{Actor: "ai-agent", DryRun: a.DryRun, Origin: planning.OriginAI})
+	result, err := svc.Capture.Capture(doc, application.CaptureOptions{Actor: actingAs(), DryRun: a.DryRun, Origin: planning.OriginAI})
 	if err != nil {
 		return mcpErr(fmt.Sprintf("Failed to record the goal: %v", err)), nil
 	}
@@ -482,10 +476,7 @@ func (s *Server) handleRenewClaim(a TaskArgs) (any, error) {
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
-	actor := a.Agent
-	if actor == "" {
-		actor = "ai-agent"
-	}
+	actor := actingAs(a.Agent)
 	if a.SessionID != "" || a.Agent != "" {
 		previous := svc.Audit.Provenance()
 		svc.Audit.SetProvenance(previous.WithSession(a.SessionID, a.Agent))
@@ -505,10 +496,7 @@ func (s *Server) handleBlockWithReason(a TaskArgs) (any, error) {
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
-	actor := a.Agent
-	if actor == "" {
-		actor = "ai-agent"
-	}
+	actor := actingAs(a.Agent)
 	if a.SessionID != "" || a.Agent != "" {
 		previous := svc.Audit.Provenance()
 		svc.Audit.SetProvenance(previous.WithSession(a.SessionID, a.Agent))
@@ -546,7 +534,7 @@ func (s *Server) importRoadmap(capture *application.CaptureService, root string,
 	if len(imp.Doc.Goals) == 0 {
 		return mcpErr(application.NoGoalsError(a.Path, imp.Skipped).Error()), nil
 	}
-	result, err := capture.Capture(imp.Doc, application.CaptureOptions{Actor: "ai-agent", DryRun: a.DryRun, Origin: planning.OriginAI, Via: application.ViaRoadmapImport})
+	result, err := capture.Capture(imp.Doc, application.CaptureOptions{Actor: actingAs(), DryRun: a.DryRun, Origin: planning.OriginAI, Via: application.ViaRoadmapImport})
 	if err != nil {
 		return mcpErr(fmt.Sprintf("Failed to record the goals: %v", err)), nil
 	}
