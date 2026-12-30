@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.33.1] - 2026-12-30
+
 ### Changed
 
 - `roady git sync` completes a task only when its marked commit is merged into
