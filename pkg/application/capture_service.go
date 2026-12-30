@@ -311,7 +311,7 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 			tracker.compare("label:"+l.Name, nil, l)
 		}
 	}
-	validateCapture(nextSpec, nextPlan, result)
+	validateCapture(nextSpec, prevPlan, nextPlan, result)
 	guard := NewCheckGuard(s.repo, s.audit)
 	guarded := guard.Inspect(nextSpec, nextPlan)
 	if err := guard.Authorize(guarded, opts.AllowCheckChange); err != nil {
@@ -862,7 +862,7 @@ func (s *CaptureService) applyTasks(tasks []CaptureTask, sp *spec.ProductSpec, p
 
 // validateCapture checks the result as a whole. Nothing is written when any
 // check fails, so a plan is never left half-applied.
-func validateCapture(sp *spec.ProductSpec, plan *planning.Plan, result *CaptureResult) {
+func validateCapture(sp *spec.ProductSpec, previous, plan *planning.Plan, result *CaptureResult) {
 	for _, err := range sp.Validate() {
 		result.Rejected = append(result.Rejected, CaptureRejection{Item: "spec", Reason: err.Error()})
 	}
@@ -870,10 +870,29 @@ func validateCapture(sp *spec.ProductSpec, plan *planning.Plan, result *CaptureR
 	for _, task := range plan.Tasks {
 		ids[task.ID] = true
 	}
+	stored := map[[2]string]int{}
+	if previous != nil {
+		for _, task := range previous.Tasks {
+			for _, raw := range task.DependsOn {
+				stored[[2]string{task.ID, strings.TrimSpace(raw)}]++
+			}
+		}
+	}
 	for _, task := range plan.Tasks {
 		for _, raw := range task.DependsOn {
 			dep := strings.TrimSpace(raw)
-			if !ids[dep] {
+			if ids[dep] {
+				continue
+			}
+			if _, _, scoped := separatePlanDependency(dep); scoped {
+				key := [2]string{task.ID, dep}
+				if stored[key] > 0 {
+					stored[key]--
+					continue
+				}
+				result.Rejected = append(result.Rejected, CaptureRejection{Item: "task:" + task.ID,
+					Reason: fmt.Sprintf("dependency %q refers to a separate plan. Run roady project adopt and use a task ID from this plan", dep)})
+			} else {
 				result.Rejected = append(result.Rejected, CaptureRejection{Item: "task:" + task.ID, Reason: fmt.Sprintf("depends on %q, which is not in the plan", dep)})
 			}
 		}

@@ -37,6 +37,11 @@ type Repository interface {
 	LoadEvents() ([]Event, error)
 }
 
+// WorkspaceRepository is the former name of Repository.
+//
+// Deprecated: Use Repository instead.
+type WorkspaceRepository = Repository
+
 // IntentLocker serialises read-modify-write of a project's intent (spec,
 // plan and spec lock) across processes. A use case that loads them, decides
 // and saves them back runs the whole sequence inside WithIntentLock. Calls

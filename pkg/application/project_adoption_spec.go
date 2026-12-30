@@ -70,7 +70,7 @@ func (a *projectAdoption) translateSpec(input *spec.ProductSpec, plan *planning.
 		d.Goals = translateIDs(ids.Goals, d.Goals)
 		d.Features = translateIDs(ids.Features, d.Features)
 		d.Requirements = translateIDs(ids.Requirements, d.Requirements)
-		if len(d.Goals)+len(d.Features)+len(d.Requirements) == 0 {
+		if ids.Source != "" && len(d.Goals)+len(d.Features)+len(d.Requirements) == 0 {
 			for _, goal := range out.Goals {
 				d.Goals = append(d.Goals, goal.ID)
 			}

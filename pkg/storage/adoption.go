@@ -50,11 +50,16 @@ func (r *FilesystemRepository) ReadAdoption(ctx context.Context, names []string)
 	if err != nil {
 		return nil, err
 	}
-	if len(found) == 0 {
-		return a, nil
-	}
 	if len(names) == 0 {
 		names = found
+	}
+	for _, name := range names {
+		if !slices.Contains(found, name) {
+			return nil, fmt.Errorf("%q does not name a separate plan", name)
+		}
+	}
+	if len(names) == 0 {
+		return a, nil
 	}
 	if err := a.checkGit(ctx); err != nil {
 		return nil, err

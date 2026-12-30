@@ -188,7 +188,7 @@ func checkLocalTaskDependencies(plan *planning.Plan) error {
 	}
 	for _, task := range plan.Tasks {
 		for _, raw := range task.DependsOn {
-			_, id, scoped := adoptionDependency("", raw)
+			_, id, scoped := separatePlanDependency(raw)
 			if !scoped && !present[id] {
 				return fmt.Errorf("task %q has an unresolved local dependency %q; fix the reference before adopting", task.ID, id)
 			}
@@ -197,20 +197,32 @@ func checkLocalTaskDependencies(plan *planning.Plan) error {
 	return nil
 }
 
-func adoptionDependency(source, raw string) (target, id string, scoped bool) {
+func separatePlanDependency(raw string) (target, id string, scoped bool) {
 	raw = strings.TrimSpace(raw)
-	target, id, scoped = strings.Cut(strings.TrimPrefix(raw, "@"), ":")
+	// Plan generation prefixed requirement dependencies with "task-".
+	body := strings.TrimPrefix(raw, "task-@")
+	target, id, scoped = strings.Cut(strings.TrimPrefix(body, "@"), ":")
 	if !scoped || target == "" || id == "" {
-		return source, raw, false
+		return "", raw, false
 	}
 	return target, id, true
+}
+
+func scopedRequirementID(ids map[string]string, id string) string {
+	if next := ids[id]; next != "" {
+		return next
+	}
+	return ids[strings.TrimPrefix(id, "task-")]
 }
 
 func (a *projectAdoption) dependencies(source string, deps []string, localRequirements map[string]string, baseline bool) ([]string, error) {
 	out := slices.Clone(deps)
 	for i, raw := range out {
 		out[i] = strings.TrimSpace(raw)
-		target, id, scoped := adoptionDependency(source, raw)
+		target, id, scoped := separatePlanDependency(raw)
+		if !scoped {
+			target = source
+		}
 		if localRequirements != nil && !scoped {
 			if next, ok := localRequirements[id]; ok {
 				out[i] = next
@@ -219,13 +231,15 @@ func (a *projectAdoption) dependencies(source string, deps []string, localRequir
 			}
 			continue
 		}
-		mapping := a.mappings[target].Tasks
+		mapping := a.mappings[target]
+		next := mapping.Tasks[id]
 		if localRequirements != nil {
-			mapping = a.mappings[target].Requirements
-		}
-		next := mapping[id]
-		if localRequirements != nil && next == "" {
-			next = mapping[strings.TrimPrefix(id, "task-")]
+			next = scopedRequirementID(mapping.Requirements, id)
+			if next == "" {
+				next = scopedRequirementID(a.featureTargets[target], id)
+			}
+		} else if scoped && next == "" && a.featureTargets[target][id] != "" {
+			next = mapping.Tasks["task-"+id]
 		}
 		if next != "" {
 			out[i] = next

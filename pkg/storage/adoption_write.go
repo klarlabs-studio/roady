@@ -355,7 +355,7 @@ func restoreAdoptionPath(path, dir string, hadOriginal, installed bool, output a
 	}
 	var recovery error
 	if err == nil {
-		recovery = recoverAdoptionWrite(path, backup, late, hadOriginal, installed, output)
+		recovery = recoverAdoptionWrite(path, late, installed, output)
 	}
 	if hadOriginal {
 		return errors.Join(recovery, restoreAdoptionOriginal(backup, path))
@@ -363,30 +363,11 @@ func restoreAdoptionPath(path, dir string, hadOriginal, installed bool, output a
 	return recovery
 }
 
-func recoverAdoptionWrite(path, backup, late string, hadOriginal, installed bool, output adoptionFile) error {
-	isLog := filepath.Base(path) == EventsFile
-	if installed || isLog {
+func recoverAdoptionWrite(path, late string, installed bool, output adoptionFile) error {
+	if installed {
 		current, err := readAdoptionFile(late)
-		if err == nil && installed && current.mode == output.mode && bytes.Equal(current.data, output.data) {
+		if err == nil && current.mode == output.mode && bytes.Equal(current.data, output.data) {
 			return nil
-		}
-		if err == nil && isLog && (!installed || bytes.HasPrefix(current.data, output.data)) {
-			suffix := current.data
-			if installed {
-				suffix = suffix[len(output.data):]
-			}
-			if !hadOriginal {
-				if err := replaceFile(backup, suffix, current.mode); err != nil {
-					return err
-				}
-				return os.Link(backup, path)
-			}
-			f, err := openOwn(backup, os.O_APPEND|os.O_WRONLY)
-			if err != nil {
-				return err
-			}
-			_, err = f.Write(suffix)
-			return errors.Join(err, f.Close())
 		}
 	}
 	return fmt.Errorf("a concurrent write to %s was kept at %s", path, late)

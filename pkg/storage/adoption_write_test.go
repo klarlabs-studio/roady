@@ -145,8 +145,23 @@ func TestAdoptionKeepsConcurrentWrites(t *testing.T) {
 				t.Errorf("wanted a retry after a concurrent write: %v", err)
 			}
 			want := late
-			if !replace {
+			switch where {
+			case "original log":
 				want = append(bytes.Clone(before), late...)
+			case "published log":
+				want = before
+				files, globErr := filepath.Glob(filepath.Join(repo.ProjectBase(), ".roady-adopt-*", "late"))
+				if globErr != nil || len(files) != 1 {
+					t.Errorf("expected one saved log: %v, %v", files, globErr)
+				} else {
+					saved, readErr := os.ReadFile(files[0])
+					if readErr != nil || !bytes.Equal(saved, append(bytes.Clone(published), late...)) {
+						t.Errorf("saved log changed: %q, %v", saved, readErr)
+					}
+					if err == nil || !strings.Contains(err.Error(), files[0]) {
+						t.Errorf("error does not name saved log %s: %v", files[0], err)
+					}
+				}
 			}
 			got, readErr := os.ReadFile(path)
 			if readErr != nil || !bytes.Equal(got, want) {

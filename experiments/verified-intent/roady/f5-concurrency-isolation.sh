@@ -108,15 +108,31 @@ fi
 N=$(ws orchard git)
 "$ROADY" -C "$N" init "Orchard" --non-interactive --template minimal >/dev/null 2>&1
 before=$(snapshot "$M")
-"$ROADY" -C "$N" goal add "Review the orchard" >/dev/null
-"$ROADY" -C "$N" add "Check the gate" --due 2026-12-31 >/dev/null
+expect R6 cli-goal-write "the CLI adds a goal in the selected repository" -- "$ROADY" -C "$N" goal add "Review the orchard"
+expect R6 cli-task-write "the CLI adds a task in the selected repository" -- "$ROADY" -C "$N" add "Check the gate" --due 2026-12-31
 calls=$(printf '[{"tool":"roady_capture","args":{"project_path":"%s","tasks":[{"id":"task-inspect-tree","title":"Inspect tree"}]}},
         {"tool":"roady_goal","args":{"project_path":"%s","action":"add","title":"Track seedlings"}}]' "$N" "$N")
-echo "$calls" | mcp "$M" none
+if replies=$(mcp "$M" none <<<"$calls") && python3 -I -c '
+import json, sys
+replies = [json.loads(line) for line in sys.stdin]
+raise SystemExit([r["tool"] for r in replies] != ["roady_capture", "roady_goal"]
+                 or any(r["is_error"] for r in replies))
+' <<<"$replies"; then
+  record R6 mcp-writes PASS "both MCP writes succeed"
+else
+  record R6 mcp-writes FAIL "both MCP writes succeed"
+fi
+printf '%s\n' "$replies"
 after=$(snapshot "$M")
 [ "$before" = "$after" ] && record R6 root-untouched PASS "CLI and MCP writes in a second repository leave the current plan intact" \
   || record R6 root-untouched FAIL "CLI and MCP writes in a second repository leave the current plan intact"
-expect R6 repository-has-writes "the selected repository holds the writes" -- sh -c "'$ROADY' -C '$N' task list --status all --limit 0 | grep -q task-inspect-tree"
+if tasks=$("$ROADY" -C "$N" task list --status all --limit 0) && goals=$("$ROADY" -C "$N" goal list) &&
+  grep -Fq 'Check the gate' <<<"$tasks" && grep -Fq 'task-inspect-tree' <<<"$tasks" &&
+  grep -Fq 'Review the orchard' <<<"$goals" && grep -Fq 'Track seedlings' <<<"$goals"; then
+  record R6 repository-has-writes PASS "the selected repository holds both CLI and MCP writes"
+else
+  record R6 repository-has-writes FAIL "the selected repository holds both CLI and MCP writes"
+fi
 S=$(ws standalone)
 (cd "$S" && "$ROADY" init solo --non-interactive --template minimal >/dev/null 2>&1 && "$ROADY" add "Solo task" >/dev/null)
 after2=$(snapshot "$M")

@@ -75,6 +75,7 @@ type projectAdoption struct {
 	mappings           map[string]storage.AdoptedLedger
 	ids                adoptionIDs
 	requirementTargets map[string]bool
+	featureTargets     map[string]map[string]string // fallback features in plans moving in this run
 	approved           bool
 	keepGaps           bool
 	gaps               map[string]bool // events whose gap was there before
@@ -147,6 +148,7 @@ func (a *projectAdoption) readRootIDs() error {
 
 func (a *projectAdoption) merge(input *storage.Adoption, actor string) error {
 	a.requirementTargets = map[string]bool{}
+	a.featureTargets = map[string]map[string]string{}
 	a.addRequirementTargets(a.root, AdoptedProject{})
 	names := slices.Sorted(maps.Keys(input.Sources))
 	for _, name := range names {
@@ -191,6 +193,13 @@ func (a *projectAdoption) mapSource(name string, source storage.AdoptionPlan) er
 		return err
 	}
 	a.addRequirementTargets(source, project)
+	features := map[string]string{}
+	for _, feature := range source.Spec.Features {
+		if len(feature.Requirements) == 0 {
+			features[feature.ID] = project.Features[feature.ID]
+		}
+	}
+	a.featureTargets[name] = features
 	a.mappings[name] = storage.AdoptedLedger{Source: name, Tasks: project.Tasks, Requirements: project.Requirements}
 	a.report.Projects = append(a.report.Projects, project)
 	return nil

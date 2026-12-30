@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -457,6 +458,18 @@ func TestAdoptRefusesUnresolvedLocalTaskDependencies(t *testing.T) {
 
 func TestAdoptScopesDecisionsAndReportsRepositoryConstraints(t *testing.T) {
 	c := newCheckout(t)
+	root := storage.NewFilesystemRepository(c.dir)
+	rootSpec, err := root.LoadSpec()
+	if err != nil {
+		t.Fatal(err)
+	}
+	rootSpec.Decisions = []spec.Decision{{ID: "gates", Title: "Gates", Choice: "Close them"}}
+	if err := root.SaveSpec(rootSpec); err != nil {
+		t.Fatal(err)
+	}
+	if err := root.SaveSpecLock(rootSpec); err != nil {
+		t.Fatal(err)
+	}
 	source := separatePlan(t, c, "Orchard")
 	source.roady("goal", "add", "Record tree health")
 	repo := storage.NewFilesystemRepository(source.dir)
@@ -480,6 +493,20 @@ func TestAdoptScopesDecisionsAndReportsRepositoryConstraints(t *testing.T) {
 	merged, err := storage.NewFilesystemRepository(c.dir).LoadSpec()
 	if err != nil {
 		t.Fatal(err)
+	}
+	baseline, err := root.LoadSpecLock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, product := range []*spec.ProductSpec{merged, baseline} {
+		i := product.DecisionIndex("gates")
+		if i < 0 {
+			t.Fatal("the root decision is missing")
+		}
+		d := product.Decisions[i]
+		if len(d.Features)+len(d.Goals)+len(d.Requirements) != 0 {
+			t.Errorf("the root decision should stay unlinked: %+v", d)
+		}
 	}
 	for _, decision := range merged.Decisions {
 		if decision.ID != "tree-layout" {
@@ -582,4 +609,137 @@ func TestAdoptRefusesSpecDependencyThatWouldBindAcrossPlans(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestCapturePreservesStoredSeparatePlanDependency(t *testing.T) {
+	c := newCheckout(t)
+	repo := storage.NewFilesystemRepository(c.dir)
+	plan, err := repo.LoadPlan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range plan.Tasks {
+		if plan.Tasks[i].ID == "base-one" {
+			plan.Tasks[i].DependsOn = []string{"@orchard:check-gate"}
+		}
+	}
+	if err := repo.SavePlan(plan); err != nil {
+		t.Fatal(err)
+	}
+	out := c.roady("task", "ready", "--json")
+	if strings.Contains(out, "base-one") || !strings.Contains(out, "base-two") {
+		t.Errorf("the old dependency should still block just its task:\n%s", out)
+	}
+	c.add("Check basket", "basket")
+	c.roady("edit", "base-one", "--title", "Check soil")
+	c.roady("edit", "base-one", "--depends-on", "@orchard:check-gate,base-two")
+	for _, id := range []string{"base-one", "base-two"} {
+		out := c.refused("edit", id, "--depends-on", "@orchard:check-trees")
+		if !strings.Contains(out, "roady project adopt") {
+			t.Errorf("expected a refusal with adoption guidance for %s:\n%s", id, out)
+		}
+	}
+	plan, err = repo.LoadPlan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, task := range plan.Tasks {
+		if task.ID == "base-one" && strings.Join(task.DependsOn, ",") != "@orchard:check-gate,base-two" {
+			t.Errorf("the stored dependency changed: %v", task.DependsOn)
+		}
+	}
+	c.roady("edit", "base-one", "--depends-on", "base-two")
+}
+
+func TestAdoptRejectsUnknownNames(t *testing.T) {
+	c := newCheckout(t)
+	if out := c.roady("project", "adopt"); !strings.Contains(out, "nothing to do") {
+		t.Errorf("expected an empty adoption:\n%s", out)
+	}
+	check := func(args ...string) {
+		t.Helper()
+		out := c.refused(append([]string{"project", "adopt"}, args...)...)
+		if !strings.Contains(out, "missing") || !strings.Contains(out, "separate plan") {
+			t.Errorf("expected the missing plan to be named:\n%s", out)
+		}
+	}
+	check("missing")
+	dir := installSeparatePlan(t, c, separatePlan(t, c, "Orchard"), "orchard")
+	c.commit("Separate plan")
+	check("orchard", "missing")
+	if _, err := os.Stat(dir); err != nil {
+		t.Fatal(err)
+	}
+	c.roady("project", "adopt", "orchard")
+	check("missing")
+}
+
+func TestAdoptScopedFeatureDependency(t *testing.T) {
+	c := newCheckout(t)
+	source := separatePlan(t, c, "Orchard")
+	source.roady("plan", "generate")
+	target := separatePlan(t, c, "Harvest")
+	target.add("Check basket", "basket")
+	repo := storage.NewFilesystemRepository(target.dir)
+	plan, err := repo.LoadPlan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref := "@orchard:core-foundation"
+	plan.Tasks[0].DependsOn = []string{ref}
+	if err := repo.SavePlan(plan); err != nil {
+		t.Fatal(err)
+	}
+	product, err := repo.LoadSpec()
+	if err != nil {
+		t.Fatal(err)
+	}
+	product.Features = []spec.Feature{{ID: "harvest", Title: "Harvest", Requirements: []spec.Requirement{
+		{ID: "inspect-basket", Title: "Inspect basket", DependsOn: []string{ref}},
+	}}}
+	if err := repo.SaveSpec(product); err != nil {
+		t.Fatal(err)
+	}
+	target.roady("plan", "generate")
+	installSeparatePlan(t, c, source, "orchard")
+	installSeparatePlan(t, c, target, "harvest")
+	c.commit("A task and a requirement depend on another plan's feature")
+	c.roady("project", "adopt")
+	repo = storage.NewFilesystemRepository(c.dir)
+	plan, err = repo.LoadPlan()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{"basket", "task-inspect-basket"} {
+		index := slices.IndexFunc(plan.Tasks, func(task planning.Task) bool { return task.ID == id })
+		if index < 0 {
+			t.Fatalf("missing adopted task %s", id)
+		}
+		if deps := plan.Tasks[index].DependsOn; !slices.Equal(deps, []string{"task-core-foundation-orchard"}) {
+			t.Errorf("%s dependency did not follow the feature: %v", id, deps)
+		}
+	}
+	product, err = repo.LoadSpec()
+	if err != nil {
+		t.Fatal(err)
+	}
+	requirement, _, found := product.FindRequirement("inspect-basket")
+	if !found || strings.Join(requirement.DependsOn, ",") != "core-foundation-orchard" {
+		t.Fatalf("requirement dependency did not follow the feature: %+v", requirement)
+	}
+}
+
+func TestCaptureTakesATaskWhoseOwnIDHasAColon(t *testing.T) {
+	c := newCheckout(t)
+	c.capture(`{"tasks":[{"id":"ops:review","title":"Look at the logs"}]}`)
+	c.capture(`{"tasks":[{"id":"next-step","title":"Write it down","depends_on":["ops:review"]}]}`)
+}
+
+func (c checkout) capture(doc string) {
+	c.t.Helper()
+	path := filepath.Join(c.t.TempDir(), "capture.json")
+	if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {
+		c.t.Fatal(err)
+	}
+	c.roady("capture", "--file", path)
 }
