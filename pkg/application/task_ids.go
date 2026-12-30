@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
+	"github.com/felixgeelhaar/roady/pkg/domain/spec"
 )
 
 // MakeTaskID makes the id of a new task. Tests replace it to get ids they can
@@ -110,6 +111,8 @@ type identified struct {
 	tasks []CaptureTask
 	// names maps the names the capture gave tasks to their ids.
 	names map[string]string
+	// linked are the names the spec gives to tasks that are there.
+	linked map[string]string
 	// added is the id of the task `roady add` is about; addedAs the name its
 	// entry had, when that was not yet the id.
 	added, addedAs string
@@ -124,6 +127,9 @@ func (n identified) id(name string) string {
 	if id, ok := n.names[strings.TrimSpace(name)]; ok {
 		return id
 	}
+	if id, ok := n.linked[strings.TrimSpace(name)]; ok {
+		return id
+	}
 	return name
 }
 
@@ -134,16 +140,32 @@ func (n identified) id(name string) string {
 // a capture sent again adds nothing. requirements are those
 // the capture lists: task-<requirement id> names the task of each. plan has
 // their tasks already.
-func identify(tasks []CaptureTask, plan *planning.Plan, requirements []string, private bool, result *CaptureResult) identified {
+func identify(tasks []CaptureTask, plan *planning.Plan, requirements []string, sp *spec.ProductSpec, private bool, result *CaptureResult) identified {
 	ids := newIDs(plan, private)
 	exists := make(map[string]bool, len(plan.Tasks))
 	for _, t := range plan.Tasks {
 		exists[t.ID] = true
 	}
 	out := identified{names: map[string]string{}, fresh: map[string]string{}}
+	// task-<requirement> and task-<feature> mean the task made from it, so that
+	// a capture sent again finds what it made. Those of the requirements this
+	// call lists are told; any other only when the call uses it.
+	linked := map[string]string{}
+	out.linked = linked
+	for _, f := range sp.Features {
+		ids := []string{f.ID}
+		for _, r := range f.Requirements {
+			ids = append(ids, r.ID)
+		}
+		for _, id := range ids {
+			if task := dependencyTask(plan, nil, id); task != "task-"+id && !exists["task-"+id] {
+				linked["task-"+id] = task
+			}
+		}
+	}
 	for _, r := range requirements {
-		if id := requirementTaskID(plan, r); id != "" && !exists["task-"+r] {
-			out.names["task-"+r] = id
+		if task := linked["task-"+r]; task != "" {
+			out.names["task-"+r] = task
 		}
 	}
 
@@ -182,6 +204,27 @@ func identify(tasks []CaptureTask, plan *planning.Plan, requirements []string, p
 			ct.ID = name
 		case out.names[name] != "":
 			ct.ID = out.names[name]
+		case linked[name] != "":
+			ct.ID, out.names[name] = linked[name], linked[name]
+		case titled && specLink(sp, plan, name) != "":
+			// Named after what the spec has and no task is made from yet: it is
+			// that one's task, or plan generate would make a second.
+			link, feature := specLink(sp, plan, name), ""
+			ct.madeFrom, feature = link, linkedFeature(sp, link)
+			if ct.FeatureID == nil && ct.Requirement == nil {
+				ct.FeatureID = &feature
+			}
+			ct.ID = ids.next(link)
+			out.names[name], out.fresh[ct.ID] = ct.ID, name
+			titles = append(titles, titledTask{*ct.Title, ct.ID})
+			// A requirement of this call may wait for it already.
+			for i := range plan.Tasks {
+				for j, dep := range plan.Tasks[i].DependsOn {
+					if dep == name {
+						plan.Tasks[i].DependsOn[j] = ct.ID
+					}
+				}
+			}
 		case titled:
 			if id, ok := titles.find(*ct.Title); ok {
 				ct.ID = id
@@ -223,6 +266,43 @@ func identify(tasks []CaptureTask, plan *planning.Plan, requirements []string, p
 		out.tasks[i].DependsOn = &deps
 	}
 	return out
+}
+
+// specLink is the link for a task named task-<requirement>, or task-<feature>
+// for a feature without requirements, while no task is made from it; else "".
+func specLink(sp *spec.ProductSpec, plan *planning.Plan, name string) string {
+	id, ok := strings.CutPrefix(name, "task-")
+	if !ok {
+		return ""
+	}
+	link := ""
+	for _, f := range sp.Features {
+		if requirementIndex(f, id) >= 0 {
+			link = planning.FromRequirement + id
+			break
+		}
+		if f.ID == id && len(f.Requirements) == 0 {
+			link = planning.FromFeature + id
+		}
+	}
+	if link == "" || plan.TaskMadeFrom(link) >= 0 {
+		return ""
+	}
+	return link
+}
+
+// linkedFeature is the feature of what a link from specLink names.
+func linkedFeature(sp *spec.ProductSpec, link string) string {
+	if id, ok := strings.CutPrefix(link, planning.FromFeature); ok {
+		return id
+	}
+	id := strings.TrimPrefix(link, planning.FromRequirement)
+	for _, f := range sp.Features {
+		if requirementIndex(f, id) >= 0 {
+			return f.ID
+		}
+	}
+	return ""
 }
 
 type titledTask struct{ title, id string }

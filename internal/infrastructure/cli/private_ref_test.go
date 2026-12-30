@@ -31,3 +31,24 @@ func TestThePublicPlanTakesNoPrivateID(t *testing.T) {
 		}
 	}
 }
+
+// An id made in this call is known, also where a task that waits for it names it.
+func TestAPrivateTaskCanBeAddedBeforeAndAfterOthers(t *testing.T) {
+	randomIDs(t)
+	dir := privateProject(t)
+	first := newPrivate(t, "Sealed first")
+	last := newPrivate(t, "Sealed last", "--after", first)
+	newPrivate(t, "Sealed before", "--before", first)
+	between := newPrivate(t, "Sealed between", "--after", first, "--before", last)
+
+	// Splitting one is refused; the parts are added as the refusal says.
+	for _, flags := range [][]string{nil, {"--sequential"}} {
+		out, err := roady(t, append([]string{"split", last, "Sealed one", "Sealed two"}, flags...)...)
+		if err == nil || !strings.Contains(err.Error()+out, "add --private --before "+last) {
+			t.Errorf("split %v: %v\n%s", flags, err, out)
+		}
+	}
+	one := newPrivate(t, "Sealed one", "--before", last)
+	newPrivate(t, "Sealed two", "--after", one, "--before", last)
+	nothingNames(t, dir, "Sealed", first, last, between, one)
+}

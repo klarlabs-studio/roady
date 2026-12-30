@@ -338,7 +338,7 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (result *C
 			answered.answer(added, nextPlan, made)
 		}
 	}()
-	named := identify(doc.Tasks, nextPlan, listedRequirements(doc.Features), isPrivate(s.repo), result)
+	named := identify(doc.Tasks, nextPlan, listedRequirements(doc.Features), nextSpec, isPrivate(s.repo), result)
 	doc.Tasks = named.tasks
 	added = named.added
 	if a := opts.ProjectAssignment; a != nil {

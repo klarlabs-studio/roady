@@ -21,8 +21,11 @@ func isPrivate(repo domain.Repository) bool {
 // it are that task's.
 func refuseUnknownPrivateIDs(tasks []CaptureTask, assignment *ProjectAssignmentEdit, plan *planning.Plan) error {
 	var named []string
+	made := map[string]bool{} // by roady, for this call: add and split parts
 	for _, ct := range tasks {
-		if !ct.generated { // roady made that id itself
+		if ct.generated {
+			made[ct.ID] = true
+		} else {
 			named = append(named, ct.ID)
 		}
 		if ct.DependsOn != nil {
@@ -34,7 +37,7 @@ func refuseUnknownPrivateIDs(tasks []CaptureTask, assignment *ProjectAssignmentE
 	}
 	for _, id := range named {
 		id = strings.TrimSpace(id)
-		if planning.RefusePrivateText(id) == nil {
+		if made[id] || planning.RefusePrivateText(id) == nil {
 			continue
 		}
 		if _, ok := findTask(orEmptyPlan(plan), id); !ok {

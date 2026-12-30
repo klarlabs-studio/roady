@@ -302,6 +302,11 @@ it cannot hold a mark of another task.
 An id of a private task (`private-…`) is never a name of yours: a capture that
 uses one the plan it writes does not have is refused.
 
+One name is more than yours: `task-<requirement>` (or `task-<feature>`, for a
+feature without requirements) with a title, while the spec has it and no task
+is made from it, becomes its task, under a new id; afterwards the name means
+that task.
+
 ## Sending a task again
 
 A dry run and a refused capture write no ids, so they show none: `ids` and
