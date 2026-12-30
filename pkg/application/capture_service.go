@@ -313,6 +313,11 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (result *C
 	if err != nil {
 		return nil, fmt.Errorf("load plan: %w", err)
 	}
+	// Before identify, which takes an id it does not know for a name of the
+	// caller's and replaces it, so that no later check would see it.
+	if err := refuseUnknownPrivateIDs(doc.Tasks, opts.ProjectAssignment, prevPlan); err != nil {
+		return nil, err
+	}
 
 	inStep, err := s.lockInStep(current)
 	if err != nil {

@@ -55,6 +55,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   written.
 - A capture finds the task of a feature without requirements when a
   requirement waits for that feature, as `plan generate` does.
+- A capture or `roady add` that names a private task the plan does not have, in
+  `id`, `depends_on` or the project assignment, is refused.
 - `roady plan generate` keeps the order of the tasks that do not come from the
   spec; it shuffled them.
 - A change that loosens the check of started work is refused when the plan

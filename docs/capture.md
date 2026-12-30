@@ -299,6 +299,9 @@ The commit roady suggests says both: `Fix the login [roady:task-7c1e09ab]`.
 Only the mark counts. The suggested title carries no square brackets, so that
 it cannot hold a mark of another task.
 
+An id of a private task (`private-…`) is never a name of yours: a capture that
+uses one the plan it writes does not have is refused.
+
 ## Sending a task again
 
 A dry run and a refused capture write no ids, so they show none: `ids` and

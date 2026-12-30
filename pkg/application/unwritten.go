@@ -41,8 +41,8 @@ func (n identified) unwritten(before, after *planning.Plan, sp *spec.ProductSpec
 	for _, f := range sp.Features {
 		for _, r := range f.Requirements {
 			for _, d := range r.DependsOn {
-				if !has["task-"+d] {
-					out["task-"+d] = "(requirement " + d + ")"
+				if id := "task-" + d; dependencyTask(after, nil, d) == id && !has[id] {
+					out[id] = "(requirement " + d + ")"
 				}
 			}
 		}

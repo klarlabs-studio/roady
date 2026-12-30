@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"strings"
+	"testing"
 
 	"github.com/felixgeelhaar/roady/pkg/application"
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
@@ -23,3 +24,10 @@ func namedIDs(madeFor string) string {
 }
 
 func init() { application.MakeTaskID = namedIDs }
+
+// randomIDs makes ids as roady does, for one test.
+func randomIDs(t *testing.T) {
+	t.Helper()
+	application.MakeTaskID = func(string) string { return planning.NewTaskID() }
+	t.Cleanup(func() { application.MakeTaskID = namedIDs })
+}
