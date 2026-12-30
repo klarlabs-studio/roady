@@ -145,7 +145,7 @@ func printCaptureResult(w io.Writer, r *application.CaptureResult) {
 	case len(r.Rejected) > 0:
 		_, _ = fmt.Fprintln(w, "Nothing written: the capture was rejected.")
 		for _, rej := range r.Rejected {
-			_, _ = fmt.Fprintf(w, "  ✗ %s: %s\n", rej.Item, rej.Reason)
+			_, _ = fmt.Fprintf(w, "  ✗ %s: %s\n", planning.Annotate(rej.Item, r.Titles), rej.Reason)
 		}
 		return
 	case !r.Changed():
@@ -156,11 +156,25 @@ func printCaptureResult(w io.Writer, r *application.CaptureResult) {
 	default:
 		_, _ = fmt.Fprintln(w, "Captured:")
 	}
+	names := map[string]string{} // task id -> the name the capture gave it
+	for name, id := range r.IDs {
+		names["task:"+id] = name
+	}
+	line := func(sign, item string) {
+		text := planning.Annotate(item, r.Titles)
+		if name := names[item]; name != "" && sign == "+" {
+			text += " (" + name + " in this capture)"
+		}
+		_, _ = fmt.Fprintf(w, "  %s %s\n", sign, text)
+	}
 	for _, c := range r.Created {
-		_, _ = fmt.Fprintf(w, "  + %s\n", c)
+		line("+", c)
 	}
 	for _, u := range r.Updated {
-		_, _ = fmt.Fprintf(w, "  ~ %s\n", u)
+		line("~", u)
+	}
+	if r.DryRun && len(r.IDs) > 0 {
+		_, _ = fmt.Fprintln(w, "  (new tasks get their ids when they are written)")
 	}
 	if r.Unchanged > 0 {
 		_, _ = fmt.Fprintf(w, "  (%d unchanged)\n", r.Unchanged)

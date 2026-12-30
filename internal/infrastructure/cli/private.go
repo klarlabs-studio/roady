@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/felixgeelhaar/roady/internal/infrastructure/wiring"
 	"github.com/felixgeelhaar/roady/pkg/application"
@@ -84,6 +85,9 @@ func addPrivateTask(cmd *cobra.Command, ws *wiring.PlanStore, a application.AddT
 	}
 	if !result.Changed() && len(result.Rejected) == 0 && !editJSON { // the id is not to be guessed from the title
 		_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Task %s has this title already.\n", id)
+	}
+	if len(result.Rejected) == 0 {
+		result.Titles = map[string]string{id: strings.TrimSpace(a.Title)}
 	}
 	return printEdit(cmd, result, "Task "+id)
 }

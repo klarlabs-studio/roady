@@ -57,8 +57,8 @@ func TestAcceptFinishedAllDone(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(application.RenderHistory("done-a", hist), "accepted without verification: finished before adopting roady") {
-		t.Errorf("history does not show the acceptance:\n%s", application.RenderHistory("done-a", hist))
+	if !strings.Contains(application.RenderHistory("done-a", "", hist), "accepted without verification: finished before adopting roady") {
+		t.Errorf("history does not show the acceptance:\n%s", application.RenderHistory("done-a", "", hist))
 	}
 
 	if _, err := svc.AcceptFinished(context.Background(), nil, true, "felix", "again"); err == nil ||

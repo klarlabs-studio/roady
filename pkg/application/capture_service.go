@@ -136,6 +136,8 @@ type CaptureResult struct {
 	TaskID string `json:"task_id,omitempty"`
 	// IDs maps the names the capture gave new tasks to the ids they have.
 	IDs map[string]string `json:"ids,omitempty"`
+	// Titles are the titles of the tasks the answer names, by id.
+	Titles map[string]string `json:"titles,omitempty"`
 }
 
 // Changed reports whether the capture altered anything.
@@ -322,6 +324,7 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 
 	result.Created, result.Updated, result.Unchanged = tracker.summary()
 	result.PlanID = nextPlan.ID
+	result.Titles = namedTasks(nextPlan, result)
 	if len(result.Rejected) > 0 {
 		return result, nil
 	}
@@ -554,6 +557,24 @@ func cloneDecision(d spec.Decision) spec.Decision {
 	d.Features = append([]string(nil), d.Features...)
 	d.Requirements = append([]string(nil), d.Requirements...)
 	return d
+}
+
+// namedTasks are the titles of the tasks a capture's answer names.
+func namedTasks(plan *planning.Plan, result *CaptureResult) map[string]string {
+	all, out := plan.Titles(), map[string]string{}
+	items := append(append([]string{}, result.Created...), result.Updated...)
+	for _, r := range result.Rejected {
+		items = append(items, r.Item)
+	}
+	for _, item := range items {
+		if id, ok := strings.CutPrefix(item, "task:"); ok && all[id] != "" {
+			out[id] = all[id]
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 // listedRequirements are the ids of the requirements the features name.

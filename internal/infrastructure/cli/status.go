@@ -222,7 +222,7 @@ func outputStatusJSON(productSpec *spec.ProductSpec, plan *planning.Plan, state 
 		}
 
 		output.Plan = planOutput
-		output.NeedsDecision = application.NeedsDecisions(state)
+		output.NeedsDecision = application.NeedsDecisions(plan, state)
 	}
 
 	if driftCount > 0 {
@@ -328,7 +328,7 @@ func outputStatusText(cmd *cobra.Command, productSpec *spec.ProductSpec, plan *p
 		printInReview(plan, state)
 	}
 
-	if nd := application.RenderNeedsDecisions(application.NeedsDecisions(state)); nd != "" {
+	if nd := application.RenderNeedsDecisions(application.NeedsDecisions(plan, state)); nd != "" {
 		fmt.Print("\n" + nd)
 	}
 

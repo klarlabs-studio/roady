@@ -176,6 +176,15 @@ func (s *DispatchService) buildBrief(task *planning.Task, opts DispatchOptions) 
 
 		ImportedFrom: task.ImportedFrom(),
 	}
+	if plan, err := s.repo.LoadPlan(); err == nil && plan != nil {
+		titles := plan.Titles()
+		for _, id := range task.DependsOn {
+			if brief.Titles == nil {
+				brief.Titles = map[string]string{}
+			}
+			brief.Titles[id] = titles[id]
+		}
+	}
 
 	if !task.Source.IsZero() {
 		brief.Citation = task.Source.String()

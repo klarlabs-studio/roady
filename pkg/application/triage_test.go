@@ -458,7 +458,7 @@ func TestHistoryTellsTheDecisions(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out := application.RenderHistory(id, entries)
+	out := application.RenderHistory(id, "", entries)
 	for _, want := range []string{"in triage", "accepted by ana into the backlog", "canceled by ana: not ours"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("want %q in\n%s", want, out)
@@ -581,7 +581,7 @@ func TestCancelingKeepsAPersonsBlock(t *testing.T) {
 	}
 	p.do(application.DeclineTaskDoc(p.plan(), "old", "not now"))
 	state, _ := p.repo.LoadState()
-	if len(application.NeedsDecisions(state)) != 1 {
+	if len(application.NeedsDecisions(nil, state)) != 1 {
 		t.Error("declining the task hid a conflict that a person decides about")
 	}
 	if err := p.task.TransitionTask("old", "reopen", "ana", ""); err != nil {
@@ -1062,7 +1062,7 @@ func TestHistoryOfAMoveNamesNoNewAcceptance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	text := application.RenderHistory(id, history)
+	text := application.RenderHistory(id, "", history)
 	if n := strings.Count(text, "accepted by ana"); n != 1 || !strings.Contains(text, "moved to the backlog") || !strings.Contains(text, "moved to todo") {
 		t.Errorf("accepted once, then moved twice by ben:\n%s", text)
 	}
@@ -1287,7 +1287,7 @@ func TestSplitCountsTheRealParts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if text := application.RenderHistory("old", history); !strings.Contains(text, "Split old into 2 parts") {
+	if text := application.RenderHistory("old", "", history); !strings.Contains(text, "Split old into 2 parts") {
 		t.Errorf("%s", text)
 	}
 }

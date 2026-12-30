@@ -80,7 +80,7 @@ func reportRebuild(result *application.RebuildResult, dryRun bool) {
 		if to == "" {
 			to = "(absent)"
 		}
-		fmt.Printf("  %-30s %s -> %s\n", c.TaskID, from, to)
+		fmt.Printf("  %-30s %s -> %s\n", taskRefFor(c.TaskID), from, to)
 	}
 }
 

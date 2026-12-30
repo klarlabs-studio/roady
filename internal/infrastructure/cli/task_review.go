@@ -34,7 +34,7 @@ branch (docs/coordination.md).`,
 		if err := svc.Submit(args[0], currentActor(), submitRef); err != nil {
 			return MapError(fmt.Errorf("failed to submit task: %w", err))
 		}
-		_, err = fmt.Fprintf(cmd.OutOrStdout(), "Task %s is in review.\n", args[0])
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "Task %s is in review.\n", taskRefFor(args[0]))
 		return err
 	},
 }
@@ -54,7 +54,7 @@ into Todo for anybody.`,
 		if err := taskServiceFor(ws).Return(args[0], currentActor(), returnReason, returnUnclaimed); err != nil {
 			return MapError(fmt.Errorf("failed to return task: %w", err))
 		}
-		_, err = fmt.Fprintf(cmd.OutOrStdout(), "Task %s returned from review.\n", args[0])
+		_, err = fmt.Fprintf(cmd.OutOrStdout(), "Task %s returned from review.\n", taskRefFor(args[0]))
 		return err
 	},
 }

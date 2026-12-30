@@ -42,7 +42,7 @@ func TestReviewThroughTheCLI(t *testing.T) {
 	wants(run("status"), "In Review:", "A (finished by ana; read https://example.test/pr/1)")
 	wants(run("status", "--json"), `"status": "in_review"`, `"review_by": "ana"`)
 	wants(run("status", "--snapshot", "--json"), `"in_review"`)
-	wants(run("next"), "in review, not yours to start: task-a (finished by ana, read https://example.test/pr/1)")
+	wants(run("next"), `in review, not yours to start: task-a "A" (finished by ana, read https://example.test/pr/1)`)
 	wants(run("task", "history", "task-a"), "submit: https://example.test/pr/1")
 
 	run("task", "return", "task-a", "--reason", "no test")

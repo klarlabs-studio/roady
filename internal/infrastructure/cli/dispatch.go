@@ -113,7 +113,7 @@ func printBrief(b *dispatch.Brief, dryRun bool) {
 		fmt.Printf("Done when: %s\n\n", b.Acceptance)
 	}
 	if len(b.DependsOn) > 0 {
-		fmt.Printf("Depends on (all satisfied): %s\n\n", strings.Join(b.DependsOn, ", "))
+		fmt.Printf("Depends on (all satisfied): %s\n\n", planning.Annotate(strings.Join(b.DependsOn, ", "), b.Titles))
 	}
 
 	fmt.Println("## Reporting completion")

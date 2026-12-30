@@ -66,6 +66,11 @@ func (s *TaskService) ensureEvidence(taskID string) error {
 	}
 	if !hasLinkedCommit(state.TaskStates[taskID]) {
 		how := "commit with [roady:" + taskID + "] and run `roady git sync`, or complete it with --evidence <sha>"
+		if plan, err := s.repo.LoadPlan(); err == nil && plan != nil {
+			if task, ok := findTask(plan, taskID); ok {
+				how = "commit with the subject \"" + commitSubject(task) + "\" and run `roady git sync`, or complete it with --evidence <sha>"
+			}
+		}
 		if isPrivate(s.repo) {
 			how = "complete it with --evidence <sha>; a commit must not name a private task"
 		}

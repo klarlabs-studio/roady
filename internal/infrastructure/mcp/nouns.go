@@ -116,7 +116,7 @@ func (s *Server) handleTask(ctx context.Context, a TaskArgs) (any, error) {
 		if err != nil {
 			return mcpErr(err.Error()), nil
 		}
-		return application.RenderHistory(a.TaskID, entries), nil
+		return application.RenderHistory(a.TaskID, mcpTitles(svc)[a.TaskID], entries), nil
 	case a.Action == "accept":
 		return s.handleAcceptFinished(ctx, a)
 	case a.Action == "submit", a.Action == "return":
@@ -153,7 +153,7 @@ func (s *Server) handleReview(a TaskArgs) (any, error) {
 	if err != nil {
 		return mcpErr(fmt.Sprintf("Failed to %s task '%s': %v", a.Action, a.TaskID, err)), nil
 	}
-	return fmt.Sprintf("Task %s %s", a.TaskID, msg), nil
+	return fmt.Sprintf("Task %s %s", planning.Ref(a.TaskID, mcpTitles(svc)[a.TaskID]), msg), nil
 }
 
 // --- roady_plan ---------------------------------------------------------------
@@ -379,7 +379,7 @@ func (s *Server) handleGit(ctx context.Context, a GitArgs) (any, error) {
 		if err != nil {
 			return mcpErr(err.Error()), nil
 		}
-		return map[string]any{"commit": hash, "task_id": a.TaskID, "linked": linked}, nil
+		return map[string]any{"commit": hash, "task_id": a.TaskID, "title": mcpTitles(svc)[a.TaskID], "linked": linked}, nil
 	}
 	return actionError("roady_git", a.Action)
 }
@@ -501,7 +501,7 @@ func (s *Server) handleBlockWithReason(a TaskArgs) (any, error) {
 	if err := svc.Task.BlockWithReason(a.TaskID, a.Reason, a.Evidence, actor); err != nil {
 		return mcpErr(err.Error()), nil
 	}
-	return fmt.Sprintf("Task %s blocked (%s). A person will resolve it; it shows in status and drift until then. Pick another task with roady_next.", a.TaskID, a.Reason), nil
+	return fmt.Sprintf("Task %s blocked (%s). A person will resolve it; it shows in status and drift until then. Pick another task with roady_next.", planning.Ref(a.TaskID, mcpTitles(svc)[a.TaskID]), a.Reason), nil
 }
 
 // importRoadmap reads goals from a hand-kept roadmap file. It is an
@@ -558,6 +558,11 @@ func (s *Server) handleAcceptFinished(ctx context.Context, a TaskArgs) (any, err
 		if err != nil {
 			return mcpErr(err.Error()), nil
 		}
-		return fmt.Sprintf("Accepted %d tasks as done without verification: %s", len(accepted), strings.Join(accepted, ", ")), nil
+		refs := make([]string, len(accepted))
+		titles := mcpTitles(svc)
+		for i, id := range accepted {
+			refs[i] = planning.Ref(id, titles[id])
+		}
+		return fmt.Sprintf("Accepted %d tasks as done without verification: %s", len(accepted), strings.Join(refs, ", ")), nil
 	})
 }

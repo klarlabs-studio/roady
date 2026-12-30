@@ -48,6 +48,12 @@ func (s *GitService) SyncMarkers(n int) ([]string, error) {
 		}
 		results = append(results, ignoredMarks(commit)...)
 	}
+	if plan, err := s.repo.LoadPlan(); err == nil {
+		titles := plan.Titles()
+		for i := range results {
+			results[i] = planning.Annotate(results[i], titles)
+		}
+	}
 	return results, nil
 }
 

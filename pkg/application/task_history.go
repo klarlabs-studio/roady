@@ -52,6 +52,13 @@ func (s *TaskService) TaskHistory(taskID string) ([]HistoryEntry, error) {
 			out = append(out, HistoryEntry{At: e.Timestamp, Actor: e.Actor, Action: e.Action, What: what})
 		}
 	}
+	if plan, err := s.repo.LoadPlan(); err == nil {
+		titles := plan.Titles()
+		delete(titles, taskID) // the header names it
+		for i := range out {
+			out[i].What = planning.Annotate(out[i].What, titles)
+		}
+	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].At.Before(out[j].At) })
 	// One transition can be logged twice — the transition itself and the
 	// coordinator's own event, which carries less. A reader wants it once,
@@ -264,12 +271,12 @@ func showValue(v any) string {
 }
 
 // RenderHistory formats a history for the terminal.
-func RenderHistory(taskID string, entries []HistoryEntry) string {
+func RenderHistory(taskID, title string, entries []HistoryEntry) string {
 	if len(entries) == 0 {
-		return fmt.Sprintf("No recorded history for %s.\n", taskID)
+		return fmt.Sprintf("No recorded history for %s.\n", planning.Ref(taskID, title))
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "History of %s\n", taskID)
+	fmt.Fprintf(&b, "History of %s\n", planning.Ref(taskID, title))
 	for _, e := range entries {
 		fmt.Fprintf(&b, "%s  %-12s %s\n", e.At.Local().Format("2006-01-02 15:04"), e.Actor, e.What)
 	}

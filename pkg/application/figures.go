@@ -84,6 +84,7 @@ type FigureMilestone struct {
 
 type FigureTask struct {
 	ID        string               `json:"id"`
+	Title     string               `json:"title"`
 	Project   *string              `json:"project"`
 	Milestone *string              `json:"milestone"`
 	Status    planning.BoardStatus `json:"status"`
@@ -297,7 +298,7 @@ func (f *Figures) addTasks(selection figureSelection, history figureHistory, cat
 func (f *Figures) figureTask(task planning.Task, status planning.BoardStatus, a planning.Assignment, dates figureTaskDates, allowedPrivate []string) FigureTask {
 	field := "tasks." + task.ID
 	t := FigureTask{
-		ID: task.ID, Status: status,
+		ID: task.ID, Title: task.Title, Status: status,
 		Created:   f.date(field+".created", dates.created, "no creation recorded in the audit log"),
 		Started:   f.date(field+".started", dates.firstStart(), "no start recorded in the audit log"),
 		DependsOn: []string{},

@@ -264,6 +264,7 @@ func NewServer(root string) (*Server, error) {
 	}
 
 	s.mcpServer.Use(refuseLegacyProject)
+	s.mcpServer.Use(s.nameTasksInErrors)
 	s.registerTools()
 	s.registerSchemaResource()
 	return s, nil
@@ -520,7 +521,7 @@ func (s *Server) handleTransitionTask(ctx context.Context, args TransitionTaskAr
 	if err != nil {
 		return mcpErr(fmt.Sprintf("Failed to transition task '%s' with event '%s': %v", args.TaskID, args.Event, err)), nil
 	}
-	msg := fmt.Sprintf("Task %s transitioned with event %s successfully", args.TaskID, args.Event)
+	msg := fmt.Sprintf("Task %s transitioned with event %s successfully", planning.Ref(args.TaskID, mcpTitles(svc)[args.TaskID]), args.Event)
 	if args.Event == "start" {
 		if note := svc.Task.CoordinationNote(); note != "" {
 			msg += ". Note: " + note
@@ -701,7 +702,7 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 		if lc := planning.LabelsInUse(planning.CountLabels(plan, state)); len(lc) > 0 {
 			output["labels"] = lc
 		}
-		if nd := application.NeedsDecisions(state); len(nd) > 0 {
+		if nd := application.NeedsDecisions(plan, state); len(nd) > 0 {
 			output["needs_decision"] = nd
 		}
 		// A machine reader gets the same signal the text path prints, rather
@@ -724,7 +725,7 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 	statusStr := fmt.Sprintf("Tasks: %d total\n- Triage: %d\n- Backlog: %d\n- Todo: %d\n- In Progress: %d\n- In Review: %d\n- Done: %d (%d verified)\n- Canceled: %d\n- Blocked: %d",
 		len(plan.Tasks), counts.By[planning.BoardTriage], counts.By[planning.BoardBacklog], counts.By[planning.BoardTodo],
 		counts.By[planning.BoardInProgress], counts.By[planning.BoardInReview], counts.By[planning.BoardDone], counts.Verified, counts.By[planning.BoardCanceled], counts.Blocked)
-	if nd := application.RenderNeedsDecisions(application.NeedsDecisions(state)); nd != "" {
+	if nd := application.RenderNeedsDecisions(application.NeedsDecisions(plan, state)); nd != "" {
 		statusStr += "\n\n" + strings.TrimRight(nd, "\n")
 	}
 

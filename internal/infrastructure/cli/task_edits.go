@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 
 	"github.com/felixgeelhaar/roady/internal/infrastructure/wiring"
 	"github.com/felixgeelhaar/roady/pkg/application"
@@ -70,7 +71,7 @@ func printEdit(cmd *cobra.Command, result *application.CaptureResult, summary st
 		}
 	} else {
 		if summary != "" && result.Changed() && len(result.Rejected) == 0 {
-			_, _ = fmt.Fprintln(out, summary)
+			_, _ = fmt.Fprintln(out, planning.Annotate(summary, result.Titles))
 		}
 		printCaptureResult(out, result)
 	}
@@ -173,7 +174,7 @@ moved or dispatched.`,
 		if assignment != nil {
 			assignment.Task = id
 		}
-		return runEditCapture(cmd, ws, doc, false, "Task "+id, "", assignment)
+		return runAdd(cmd, ws, doc, id, addTitles(plan, id, args[0]), assignment)
 	},
 }
 
@@ -366,4 +367,31 @@ func planTask(plan *planning.Plan, id string) (planning.Task, bool) {
 		}
 	}
 	return planning.Task{}, false
+}
+
+// addTitles names the task `add` is about, which may be one that was there.
+func addTitles(plan *planning.Plan, id, title string) map[string]string {
+	if t, ok := planTask(plan, id); ok {
+		title = t.Title
+	}
+	return map[string]string{id: strings.TrimSpace(title)}
+}
+
+// runAdd applies the capture of `add` and says which task it is, also when the
+// title was there already and nothing changed.
+func runAdd(cmd *cobra.Command, ws *wiring.PlanStore, doc application.CaptureDoc, id string, titles map[string]string, assignment *application.ProjectAssignmentEdit) error {
+	result, err := application.NewCaptureService(ws.Repo, ws.Audit).Capture(doc, application.CaptureOptions{
+		Actor: currentActor(), DryRun: editDryRun, Origin: planning.OriginHuman, Note: "Task " + id,
+		CreateLabels: editCreate, ProjectAssignment: assignment,
+	})
+	if err != nil {
+		return MapError(err)
+	}
+	if len(result.Rejected) == 0 {
+		result.TaskID, result.Titles = id, titles
+		if !result.Changed() && !editJSON {
+			_, _ = fmt.Fprintf(cmd.OutOrStdout(), "Task %s is there already.\n", planning.Ref(id, titles[id]))
+		}
+	}
+	return printEdit(cmd, result, "Task "+planning.Ref(id, titles[id]))
 }

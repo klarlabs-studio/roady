@@ -106,6 +106,9 @@ func (d *DriftDetector) DetectPlanDrift(s *spec.ProductSpec, plan *planning.Plan
 		}
 	}
 
+	// Two branches that each made the tasks of the spec give one requirement two.
+	issues = append(issues, twiceMade(s, plan)...)
+
 	// Detect orphan tasks
 	if plan != nil {
 		aliases := spec.NewFeatureAliases(s.Features)
@@ -194,7 +197,7 @@ func (d *DriftDetector) DetectCodeDrift(plan *planning.Plan, state *planning.Exe
 					Category:    CategoryImplementation,
 					Severity:    SeverityCritical,
 					ComponentID: task.ID,
-					Message:     fmt.Sprintf("Task '%s' is DONE but path '%s' is missing.", task.Title, result.Path),
+					Message:     fmt.Sprintf("Task '%s' (%s) is DONE but path '%s' is missing.", task.Title, task.ID, result.Path),
 					Hint:        "Restore the missing file or mark the task as incomplete using 'roady task reopen'.",
 				})
 			} else {
@@ -207,7 +210,7 @@ func (d *DriftDetector) DetectCodeDrift(plan *planning.Plan, state *planning.Exe
 						Category:    CategoryImplementation,
 						Severity:    SeverityHigh,
 						ComponentID: task.ID,
-						Message:     fmt.Sprintf("Task '%s' is DONE but file '%s' is empty.", task.Title, result.Path),
+						Message:     fmt.Sprintf("Task '%s' (%s) is DONE but file '%s' is empty.", task.Title, task.ID, result.Path),
 						Hint:        "Ensure the task implementation is committed to the file.",
 					})
 				}
@@ -221,7 +224,7 @@ func (d *DriftDetector) DetectCodeDrift(plan *planning.Plan, state *planning.Exe
 						Category:    CategoryImplementation,
 						Severity:    SeverityMedium,
 						ComponentID: task.ID,
-						Message:     fmt.Sprintf("Task '%s' is DONE but file '%s' is %s (not committed).", task.Title, result.Path, gitStatus),
+						Message:     fmt.Sprintf("Task '%s' (%s) is DONE but file '%s' is %s (not committed).", task.Title, task.ID, result.Path, gitStatus),
 						Hint:        "Commit your changes to verify the task completion.",
 					})
 				}
@@ -317,6 +320,37 @@ func (d *DriftDetector) DetectStaleVerification(s *spec.ProductSpec, plan *plann
 				id, req.ID, feature),
 			Hint: fmt.Sprintf("Reopen it (`roady task reopen %s`), make the work meet the new requirement, then complete and verify it again.", id),
 		})
+	}
+	return issues
+}
+
+// twiceMade reports requirements with more than one task made from them.
+func twiceMade(s *spec.ProductSpec, plan *planning.Plan) []Issue {
+	if plan == nil {
+		return nil
+	}
+	var issues []Issue
+	for _, f := range s.Features {
+		for _, r := range f.Requirements {
+			var ids []string
+			for _, t := range plan.Tasks {
+				if t.MadeFrom == planning.FromRequirement+r.ID && (t.Triage == nil || t.Triage.Status != planning.TriageCanceled) {
+					ids = append(ids, t.ID)
+				}
+			}
+			if len(ids) < 2 {
+				continue
+			}
+			issues = append(issues, Issue{
+				ID:          "task-twice-" + r.ID,
+				Type:        DriftTypePlan,
+				Category:    CategoryOrphan,
+				Severity:    SeverityMedium,
+				ComponentID: r.ID,
+				Message:     fmt.Sprintf("Requirement '%s' has %d tasks made from it: %s", r.Title, len(ids), strings.Join(ids, ", ")),
+				Hint:        "Cancel all but one: `roady triage decline <task-id> --reason duplicate`.",
+			})
+		}
 	}
 	return issues
 }

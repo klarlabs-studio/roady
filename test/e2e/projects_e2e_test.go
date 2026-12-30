@@ -51,7 +51,7 @@ Audit Trail: .roady/events.jsonl
 		{[]string{"next"}, "Roady — no task in progress; start this next (`roady task start task-notes`)\n" + `task-notes [todo, medium] Prepare notes {Bug}
 Done when: no acceptance check defined
 Note: claims are kept in this checkout only: other checkouts, clones and machines do not see them, so they do not stop work on the same task elsewhere
-- commit with [roady:task-notes] in the subject or on a line of its own, then ` + "`roady git sync`" + `
+- commit with the subject "Prepare notes [roady:task-notes]" (or your own words; the mark counts in a subject or on a line of its own), then ` + "`roady git sync`" + `
 - if it cannot be done as specified, say so: ` + "`roady task block task-notes --reason spec-conflict|cannot-complete -e \"why\"`" + `, never weaken a check to pass
 - record new plans or tasks with ` + "`roady capture`" + `, not in markdown files
 `},
@@ -437,8 +437,8 @@ func TestSplitProjectTask(t *testing.T) {
 	review := c.addMilestoneID(summer, "Review")
 	c.roady("edit", "base-one", "--project", summer, "--milestone", review)
 	before := checkoutFiles(t, c.dir)
-	if out := c.roady("split", "base-one", "Draft", "Proof", "--dry-run"); !strings.Contains(out, "assignment:task-base-one-draft (project "+summer+", milestone "+review+")") ||
-		!strings.Contains(out, "assignment:task-base-one-proof (project "+summer+", milestone "+review+")") {
+	if out := c.roady("split", "base-one", "Draft", "Proof", "--dry-run"); !strings.Contains(out, "assignment:task-base-one-draft \"Draft\" (project "+summer+", milestone "+review+")") ||
+		!strings.Contains(out, "assignment:task-base-one-proof \"Proof\" (project "+summer+", milestone "+review+")") {
 		t.Errorf("dry run should show the parts' assignments:\n%s", out)
 	}
 	if !maps.Equal(before, checkoutFiles(t, c.dir)) {

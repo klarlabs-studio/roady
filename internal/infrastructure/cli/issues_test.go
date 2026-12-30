@@ -45,7 +45,7 @@ func TestIssuesClose(t *testing.T) {
 	t.Cleanup(func() { issueTracker, stdinIsTTY = oldTracker, oldTTY })
 	issueTracker, stdinIsTTY = f, func() bool { return true }
 
-	if out := run(t, "issues", "close"); !strings.Contains(out, public+"  task-gh-1: accepted by tester on ") || strings.Contains(out, private) || strings.Contains(out, secret) || !strings.Contains(out, "Nothing was closed") {
+	if out := run(t, "issues", "close"); !strings.Contains(out, public+`  task-gh-1 "One": accepted by tester on `) || strings.Contains(out, private) || strings.Contains(out, secret) || !strings.Contains(out, "Nothing was closed") {
 		t.Errorf("the list:\n%s", out)
 	}
 	if out := run(t, "issues", "close", "--private"); !strings.Contains(out, private) {
