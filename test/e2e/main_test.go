@@ -20,6 +20,10 @@ var builtRoady string
 // and skip when it was not there, which go test reports as "ok"; a binary left
 // over from another commit passed for the code under test.
 func TestMain(m *testing.M) {
+	// Keep the caller’s old selector out of the test process.
+	if err := os.Unsetenv("ROADY_PROJECT"); err != nil {
+		panic(err)
+	}
 	os.Exit(buildAndRun(m))
 }
 

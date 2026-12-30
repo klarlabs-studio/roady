@@ -104,29 +104,34 @@ else
   record R8 worktree-rebuild-scope PASS "state rebuild in a worktree keeps other worktrees' claims"
 fi
 
-# Project isolation: root, named sub-project, standalone — CLI and MCP.
-r -P sub init --non-interactive --template minimal >/dev/null 2>&1
+# Repository isolation through CLI and MCP.
+N=$(ws orchard git)
+"$ROADY" -C "$N" init "Orchard" --non-interactive --template minimal >/dev/null 2>&1
 before=$(snapshot "$M")
-r -P sub goal add "Sub goal" >/dev/null
-r -P sub add "Sub task" --due 2026-12-31 >/dev/null
-printf 'features:\n  - id: sf\n    title: SF\n    requirements:\n      - id: sr\n        title: SR\n' | r -P sub capture >/dev/null
-r -P sub plan approve >/dev/null
-ROADY_PROJECT=sub r task start task-sr >/dev/null
-r -P sub decide "Sub decision" --choice x >/dev/null
-calls='[{"tool":"roady_capture","args":{"project":"sub","tasks":[{"id":"task-mcp","title":"From MCP"}]}},
-        {"tool":"roady_goal","args":{"project":"sub","action":"add","title":"MCP goal"}},
-        {"tool":"roady_task","args":{"project":"sub","action":"start","task_id":"task-mcp"}},
-        {"tool":"roady_plan","args":{"project":"sub","action":"reject"}}]'
-res=$(echo "$calls" | mcp "$M" none)
-after=$(snapshot "$M")
-[ "$before" = "$after" ] && record R6 root-untouched PASS "CLI -P/ROADY_PROJECT and MCP project= writes leave the root byte-identical" \
-  || record R6 root-untouched FAIL "CLI -P/ROADY_PROJECT and MCP project= writes leave the root byte-identical"
-expect R6 sub-has-writes "the sub-project holds the writes" -- sh -c "'$ROADY' -P sub task list --status all --limit 0 | grep -q task-mcp"
-fallback=$(echo "$res" | sed -n 4p | json_get text)
-if echo "$fallback" | grep -q -- "-P sub\|--project sub"; then
-  record R6 gated-fallback-names-project PASS "a refused gated MCP call names the CLI command for the same project"
+expect R6 cli-goal-write "the CLI adds a goal in the selected repository" -- "$ROADY" -C "$N" goal add "Review the orchard"
+expect R6 cli-task-write "the CLI adds a task in the selected repository" -- "$ROADY" -C "$N" add "Check the gate" --due 2026-12-31
+calls=$(printf '[{"tool":"roady_capture","args":{"project_path":"%s","tasks":[{"id":"task-inspect-tree","title":"Inspect tree"}]}},
+        {"tool":"roady_goal","args":{"project_path":"%s","action":"add","title":"Track seedlings"}}]' "$N" "$N")
+if replies=$(mcp "$M" none <<<"$calls") && python3 -I -c '
+import json, sys
+replies = [json.loads(line) for line in sys.stdin]
+raise SystemExit([r["tool"] for r in replies] != ["roady_capture", "roady_goal"]
+                 or any(r["is_error"] for r in replies))
+' <<<"$replies"; then
+  record R6 mcp-writes PASS "both MCP writes succeed"
 else
-  record R6 gated-fallback-names-project FAIL "a refused gated MCP call names the CLI command for the same project (says: $(echo "$fallback" | grep -o 'Run `[^`]*`'))"
+  record R6 mcp-writes FAIL "both MCP writes succeed"
+fi
+printf '%s\n' "$replies"
+after=$(snapshot "$M")
+[ "$before" = "$after" ] && record R6 root-untouched PASS "CLI and MCP writes in a second repository leave the current plan intact" \
+  || record R6 root-untouched FAIL "CLI and MCP writes in a second repository leave the current plan intact"
+if tasks=$("$ROADY" -C "$N" task list --status all --limit 0) && goals=$("$ROADY" -C "$N" goal list) &&
+  grep -Fq 'Check the gate' <<<"$tasks" && grep -Fq 'task-inspect-tree' <<<"$tasks" &&
+  grep -Fq 'Review the orchard' <<<"$goals" && grep -Fq 'Track seedlings' <<<"$goals"; then
+  record R6 repository-has-writes PASS "the selected repository holds both CLI and MCP writes"
+else
+  record R6 repository-has-writes FAIL "the selected repository holds both CLI and MCP writes"
 fi
 S=$(ws standalone)
 (cd "$S" && "$ROADY" init solo --non-interactive --template minimal >/dev/null 2>&1 && "$ROADY" add "Solo task" >/dev/null)

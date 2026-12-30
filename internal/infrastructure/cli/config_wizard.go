@@ -25,11 +25,11 @@ var configWizardCmd = &cobra.Command{
 		if cErr != nil {
 			return fmt.Errorf("resolve project path: %w", cErr)
 		}
-		workspace, err := workspaceFor(cwd)
+		store, err := planStoreFor(cwd)
 		if err != nil {
 			return err
 		}
-		repo := workspace.Repo
+		repo := store.Repo
 
 		reader := bufio.NewReader(os.Stdin)
 

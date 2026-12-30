@@ -15,43 +15,39 @@ import (
 var initCmd = &cobra.Command{
 	Use:   "init [name]",
 	Args:  cobra.MaximumNArgs(1),
-	Short: "Initialize a new roady project",
+	Short: "Initialize planning in a repository",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		cwd, cErr := getProjectRoot()
 		if cErr != nil {
 			return fmt.Errorf("resolve project path: %w", cErr)
 		}
-		workspace, wsErr := wiring.NewWorkspaceForProject(cwd, currentSubProject())
+		store, wsErr := wiring.OpenPlanStore(cwd)
 		if wsErr != nil {
-			return fmt.Errorf("resolve workspace: %w", wsErr)
+			return fmt.Errorf("open plan store: %w", wsErr)
 		}
-		repo := workspace.Repo
-		audit := workspace.Audit
+		repo := store.Repo
+		audit := store.Audit
 		service := application.NewInitService(repo, audit)
 
-		projectName := "new-project"
+		name := "new-project"
 		if len(args) > 0 {
-			projectName = args[0]
-		} else if sub := currentSubProject(); sub != "" {
-			// Default a sub-project's display name to its directory slug
-			// when the caller did not pass an explicit name.
-			projectName = sub
+			name = args[0]
 		}
 
 		if shouldRunInteractive() {
-			return runOnboarding(service, projectName)
+			return runOnboarding(service, name)
 		}
 
 		if initTemplate != "" {
 			service.SetTemplate(initTemplate)
 		}
 
-		err := service.InitializeProject(projectName)
+		err := service.InitializeProject(name)
 		if err != nil {
 			return MapError(fmt.Errorf("failed to initialize project: %w", err))
 		}
 
-		fmt.Printf("Successfully initialized roady project: %s\n", projectName)
+		fmt.Printf("Successfully initialized roady project: %s\n", name)
 		printNextSteps()
 		return nil
 	},
@@ -106,7 +102,7 @@ func runOnboarding(service *application.InitService, projectName string) error {
 	fmt.Println("Let's set up your project step by step.")
 	fmt.Println()
 
-	// Step 1: Project name
+	// Step 1: Name
 	fmt.Printf("  Project name [%s]: ", projectName)
 	if input := readLine(reader); input != "" {
 		projectName = input

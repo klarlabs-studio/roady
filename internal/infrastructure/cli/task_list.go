@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
+	"github.com/felixgeelhaar/roady/pkg/application"
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"github.com/felixgeelhaar/roady/pkg/domain/project"
 	"github.com/spf13/cobra"
@@ -26,10 +28,15 @@ var taskListCmd = &cobra.Command{
 	Short: "List tasks: all, or by --status (open, ready, triage, backlog, todo, in_progress, in_review, blocked, done, canceled, unassigned)",
 	Args:  cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		projectID, milestoneID, err := projectFlags(cmd)
+		if err != nil {
+			return err
+		}
 		services, err := loadServicesForCurrentDir()
 		if err != nil {
 			return err
 		}
+		repo := services.PlanStore.Repo
 		plan, err := services.Plan.GetPlan()
 		if err != nil {
 			return MapError(fmt.Errorf("load plan: %w", err))
@@ -44,7 +51,18 @@ var taskListCmd = &cobra.Command{
 			status = "all"
 		}
 		tasks, err := services.Plan.GetTaskSummaries(ctx)
-		if tasks, err = listWithPrivate(cmd, services.Workspace, tasks, err, "all", ""); err != nil {
+		if projectID != nil || milestoneID != nil {
+			projects, loadErr := repo.LoadProjects()
+			if loadErr != nil {
+				return loadErr
+			}
+			if err != nil && !errors.Is(err, project.ErrNoPlan) {
+				return err
+			}
+			if tasks, err = application.SelectProjectTasks(projects, tasks, projectID, milestoneID); err != nil {
+				return err
+			}
+		} else if tasks, err = listWithPrivate(cmd, services.PlanStore, tasks, err, "all", ""); err != nil {
 			return err
 		}
 		if tasks, err = project.SelectTasks(tasks, status, ""); err != nil {
@@ -100,5 +118,6 @@ func init() {
 	taskListCmd.Flags().StringSliceVar(&taskListLabels, "label", nil, "Only tasks with all of these labels")
 	taskListCmd.Flags().StringSliceVar(&taskListNoLabel, "no-label", nil, "Only tasks with none of these labels")
 	addPrivateFlags(taskListCmd)
+	addProjectFlags(taskListCmd, "Filter by project id (empty finds tasks without a project)", "Filter by milestone id (empty finds tasks without a milestone)")
 	taskCmd.AddCommand(taskListCmd)
 }

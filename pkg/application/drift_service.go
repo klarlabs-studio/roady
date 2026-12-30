@@ -28,7 +28,7 @@ func planUpdatedAt(plan *planning.Plan) time.Time {
 }
 
 type DriftService struct {
-	repo      domain.WorkspaceRepository
+	repo      domain.Repository
 	audit     domain.AuditLogger
 	inspector drift.CodeInspector
 	policy    *PolicyService
@@ -54,7 +54,7 @@ func (s *DriftService) SetActivityInspector(a RepoActivityInspector) {
 	s.activity = a
 }
 
-func NewDriftService(repo domain.WorkspaceRepository, audit domain.AuditLogger, inspector drift.CodeInspector, policy *PolicyService) *DriftService {
+func NewDriftService(repo domain.Repository, audit domain.AuditLogger, inspector drift.CodeInspector, policy *PolicyService) *DriftService {
 	return &DriftService{
 		repo:      repo,
 		audit:     audit,

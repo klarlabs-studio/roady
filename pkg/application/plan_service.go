@@ -14,7 +14,7 @@ import (
 )
 
 type PlanService struct {
-	repo        domain.WorkspaceRepository
+	repo        domain.Repository
 	audit       domain.AuditLogger
 	reconciler  *planning.PlanReconciler
 	coordinator *project.Coordinator
@@ -23,7 +23,7 @@ type PlanService struct {
 	allowCheckChange bool
 }
 
-func NewPlanService(repo domain.WorkspaceRepository, audit domain.AuditLogger) *PlanService {
+func NewPlanService(repo domain.Repository, audit domain.AuditLogger) *PlanService {
 	return &PlanService{
 		repo:        repo,
 		audit:       audit,

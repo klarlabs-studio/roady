@@ -21,10 +21,11 @@ type MergeSides[T any] struct{ Base, Ours, Theirs T }
 
 // Unmerged is what a stopped git merge left in this project's directory.
 type Unmerged struct {
-	// Plan holds plan.json with tasks.json, State the execution state. They are
-	// nil when git merged the files itself and does not say from what.
-	Plan  *MergeSides[*planning.Plan]
-	State *MergeSides[*planning.ExecutionState]
+	// Plan holds plan.json with tasks.json. State and Projects hold their own
+	// files. A field can be nil when git merged the files without showing the sides.
+	Plan     *MergeSides[*planning.Plan]
+	State    *MergeSides[*planning.ExecutionState]
+	Projects *MergeSides[*planning.ProjectCatalog]
 	// Log is the audit log, with the events of both sides when git stopped on it.
 	Log []byte
 	// Files are the ones git stopped on, Others those of them that need a
@@ -43,7 +44,7 @@ func (r *FilesystemRepository) ReadUnmerged() (*Unmerged, error) {
 	u := &Unmerged{}
 	for name, blobs := range stages {
 		switch name {
-		case PlanFile, TasksFile, StateFile, EventsFile:
+		case PlanFile, TasksFile, ProjectsFile, StateFile, EventsFile:
 			u.Files = append(u.Files, name)
 			if err := r.checkOpen(name, blobs); err != nil {
 				return nil, err
@@ -67,6 +68,9 @@ func (r *FilesystemRepository) ReadUnmerged() (*Unmerged, error) {
 		return nil, err
 	}
 	if u.State, err = src.state(); err != nil {
+		return nil, err
+	}
+	if u.Projects, err = src.projects(); err != nil {
 		return nil, err
 	}
 	u.Log, err = src.log()
@@ -286,6 +290,32 @@ func (m mergeSource) state() (*MergeSides[*planning.ExecutionState], error) {
 	return out, nil
 }
 
+func (m mergeSource) projects() (*MergeSides[*planning.ProjectCatalog], error) {
+	if _, open := m.stages[ProjectsFile]; !open {
+		if _, err := m.r.readProjectFile(ProjectsFile); err != nil {
+			if os.IsNotExist(err) {
+				return nil, nil
+			}
+			return nil, err
+		}
+	}
+	raw, known, err := m.sides(ProjectsFile)
+	if err != nil || !known || (raw.Ours == nil && raw.Theirs == nil) {
+		return nil, err
+	}
+	out := &MergeSides[*planning.ProjectCatalog]{}
+	if out.Base, err = parseProjects(raw.Base); err != nil {
+		return nil, fmt.Errorf("the common version: %w", err)
+	}
+	if out.Ours, err = parseProjects(raw.Ours); err != nil {
+		return nil, fmt.Errorf("our version: %w", err)
+	}
+	if out.Theirs, err = parseProjects(raw.Theirs); err != nil {
+		return nil, fmt.Errorf("their version: %w", err)
+	}
+	return out, nil
+}
+
 func (m mergeSource) log() ([]byte, error) {
 	now, err := m.r.readProjectFile(EventsFile)
 	if err != nil && !os.IsNotExist(err) {
@@ -317,7 +347,7 @@ func (r *FilesystemRepository) stagesOf(which string) (map[string][3]string, err
 		meta, path, ok := strings.Cut(entry, "\t")
 		fields := strings.Fields(meta) // mode, blob, stage
 		if !ok || len(fields) != 3 || filepath.Dir(filepath.FromSlash(path)) != base {
-			continue // a sub-project resolves its own files
+			continue // only resolve the files of the repository plan
 		}
 		name := filepath.Base(path)
 		s := stages[name]
@@ -496,12 +526,12 @@ func withoutMarkers(log []byte) []byte {
 }
 
 // Snapshot keeps the project's files as they are in the checkout, conflicts
-// included. undo puts them back, and removes a tasks.json the merge has added.
+// included. undo puts them back and removes any side file the merge added.
 // state.json it touches only when that is still the merge's own, because
 // otherwise what is there is another process's work.
 func (r *FilesystemRepository) Snapshot() (undo func(ownState bool) error, err error) {
 	before := map[string][]byte{}
-	for _, name := range []string{PlanFile, TasksFile, StateFile, EventsFile} {
+	for _, name := range []string{PlanFile, TasksFile, ProjectsFile, StateFile, EventsFile} {
 		data, err := r.readProjectFile(name)
 		if err != nil && !os.IsNotExist(err) {
 			return nil, err
@@ -512,8 +542,11 @@ func (r *FilesystemRepository) Snapshot() (undo func(ownState bool) error, err e
 	}
 	return func(ownState bool) error {
 		var errs []error
-		if _, had := before[TasksFile]; !had {
-			path, err := r.ResolvePath(TasksFile)
+		for _, name := range []string{TasksFile, ProjectsFile} {
+			if _, had := before[name]; had {
+				continue
+			}
+			path, err := r.ResolvePath(name)
 			if err == nil {
 				err = os.Remove(path)
 			}
@@ -565,6 +598,12 @@ func (r *FilesystemRepository) WriteMergedPlan(p *planning.Plan) error {
 		}
 		return r.write(path, data)
 	})
+}
+
+// WriteMergedProjects replaces a catalog that git could not merge by line.
+func (r *FilesystemRepository) WriteMergedProjects(c *planning.ProjectCatalog) error {
+	_, err := r.writeProjects(c, true)
+	return err
 }
 
 // WriteMergedLog writes the audit log over its conflicts. Recording an event

@@ -10,14 +10,14 @@ import (
 )
 
 type GitService struct {
-	repo    domain.WorkspaceRepository
+	repo    domain.Repository
 	root    string
 	taskSvc *TaskService
 }
 
 // NewGitService needs the folder of the project: its commits are the ones that
 // count, wherever roady was started. "" is the current folder.
-func NewGitService(repo domain.WorkspaceRepository, root string, taskSvc *TaskService) *GitService {
+func NewGitService(repo domain.Repository, root string, taskSvc *TaskService) *GitService {
 	return &GitService{repo: repo, root: root, taskSvc: taskSvc}
 }
 

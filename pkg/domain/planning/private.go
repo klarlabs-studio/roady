@@ -1,8 +1,6 @@
 package planning
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"fmt"
 	"regexp"
 	"strings"
@@ -22,9 +20,7 @@ func IsPrivateID(id string) bool { return wholePrivateID.MatchString(id) }
 // NewPrivateID returns the id for a new private task. It is random, so that
 // the id gives nothing away where it does get out.
 func NewPrivateID() string {
-	var b [4]byte
-	_, _ = rand.Read(b[:]) // never fails
-	return "private-" + hex.EncodeToString(b[:])
+	return randomID("private-")
 }
 
 // RefusePrivate stops a write that would put a private task, or a mention of

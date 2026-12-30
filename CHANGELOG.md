@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `roady status --figures --json` reports recorded task and project dates,
+  counts and pace, with reasons for unknown values.
+  [Status figures](docs/advanced.md#status-figures)
+- **Projects and milestones on the command line.** `roady project` creates
+  and lists projects, manages milestones and shows how many tasks are done
+  or started. Both add commands return a stable random id, with `--json`
+  for JSON output. Assign tasks with `roady add` or `roady edit` and filter
+  `roady task list` with `--project ID` or `--milestone ID`. A milestone id
+  on its own identifies its project. Parts of a split
+  task inherit its assignment. Private tasks cannot be assigned.
+  The first project creates `.roady/projects.json`,
+  which `roady git resolve` can merge.
+  [Project commands](docs/advanced.md#projects-and-milestones)
+
+### Changed
+
+- **One plan per repository.** Projects and milestones group tasks inside
+  the repository plan. Run `roady project adopt --dry-run` to preview moving
+  separate plans from 0.33.1. Run `roady project adopt` to apply the move.
+  A log that already lacks entries moves only with `--keep-log-gaps`, and
+  `roady audit verify` goes on reporting them.
+  The old CLI selectors `--project NAME` and `-P`, the `ROADY_PROJECT`
+  environment variable and the MCP `project` field report migration
+  guidance. [MCP schema 7.0.0](docs/mcp-schema-changelog.md#v700--one-plan-per-repository)
+
 ## [0.33.1] - 2026-12-30
 
 ### Changed

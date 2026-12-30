@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"sort"
 	"time"
 )
@@ -92,6 +93,23 @@ func (e *Event) CalculateHash() string {
 	h.Write([]byte(e.Actor))
 	h.Write([]byte(canonicalJSON(e.Metadata)))
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// StoredMetadata returns the metadata as it reads back from the log. A struct
+// loses its order of fields there, so whoever writes an entry hashes this form.
+func StoredMetadata(m map[string]any) (map[string]any, error) {
+	if len(m) == 0 {
+		return m, nil
+	}
+	data, err := json.Marshal(m)
+	if err != nil {
+		return nil, fmt.Errorf("audit metadata: %w", err)
+	}
+	var stored map[string]any
+	if err := json.Unmarshal(data, &stored); err != nil {
+		return nil, fmt.Errorf("audit metadata: %w", err)
+	}
+	return stored, nil
 }
 
 // canonicalJSON produces a deterministic JSON representation of metadata.

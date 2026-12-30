@@ -714,7 +714,7 @@ func TestInitService_InitializeProject_AlreadyInitialized(t *testing.T) {
 	}
 }
 
-// ---- Workspace sync: Push with changes (exercises git add, commit paths) ----
+// ---- Repository sync: Push with changes (exercises git add, commit paths) ----
 
 // ---- Pull with no local changes (exercises the non-stash path) ----
 

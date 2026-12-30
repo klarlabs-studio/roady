@@ -47,9 +47,9 @@
 <span class="text-violet-400">roady task check</span> task-42    <span class="text-gray-500"># run the task's acceptance check</span>
 <span class="text-violet-400">roady audit trail</span> task-42   <span class="text-gray-500"># which agent did this, and what proves it</span>
 
-<span class="text-gray-500"># Bonus — multiple projects per repo (since v0.11)</span>
-<span class="text-violet-400">roady</span> -P feature-auth <span class="text-violet-400">init</span> --template minimal
-<span class="text-violet-400">roady</span> -P feature-auth <span class="text-violet-400">task ready</span></code></pre>
+<span class="text-gray-500"># Group tasks within the repository plan</span>
+<span class="text-violet-400">roady project add</span> "Summer release" --status planned
+<span class="text-violet-400">roady project list</span></code></pre>
       </div>
     </div>
 
@@ -74,7 +74,7 @@
         </h3>
         <p class="text-sm text-gray-400 mb-3">
           Capture, plan import, policy, semantic drift, audit verify,
-          sub-projects &mdash; everything else lives in
+          and project commands are covered in
           <code class="mono text-violet-400">docs/advanced.md</code>, grouped by
           audience.
         </p>

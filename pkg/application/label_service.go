@@ -10,11 +10,11 @@ import (
 // LabelService defines the labels a project's tasks can carry. Which task
 // carries which is a capture, like any other edit of a task.
 type LabelService struct {
-	repo  domain.WorkspaceRepository
+	repo  domain.Repository
 	audit domain.AuditLogger
 }
 
-func NewLabelService(repo domain.WorkspaceRepository, audit domain.AuditLogger) *LabelService {
+func NewLabelService(repo domain.Repository, audit domain.AuditLogger) *LabelService {
 	return &LabelService{repo: repo, audit: audit}
 }
 

@@ -21,7 +21,7 @@ func TestOnePrivateTaskPerTitle(t *testing.T) {
 	if out, err := exec.Command("git", "init", "-q", root).CombinedOutput(); err != nil { // #nosec G204 -- the test's own folder
 		t.Fatalf("%v %s", err, out)
 	}
-	if err := NewWorkspace(root).Repo.Initialize(); err != nil {
+	if err := NewPlanStore(root).Repo.Initialize(); err != nil {
 		t.Fatal(err)
 	}
 	ids := make([]string, 6)
@@ -30,7 +30,7 @@ func TestOnePrivateTaskPerTitle(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			ws, err := NewWorkspace(root).CreatePrivate()
+			ws, err := NewPlanStore(root).CreatePrivate()
 			if err != nil {
 				t.Error(err)
 				return
@@ -48,7 +48,7 @@ func TestOnePrivateTaskPerTitle(t *testing.T) {
 			t.Fatalf("ids %v", ids)
 		}
 	}
-	ws, err := NewWorkspace(root).Private()
+	ws, err := NewPlanStore(root).Private()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -66,10 +66,10 @@ func TestOnePrivateTaskPerTitle(t *testing.T) {
 	if err := os.Remove(filepath.Join(dir, "plan.json")); err != nil {
 		t.Fatal(err)
 	}
-	if ws, err := NewWorkspace(root).Private(); err == nil || !strings.Contains(err.Error(), dir) {
+	if ws, err := NewPlanStore(root).Private(); err == nil || !strings.Contains(err.Error(), dir) {
 		t.Errorf("a lost plan: %v %v", ws, err)
 	}
-	if _, err := NewWorkspace(root).CreatePrivate(); err == nil || !strings.Contains(err.Error(), dir) {
+	if _, err := NewPlanStore(root).CreatePrivate(); err == nil || !strings.Contains(err.Error(), dir) {
 		t.Errorf("adding over a lost plan: %v", err)
 	}
 	for _, name := range []string{"events.jsonl", "tasks.json"} {
@@ -77,14 +77,14 @@ func TestOnePrivateTaskPerTitle(t *testing.T) {
 			t.Fatal(err)
 		}
 		if name == "events.jsonl" { // the tasks' own file still tells
-			_, looking := NewWorkspace(root).Private()
-			_, adding := NewWorkspace(root).CreatePrivate()
+			_, looking := NewPlanStore(root).Private()
+			_, adding := NewPlanStore(root).CreatePrivate()
 			if looking == nil || adding == nil {
 				t.Errorf("a lost plan and history: %v, %v", looking, adding)
 			}
 		}
 	}
-	if ws, err := NewWorkspace(root).Private(); ws != nil || err != nil {
+	if ws, err := NewPlanStore(root).Private(); ws != nil || err != nil {
 		t.Errorf("a cut off add: %v %v", ws, err)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "plan.json")); !os.IsNotExist(err) {

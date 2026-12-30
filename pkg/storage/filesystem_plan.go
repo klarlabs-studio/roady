@@ -20,7 +20,7 @@ func (r *FilesystemRepository) SavePlan(p *planning.Plan) error {
 	// regeneration they did not need. A field that only some writers maintain
 	// is a field that lies. See issue #76.
 	p.UpdatedAt = time.Now()
-	return r.writePlan(p)
+	return r.writePlan(p, nil)
 }
 
 // RewritePlan saves a correction that leaves what the plan describes as it
@@ -29,10 +29,19 @@ func (r *FilesystemRepository) SavePlan(p *planning.Plan) error {
 // describes the work"; a repair says nothing of the kind, and stamping it hid
 // 79 days of staleness on mcp-go.
 func (r *FilesystemRepository) RewritePlan(p *planning.Plan) error {
-	return r.writePlan(p)
+	return r.writePlan(p, nil)
 }
 
-func (r *FilesystemRepository) writePlan(p *planning.Plan) error {
+// SavePlanWithProjects saves the optional assignment with its plan. The
+// caller holds the intent lock. A failed plan write restores both side files.
+func (r *FilesystemRepository) SavePlanWithProjects(p *planning.Plan, c *planning.ProjectCatalog, stamp bool) error {
+	if stamp {
+		p.UpdatedAt = time.Now()
+	}
+	return r.writePlan(p, c)
+}
+
+func (r *FilesystemRepository) writePlan(p *planning.Plan, projects *planning.ProjectCatalog) error {
 	path, err := r.ResolvePath(PlanFile)
 	if err != nil {
 		return err
@@ -78,8 +87,19 @@ func (r *FilesystemRepository) writePlan(p *planning.Plan) error {
 			p.Version--
 			return err
 		}
+		var undoProjects func() error
+		if projects != nil {
+			undoProjects, err = r.writeProjects(projects, false)
+			if err != nil {
+				p.Version--
+				return errors.Join(err, undo())
+			}
+		}
 		if err := r.write(path, data); err != nil {
 			p.Version--
+			if undoProjects != nil {
+				err = errors.Join(err, undoProjects())
+			}
 			return errors.Join(err, undo())
 		}
 		return nil

@@ -6,11 +6,11 @@ import (
 	"github.com/felixgeelhaar/roady/pkg/domain/spec"
 )
 
-// WorkspaceRepository handles the persistence of roady artifacts in the .roady/ directory.
+// Repository handles the persistence of roady artifacts in the .roady/ directory.
 // This is a composed interface that embeds all domain-specific repositories for backward compatibility.
 // New code should depend on the specific sub-interfaces they need.
-type WorkspaceRepository interface {
-	// Workspace lifecycle
+type Repository interface {
+	// Repository lifecycle
 	Initialize() error
 	IsInitialized() bool
 
@@ -36,6 +36,11 @@ type WorkspaceRepository interface {
 	RecordEvent(event Event) error
 	LoadEvents() ([]Event, error)
 }
+
+// WorkspaceRepository is the former name of Repository.
+//
+// Deprecated: Use Repository instead.
+type WorkspaceRepository = Repository
 
 // IntentLocker serialises read-modify-write of a project's intent (spec,
 // plan and spec lock) across processes. A use case that loads them, decides

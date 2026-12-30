@@ -128,19 +128,20 @@ func derivedTaskID(plan *planning.Plan, title string) string {
 
 // EditTask names the fields to change; nil leaves a field as it is.
 type EditTask struct {
-	Title       *string
-	Description *string
-	Priority    *string
-	Estimate    *string
-	DueDate     *string
-	DependsOn   *[]string // replaces the list
-	AddDeps     []string
-	DropDeps    []string
-	Check       *planning.Check
-	Labels      *[]string // replaces the labels
-	AddLabels   []string
-	DropLabels  []string
-	Status      *string // todo or backlog
+	Title             *string
+	Description       *string
+	Priority          *string
+	Estimate          *string
+	DueDate           *string
+	DependsOn         *[]string // replaces the list
+	AddDeps           []string
+	DropDeps          []string
+	Check             *planning.Check
+	Labels            *[]string // replaces the labels
+	AddLabels         []string
+	DropLabels        []string
+	Status            *string // todo or backlog
+	ProjectAssignment bool    // an assignment supplied separately as a capture option
 }
 
 // EditTaskDoc builds the capture for editing one task.
@@ -176,6 +177,9 @@ func EditTaskDoc(plan *planning.Plan, id string, e EditTask) (CaptureDoc, error)
 		ct.DependsOn = &kept
 	}
 	if ct == (CaptureTask{ID: id}) {
+		if e.ProjectAssignment {
+			return CaptureDoc{}, nil
+		}
 		return CaptureDoc{}, fmt.Errorf("nothing to change: give at least one field to edit")
 	}
 	return CaptureDoc{Tasks: []CaptureTask{ct}}, nil

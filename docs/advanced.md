@@ -37,6 +37,124 @@ removed; git history has them.
   ([prompts.md](prompts.md)). Tasks written back that way are tagged
   `Origin=ai`.
 
+## Projects and milestones
+
+Projects are optional groups of tasks in the repository plan. Projects and
+milestones get ids with eight random hex digits, prefixed with `project-`
+or `milestone-`. Ids stay the same after a rename. Two projects can have
+the same name.
+
+| Command | What it does |
+|---|---|
+| `roady project add "Summer release" --status planned` | Add a project. Status is Backlog, Planned, In Progress, Completed or Canceled. |
+| `roady project edit project-37c3a9c1 --target 2027-06-02` | Set fields. Use `--name` to rename. Both commands take `--description`, `--lead`, `--start`, `--target` and `--link`. |
+| `roady project list` and `roady project show project-37c3a9c1` | See ids, names and progress. Both take `--json`. Show also lists the milestones and tasks. |
+| `roady project milestone add project-37c3a9c1 "Review" --order 1` | Add a milestone. Use `--description` and `--target` to give details. |
+| `roady project milestone edit milestone-b37a0001 --name "Final review"` | Change the name, description, target date or order. |
+| `roady project milestone remove milestone-b37a0001` | Remove the milestone. Its tasks stay in the project. |
+
+Both add commands print the new id on its own. Use `--json` for an object
+with an `id` field.
+Use `YYYY-MM-DD` for dates. An empty value clears an optional field.
+Use `--project ID` and `--milestone ID` with `roady add` and `roady edit` to
+assign a task. A milestone id alone assigns the task to its project too.
+If you give both ids, the milestone must belong to that project.
+`--milestone=` clears its milestone. `--project=` clears both.
+Moving a task to another project clears its milestone unless you give a
+milestone of the new project.
+`roady split` gives each part the original task's project and milestone.
+Assigning a task to a project, like changing a label, is outside the plan's approval.
+
+`roady task list --milestone milestone-b37a0001` filters repository tasks
+by milestone. Use `--project ID` to filter by project. An empty filter
+matches tasks without that assignment. Private tasks cannot have assignments.
+
+Progress counts done tasks out of all tasks that are not canceled. Work in
+progress and in review counts as started. The repository's audit log records
+ids and names as they were when each change happened. The first project
+creates `projects.json` beside the plan. [Merging](merging.md) covers this file.
+
+## Adopt separate plans
+
+Run `roady project adopt --dry-run` from the repository root to preview the
+move. Pass names to select particular folders, or leave names out to adopt every
+separate plan. When plans depend on one another, adopt them together. Add
+`--json` for the preview and ID mappings as JSON. Run the command without
+`--dry-run` to apply the move.
+
+Adoption requires committed `.roady` files and a repository with one worktree.
+Finish any merge first. Each separate plan becomes a project named after its
+title. Adoption brings in goals, features, requirements, tasks, execution state
+and audit history. If an ID conflicts, the incoming item gets a new ID and
+its references follow it. The preview reports the approval outcome and names
+any differing policy. The repository policy applies after the move. Adoption
+refuses a separate plan with private tasks, and one with files roady does not
+know or git does not have. After adoption, use `roady audit verify` to check the
+combined history. Review the changes before committing.
+
+An altered log blocks adoption. Use `--keep-log-gaps` to move an old log with
+missing entries or unhashed entries that have IDs. `roady audit verify` still
+reports those findings after the move.
+
+## Status figures
+
+`roady status --figures --json` reads the repository plan and returns
+format 1. It works with or without projects. Use `--project ID` to select a
+project or `--project=` for unassigned tasks. `--label` and `--status` match
+current tasks and narrow the counts, dates and pace that come from those
+tasks. Project names, planned dates and recorded project completions still
+describe the whole project.
+
+- `--by week` is the default. Weeks start on Monday in the computer's time
+  zone. Set the same named `TZ` on each computer to get the same day and week
+  boundaries everywhere. The report names the zone or gives its offset at
+  `as_of`. An unrecognized `TZ` returns an error. Use `--by day` for calendar
+  days. `--since YYYY-MM-DD` starts the period on that date, inclusive, even
+  when its first bucket starts earlier. The period runs through `as_of` and
+  shows empty buckets. By default it starts
+  at the earliest counted event, or at the start of the current bucket if
+  there are no counted events. The period applies to the buckets. A future
+  `--since` date returns an error.
+- Counts use the current plan and assignments. A deleted task contributes
+  nothing, even when its events are still in the log. A split leaves its
+  original task in the plan and adds each part once. Moving a task assigns its
+  figures to its current project and milestone. Canceled tasks appear in
+  the status counts and task list. Their starts, additions and completions
+  are excluded from project and milestone start dates, period totals and pace.
+- The task's start is its first recorded start. Submitting for review is
+  still open work. A reopen or return clears the old completion date.
+  For a task currently done, its last recorded completion after that supplies
+  the date for the period totals and pace. A completion with the same timestamp
+  as a clearing event earns no count. When an ID was created again, the most
+  recent recorded creation starts its history for these figures. An older
+  start or finish then belongs to the previous task.
+- Project and milestone `first_started` is the earliest recorded start
+  among their selected tasks that are not canceled. A project's
+  `completed` is the recorded change to Completed that is still in effect.
+  Milestones have a target and order. Their status, planned start, and
+  completion are unknown until there is a record of them.
+- Bucket counts are counts of recorded dates. Missing creation dates and
+  missing completions for done tasks stay `null` with reasons in `unknown`.
+  An unassigned project or milestone and the completion of an open or
+  canceled task are known absences and appear as `null`. Open task
+  `age_hours` is elapsed time from recorded creation to `as_of`. Pace uses
+  elapsed hours from the first start to the last completion, including
+  interruptions, for current done tasks with both dates in order. The
+  slowest tenth gives the shortest duration among the slowest 10 percent of
+  that sample, rounding the group size up. It takes at least ten samples.
+- Pass `--private-task ID` once for each private task to include. Only those
+  tasks can appear or contribute to the figures, and `private_included`
+  says whether any matched. Dependencies on other private tasks stay hidden.
+- `commit` is the checkout's short commit ID. `uncommitted` covers staged,
+  unstaged and untracked changes that Git sees under `.roady` in the
+  checkout. Shared execution state and private files can live outside it.
+  The command reads the working files as they are and can see changes made
+  during the read.
+
+Unavailable updates, update age and initiatives are `null` with reasons.
+Unrecognized audit entries are skipped. A malformed line returns an error
+with its line number. [Figures format](adr/0005-projects-and-initiatives.md#figures)
+
 ## Keeping the agent on the plan
 
 - `roady next` — the current task, why it exists, what done means, what it
@@ -63,8 +181,6 @@ removed; git history has them.
   a fresh clone starts from it, and `roady state rebuild` reconstructs it
   from the committed event log. `shared_state: false` in `policy.yaml` keeps
   state per checkout ([rfcs/0002-shared-execution-state.md](rfcs/0002-shared-execution-state.md)).
-- Nested sub-projects (`--project` / `project`) keep separate plans in one
-  repository ([rfcs/0001-nested-projects.md](rfcs/0001-nested-projects.md)).
 
 ## Proving it done
 

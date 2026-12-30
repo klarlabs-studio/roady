@@ -45,7 +45,7 @@ var specImportCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("resolve project path: %w", err)
 		}
-		ws, err := workspaceFor(cwd)
+		ws, err := planStoreFor(cwd)
 		if err != nil {
 			return err
 		}
@@ -73,7 +73,7 @@ var specValidateCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("resolve project path: %w", err)
 		}
-		ws, err := workspaceFor(cwd)
+		ws, err := planStoreFor(cwd)
 		if err != nil {
 			return err
 		}
@@ -124,11 +124,11 @@ var specAnalyzeCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("resolve project path: %w", err)
 		}
-		workspace, err := workspaceFor(cwd)
+		store, err := planStoreFor(cwd)
 		if err != nil {
 			return err
 		}
-		repo := workspace.Repo
+		repo := store.Repo
 		service := application.NewSpecService(repo)
 
 		spec, err := service.AnalyzeDirectory(dir)
@@ -156,7 +156,7 @@ var specAddCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("resolve project path: %w", err)
 		}
-		ws, err := workspaceFor(cwd)
+		ws, err := planStoreFor(cwd)
 		if err != nil {
 			return err
 		}
@@ -217,7 +217,7 @@ Re-running is a no-op when everything already agrees.`,
 		if err != nil {
 			return fmt.Errorf("resolve project path: %w", err)
 		}
-		ws, err := workspaceFor(cwd)
+		ws, err := planStoreFor(cwd)
 		if err != nil {
 			return err
 		}

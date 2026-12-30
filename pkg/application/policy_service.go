@@ -14,10 +14,10 @@ import (
 )
 
 type PolicyService struct {
-	repo domain.WorkspaceRepository
+	repo domain.Repository
 }
 
-func NewPolicyService(repo domain.WorkspaceRepository) *PolicyService {
+func NewPolicyService(repo domain.Repository) *PolicyService {
 	return &PolicyService{repo: repo}
 }
 

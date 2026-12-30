@@ -510,7 +510,7 @@ func TestNothingIsWrittenWithoutTheMarker(t *testing.T) {
 	}
 	before := p.plan()
 	for name, doc := range map[string]application.CaptureDoc{"add": add, "decline": decline} {
-		for _, repo := range []domain.WorkspaceRepository{brokenState{p.repo}, busyState{p.repo}} {
+		for _, repo := range []domain.Repository{brokenState{p.repo}, busyState{p.repo}} {
 			if _, err := application.NewCaptureService(repo, nil).Capture(doc, application.CaptureOptions{Actor: "ana"}); err == nil || !strings.Contains(err.Error(), "nothing was written") {
 				t.Errorf("%s: %v", name, err)
 			}

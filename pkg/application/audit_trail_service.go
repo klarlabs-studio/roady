@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/felixgeelhaar/roady/pkg/domain"
 	domainaudit "github.com/felixgeelhaar/roady/pkg/domain/audit"
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"github.com/felixgeelhaar/roady/pkg/domain/provenance"
@@ -113,53 +114,64 @@ type trailEntrySource struct {
 	metadata    map[string]any
 }
 
-// loadEntries reads the log from whichever audit service is available.
-// NewAuditTrailService documents every collaborator except plan as optional,
-// so this must tolerate a nil event-sourced service rather than dereference
-// it — the plain AuditService holds the same events and can stand in.
+// loadEntries uses the repository timeline when available, including the
+// current identities of adopted tasks. The event store is the fallback
+// for callers that supply only the event-sourced audit service.
 func (s *AuditTrailService) loadEntries(since time.Time) ([]trailEntrySource, error) {
-	if s.audit != nil {
-		loaded, err := s.audit.LoadEventsSince(since)
-		if err != nil {
-			return nil, err
-		}
-		out := make([]trailEntrySource, 0, len(loaded))
-		for _, e := range loaded {
-			if e == nil {
-				continue
-			}
-			out = append(out, trailEntrySource{
-				at:          e.Timestamp,
-				action:      eventAction(e.Type, e.Action),
-				actor:       e.Actor,
-				hash:        e.Hash,
-				aggregateID: e.AggregateID(),
-				metadata:    e.Metadata,
-			})
-		}
-		return out, nil
-	}
-
 	if s.plain == nil {
-		return nil, nil
+		return s.loadEventStoreEntries(since)
 	}
-
-	loaded, err := s.plain.GetTimeline()
+	load := s.plain.GetTimeline
+	if s.audit != nil {
+		strict, ok := s.plain.repo.(interface {
+			LoadEventsStrict() ([]domain.Event, error)
+		})
+		if !ok {
+			return s.loadEventStoreEntries(since)
+		}
+		load = strict.LoadEventsStrict
+	}
+	loaded, err := load()
 	if err != nil {
 		return nil, err
 	}
 	out := make([]trailEntrySource, 0, len(loaded))
-	for i := range loaded {
-		e := loaded[i]
-		if !since.IsZero() && e.Timestamp.Before(since) {
+	for _, e := range loaded {
+		if !since.IsZero() && (e.Timestamp.Before(since) || (s.audit != nil && e.Timestamp.Equal(since))) {
 			continue
 		}
 		out = append(out, trailEntrySource{
-			at:       e.Timestamp,
-			action:   e.Action,
-			actor:    e.Actor,
-			hash:     e.Hash,
-			metadata: e.Metadata,
+			at:          e.Timestamp,
+			action:      eventAction(e.Type, e.Action),
+			actor:       e.Actor,
+			hash:        e.Hash,
+			aggregateID: e.AggregateID,
+			metadata:    e.Metadata,
+		})
+	}
+	return out, nil
+}
+
+func (s *AuditTrailService) loadEventStoreEntries(since time.Time) ([]trailEntrySource, error) {
+	if s.audit == nil {
+		return nil, nil
+	}
+	loaded, err := s.audit.LoadEventsSince(since)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]trailEntrySource, 0, len(loaded))
+	for _, e := range loaded {
+		if e == nil {
+			continue
+		}
+		out = append(out, trailEntrySource{
+			at:          e.Timestamp,
+			action:      eventAction(e.Type, e.Action),
+			actor:       e.Actor,
+			hash:        e.Hash,
+			aggregateID: e.AggregateID(),
+			metadata:    e.Metadata,
 		})
 	}
 	return out, nil

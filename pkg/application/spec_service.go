@@ -11,10 +11,10 @@ import (
 )
 
 type SpecService struct {
-	repo domain.WorkspaceRepository
+	repo domain.Repository
 }
 
-func NewSpecService(repo domain.WorkspaceRepository) *SpecService {
+func NewSpecService(repo domain.Repository) *SpecService {
 	return &SpecService{repo: repo}
 }
 

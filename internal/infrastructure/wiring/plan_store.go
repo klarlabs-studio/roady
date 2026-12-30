@@ -13,50 +13,43 @@ import (
 	"github.com/felixgeelhaar/roady/pkg/storage"
 )
 
-// Workspace bundles core infrastructure dependencies.
-type Workspace struct {
+// PlanStore bundles core infrastructure dependencies.
+type PlanStore struct {
 	Repo  *storage.FilesystemRepository
 	Audit *application.AuditService
 }
 
-// NewWorkspace constructs a workspace scoped to the root project at <root>/.roady/.
-// For a sub-project (<root>/.roady/projects/<name>/) use NewWorkspaceForProject.
-func NewWorkspace(root string) *Workspace {
-	return workspaceOf(storage.NewFilesystemRepository(root))
+// NewPlanStore constructs a store scoped to the root project at <root>/.roady/.
+func NewPlanStore(root string) *PlanStore {
+	return planStoreOf(storage.NewFilesystemRepository(root))
 }
 
-// NewWorkspaceForProject constructs a workspace scoped to a named sub-project
-// at <root>/.roady/projects/<project>/. When project is empty, behaves like
-// NewWorkspace. Returns an error if the project name is invalid, or when one
-// of the project's files is not an ordinary file.
-func NewWorkspaceForProject(root, project string) (*Workspace, error) {
-	repo, err := storage.NewFilesystemRepositoryForProject(root, project)
-	if err != nil {
+// OpenPlanStore checks the plan files before returning the store.
+func OpenPlanStore(root string) (*PlanStore, error) {
+	store := NewPlanStore(root)
+	if err := store.Repo.CheckFiles(); err != nil {
 		return nil, err
 	}
-	if err := repo.CheckFiles(); err != nil {
-		return nil, err
-	}
-	return workspaceOf(repo), nil
+	return store, nil
 }
 
-func workspaceOf(repo *storage.FilesystemRepository) *Workspace {
+func planStoreOf(repo *storage.FilesystemRepository) *PlanStore {
 	auditSvc := application.NewAuditService(repo)
-	// Every event recorded through this workspace carries the agent and
+	// Every event recorded through this store carries the agent and
 	// session behind it. The CLI builds task services from here rather than
 	// from BuildAppServices, so stamping only the event-sourced service
 	// would leave CLI-driven history unattributed.
 	auditSvc.SetProvenance(AmbientProvenance())
 
-	return &Workspace{
+	return &PlanStore{
 		Repo:  repo,
 		Audit: auditSvc,
 	}
 }
 
-// Private returns the workspace of the project's private tasks, or nil when
+// Private returns the store of the project's private tasks, or nil when
 // it has none.
-func (w *Workspace) Private() (*Workspace, error) {
+func (w *PlanStore) Private() (*PlanStore, error) {
 	repo, err := storage.OpenPrivate(w.Repo)
 	if repo == nil || err != nil {
 		return nil, err
@@ -64,7 +57,7 @@ func (w *Workspace) Private() (*Workspace, error) {
 	if found, err := hasPlan(repo); !found || err != nil {
 		return nil, err
 	}
-	return workspaceOf(repo), nil
+	return planStoreOf(repo), nil
 }
 
 // hasPlan reports whether the private tasks have a plan. None means that the
@@ -84,14 +77,14 @@ func hasPlan(repo *storage.FilesystemRepository) (bool, error) {
 	return plan != nil, err
 }
 
-// CreatePrivate returns the workspace of the project's private tasks, making
+// CreatePrivate returns the store of the project's private tasks, making
 // it when there is none.
-func (w *Workspace) CreatePrivate() (*Workspace, error) {
+func (w *PlanStore) CreatePrivate() (*PlanStore, error) {
 	repo, err := storage.CreatePrivate(w.Repo)
 	if err != nil {
 		return nil, err
 	}
-	return workspaceOf(repo), seedPrivate(repo)
+	return planStoreOf(repo), seedPrivate(repo)
 }
 
 // seedPrivate gives the private tasks what every roady project has. A spec

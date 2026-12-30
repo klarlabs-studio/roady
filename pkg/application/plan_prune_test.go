@@ -10,7 +10,7 @@ import (
 
 // pruneRepo captures what prune writes back.
 type pruneRepo struct {
-	domainWorkspaceRepo
+	domainRepo
 	spec      *spec.ProductSpec
 	plan      *planning.Plan
 	state     *planning.ExecutionState

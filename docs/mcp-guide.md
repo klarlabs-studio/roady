@@ -88,7 +88,20 @@ every agent's prompt.
 | `roady_git` | `sync` |
 | `roady_status` | — progress and tasks; `snapshot: true` for the task ids in each lifecycle bucket |
 | `roady_query` | — project context for a question, for your model to answer |
-| `roady_init` | — a new project |
+| `roady_init` | — initialize planning in a repository |
+
+### Select a repository
+
+Pass `project_path` to choose a repository directory. The server uses its
+own repository when you omit the field. Each repository has one plan.
+
+```json
+{"name":"roady_task","arguments":{"action":"list","status":"ready","project_path":"/path/to/orchard"}}
+```
+
+Schema 7.0.0 refuses calls that supply the old `project` selector. Run
+`roady project adopt` in the repository to move its separate plans.
+[Migration notes](mcp-schema-changelog.md#v700--one-plan-per-repository)
 
 ### Decisions need the user
 

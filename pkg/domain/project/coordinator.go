@@ -39,16 +39,6 @@ type Coordinator struct {
 	planRepo  PlanRepository
 	stateRepo StateRepository
 	publisher EventPublisher
-
-	// externalResolver answers cross-project dependency lookups. Optional:
-	// a nil resolver makes external dependencies block, which is the safe
-	// reading when their status cannot be confirmed.
-	externalResolver ExternalStatusResolver
-}
-
-// SetExternalResolver supplies cross-project dependency resolution.
-func (c *Coordinator) SetExternalResolver(r ExternalStatusResolver) {
-	c.externalResolver = r
 }
 
 // NewCoordinator creates a new Coordinator.
@@ -634,16 +624,9 @@ func (c *Coordinator) findUnlockedTasks(plan *planning.Plan, state *planning.Exe
 	return unlocked
 }
 
-// Board reads plan and state with the other projects the plan refers to.
+// Board reads the repository plan and its execution state.
 func (c *Coordinator) Board(plan *planning.Plan, state *planning.ExecutionState) *planning.Board {
-	b := planning.NewBoard(plan, state)
-	if c.externalResolver != nil {
-		b.External = func(project, taskID string) bool {
-			status, found := c.externalResolver.ExternalTaskStatus(project, taskID)
-			return found && status.IsComplete()
-		}
-	}
-	return b
+	return planning.NewBoard(plan, state)
 }
 
 // findTask looks up a task in the plan by ID.

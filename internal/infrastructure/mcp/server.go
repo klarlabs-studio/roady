@@ -15,6 +15,7 @@ import (
 	"github.com/felixgeelhaar/roady/pkg/domain/drift"
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"go.klarlabs.de/mcp"
+	"go.klarlabs.de/mcp/protocol"
 	mcpserver "go.klarlabs.de/mcp/server"
 )
 
@@ -151,27 +152,25 @@ func requirePrompt(svc *wiring.AppServices) *mcpserver.StructuredResult {
 }
 
 // servicesForPath returns services for the requested project scope.
-// When pathOverride is empty (or matches the server root) AND project is empty,
-// the server's default services are returned. Otherwise a fresh AppServices set
-// is built and cached per (path, project) key — sub-projects under the same
-// repo get their own cached entries.
+// An empty path or the server root uses the server's default services.
+// Services for other repositories are cached by path.
 //
 // Cross-project services are cached to avoid rebuilding the full stack
 // (event replay, AI config loading, etc.) on every request.
-func (s *Server) servicesForPath(pathOverride, project string) (*wiring.AppServices, error) {
-	svc, err := s.openServices(pathOverride, project)
-	if err != nil || svc.Workspace == nil {
+func (s *Server) servicesForPath(pathOverride string) (*wiring.AppServices, error) {
+	svc, err := s.openServices(pathOverride)
+	if err != nil || svc.PlanStore == nil {
 		return svc, err
 	}
 	// The services stay open between calls, and the files can change.
-	if err := svc.Workspace.Repo.CheckFiles(); err != nil {
+	if err := svc.PlanStore.Repo.CheckFiles(); err != nil {
 		return nil, err
 	}
 	return svc, nil
 }
 
-func (s *Server) openServices(pathOverride, project string) (*wiring.AppServices, error) {
-	usingDefault := (pathOverride == "" || pathOverride == s.root) && project == ""
+func (s *Server) openServices(pathOverride string) (*wiring.AppServices, error) {
+	usingDefault := pathOverride == "" || pathOverride == s.root
 	if usingDefault {
 		if s.services != nil {
 			return s.services, nil
@@ -193,7 +192,7 @@ func (s *Server) openServices(pathOverride, project string) (*wiring.AppServices
 	if root == "" {
 		root = s.root
 	}
-	cacheKey := root + "\x00" + project
+	cacheKey := root
 
 	// Check cache first.
 	if cached, ok := s.svcCache.Load(cacheKey); ok {
@@ -201,7 +200,7 @@ func (s *Server) openServices(pathOverride, project string) (*wiring.AppServices
 	}
 
 	// Build fresh services (expensive — involves event replay, AI config, etc.).
-	svc, err := wiring.BuildAppServicesForProject(root, project)
+	svc, err := wiring.BuildAppServices(root)
 	if err != nil && svc == nil {
 		return nil, err
 	}
@@ -264,9 +263,28 @@ func NewServer(root string) (*Server, error) {
 		fmt.Fprintf(os.Stderr, "roady: ROADY_MCP_TOOLS=%q is ignored; every tool is always listed\n", v)
 	}
 
+	s.mcpServer.Use(refuseLegacyProject)
 	s.registerTools()
 	s.registerSchemaResource()
 	return s, nil
+}
+
+// Check the raw call before schema validation or dispatch can discard the old
+// field. Even a null value counts as a supplied selector.
+func refuseLegacyProject(next mcp.MiddlewareHandlerFunc) mcp.MiddlewareHandlerFunc {
+	return func(ctx context.Context, req *protocol.Request) (*protocol.Response, error) {
+		if req.Method == protocol.MethodToolsCall {
+			var params struct {
+				Arguments struct {
+					Project json.RawMessage `json:"project"`
+				} `json:"arguments"`
+			}
+			if json.Unmarshal(req.Params, &params) == nil && params.Arguments.Project != nil {
+				return protocol.NewResponse(req.ID, mcpErr("The project field selected a separate plan. Run roady project adopt in the repository.")), nil
+			}
+		}
+		return next(ctx, req)
+	}
 }
 
 // Args structs for handlers that previously used struct{}
@@ -275,7 +293,6 @@ type DetectDriftArgs struct {
 	Checks      bool   `json:"checks,omitempty"`
 	Semantic    bool   `json:"semantic,omitempty" jsonschema:"description=Instead of structural drift, return the prompt for judging whether implementations still mean what their requirements say; record the judgements with roady_drift action record"`
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
 }
 
 // DispatchTaskArgs hands a ready task to a subagent.
@@ -285,7 +302,6 @@ type DispatchTaskArgs struct {
 	Session     string `json:"session_id,omitempty" jsonschema:"description=Session ID to record the subagent's work under, so its events group separately from the dispatcher's."`
 	DryRun      bool   `json:"dry_run,omitempty" jsonschema:"description=Build the brief without claiming the task."`
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
 }
 
 func (s *Server) registerTools() {
@@ -351,7 +367,7 @@ func (s *Server) registerTools() {
 		Handler(s.handleGit)
 
 	s.tool("roady_init").
-		Description("roady init: create a roady project in the server root.").
+		Description("roady init: initialize planning in a repository.").
 		Handler(s.handleInit)
 }
 
@@ -371,11 +387,10 @@ func (s *Server) rootFor(pathOverride string) string {
 type RecordSemanticDriftArgs struct {
 	Judgements  []drift.SemanticJudgement `json:"judgements" jsonschema:"description=One per requirement: requirement_id, agrees, and an explanation when agrees is false"`
 	ProjectPath string                    `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string                    `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
 }
 
 func (s *Server) handleRecordSemanticDrift(ctx context.Context, args RecordSemanticDriftArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -398,7 +413,7 @@ func (s *Server) handleRecordSemanticDrift(ctx context.Context, args RecordSeman
 }
 
 func (s *Server) handleQuery(ctx context.Context, args QueryArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -415,7 +430,6 @@ func (s *Server) handleQuery(ctx context.Context, args QueryArgs) (any, error) {
 type QueryArgs struct {
 	Question    string `json:"question" jsonschema:"description=A natural language question about the project"`
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
 }
 
 type TransitionTaskArgs struct {
@@ -426,7 +440,6 @@ type TransitionTaskArgs struct {
 	SessionID   string `json:"session_id,omitempty" jsonschema:"description=Agent session ID; recorded in the audit trail"`
 	Agent       string `json:"agent,omitempty" jsonschema:"description=Agent name (e.g. codex); recorded in the audit trail"`
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
 }
 
 // FlexBool accepts both boolean and string ("true"/"false") JSON values.
@@ -484,11 +497,10 @@ type StatusArgs struct {
 	JSON          FlexBool `json:"json,omitempty" jsonschema:"description=Structured output instead of text"`
 	Snapshot      FlexBool `json:"snapshot,omitempty" jsonschema:"description=Progress and task ids by lifecycle stage instead of the task list"`
 	ProjectPath   string   `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project       string   `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
 }
 
 func (s *Server) handleTransitionTask(ctx context.Context, args TransitionTaskArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -518,7 +530,7 @@ func (s *Server) handleTransitionTask(ctx context.Context, args TransitionTaskAr
 }
 
 func (s *Server) handleDetectDrift(ctx context.Context, args DetectDriftArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -548,7 +560,7 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 		return mcpErr(err.Error()), nil
 	}
 	if args.Stats {
-		svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+		svc, err := s.servicesForPath(args.ProjectPath)
 		if err != nil {
 			return mcpErrCause("Failed to load project at the given path.", err), nil
 		}
@@ -562,9 +574,9 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 		if len(args.Labels)+len(args.WithoutLabels) > 0 {
 			return mcpErr("snapshot shows the whole project; leave out labels and without_labels"), nil
 		}
-		return s.handleGetSnapshot(ctx, GetSnapshotArgs{ProjectPath: args.ProjectPath, Project: args.Project})
+		return s.handleGetSnapshot(ctx, GetSnapshotArgs{ProjectPath: args.ProjectPath})
 	}
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -789,7 +801,7 @@ func (s *Server) ServeStdio(ctx context.Context) error {
 // as a recorded transition is invisible to the audit trail, so the brief names
 // the exact call and fills in the agent and session.
 func (s *Server) handleDispatchTask(ctx context.Context, args DispatchTaskArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -810,7 +822,7 @@ func (s *Server) handleDispatchTask(ctx context.Context, args DispatchTaskArgs) 
 
 // Coordinator-based snapshot and task query handlers (v0.6.0)
 
-// --- Workspace Sync Handlers ---
+// --- Repository Sync Handlers ---
 
 // --- Smart Decompose Handler ---
 
@@ -821,11 +833,10 @@ type TaskCheckArgs struct {
 	TaskID      string `json:"task_id" jsonschema:"description=The ID of the task whose check to run"`
 	Actor       string `json:"actor,omitempty" jsonschema:"description=Who is running the check (defaults to ROADY_USER, else ai-agent)"`
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
 }
 
 func (s *Server) handleTaskCheck(ctx context.Context, args TaskCheckArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -851,16 +862,15 @@ type CaptureArgs struct {
 	FromNotes    []string                      `json:"from_notes,omitempty" jsonschema:"description=Markdown notes (files or a directory) to turn into a capture document: returns a prompt and writes nothing"`
 	Actor        string                        `json:"actor,omitempty" jsonschema:"description=Who is capturing (defaults to ROADY_USER, else ai-agent)"`
 	ProjectPath  string                        `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project      string                        `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
 }
 
 func (s *Server) handleCapture(ctx context.Context, args CaptureArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
 	if len(args.FromNotes) > 0 {
-		notes, err := application.ReadNotes(svc.Workspace.Repo.Root(), args.FromNotes)
+		notes, err := application.ReadNotes(svc.PlanStore.Repo.Root(), args.FromNotes)
 		if err != nil {
 			return mcpErr(err.Error()), nil
 		}
@@ -891,14 +901,13 @@ type PlanImportArgs struct {
 	DryRun      bool   `json:"dry_run,omitempty" jsonschema:"description=Report what would change without writing"`
 	Actor       string `json:"actor,omitempty" jsonschema:"description=Who is importing (defaults to ROADY_USER, else ai-agent)"`
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
 }
 
 func (s *Server) handlePlanImport(ctx context.Context, args PlanImportArgs) (any, error) {
 	if strings.TrimSpace(args.Path) == "" {
 		return mcpErr("path is required: the plan file to import."), nil
 	}
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -938,11 +947,10 @@ type NextArgs struct {
 	SortDue     bool   `json:"sort_due,omitempty" jsonschema:"description=Suggest ready tasks by earliest deadline"`
 	Owner       string `json:"owner,omitempty" jsonschema:"description=Whose task to brief on (defaults to ROADY_USER, else ai-agent: the owner MCP transitions record)"`
 	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
 }
 
 func (s *Server) handleNext(ctx context.Context, args NextArgs) (any, error) {
-	svc, err := s.servicesForPath(args.ProjectPath, args.Project)
+	svc, err := s.servicesForPath(args.ProjectPath)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}

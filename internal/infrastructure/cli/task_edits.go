@@ -40,18 +40,19 @@ var (
 )
 
 // applyEdit runs a capture built by one of the single-task commands.
-func applyEdit(cmd *cobra.Command, ws *wiring.Workspace, doc application.CaptureDoc, allowChecks bool, summary string) error {
+func applyEdit(cmd *cobra.Command, ws *wiring.PlanStore, doc application.CaptureDoc, allowChecks bool, summary string) error {
 	return applyEditVia(cmd, ws, doc, allowChecks, summary, "")
 }
 
 // applyEditVia is applyEdit recording which path the capture came by.
-func applyEditVia(cmd *cobra.Command, ws *wiring.Workspace, doc application.CaptureDoc, allowChecks bool, summary, via string) error {
-	actor := resolveCurrentOwner(gitConfigUserName)
-	if actor == "" {
-		actor = "unknown-human"
-	}
+func applyEditVia(cmd *cobra.Command, ws *wiring.PlanStore, doc application.CaptureDoc, allowChecks bool, summary, via string) error {
+	return runEditCapture(cmd, ws, doc, allowChecks, summary, via, nil)
+}
+
+func runEditCapture(cmd *cobra.Command, ws *wiring.PlanStore, doc application.CaptureDoc, allowChecks bool, summary, via string, assignment *application.ProjectAssignmentEdit) error {
 	result, err := application.NewCaptureService(ws.Repo, ws.Audit).Capture(doc, application.CaptureOptions{
-		Actor: actor, DryRun: editDryRun, Origin: planning.OriginHuman, AllowCheckChange: allowChecks, Note: summary, Via: via, CreateLabels: editCreate,
+		Actor: currentActor(), DryRun: editDryRun, Origin: planning.OriginHuman, AllowCheckChange: allowChecks,
+		Note: summary, Via: via, CreateLabels: editCreate, ProjectAssignment: assignment,
 	})
 	if err != nil {
 		return MapError(err)
@@ -79,11 +80,11 @@ func printEdit(cmd *cobra.Command, result *application.CaptureResult, summary st
 	return nil
 }
 
-func loadEditPlan() (*wiring.Workspace, *planning.Plan, error) { return loadEditPlanFor("") }
+func loadEditPlan() (*wiring.PlanStore, *planning.Plan, error) { return loadEditPlanFor("") }
 
 // loadEditPlanFor loads the plan that has the task, or the project's for "".
-func loadEditPlanFor(id string) (*wiring.Workspace, *planning.Plan, error) {
-	ws, err := workspaceForTask(id)
+func loadEditPlanFor(id string) (*wiring.PlanStore, *planning.Plan, error) {
+	ws, err := planStoreForTask(id)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -132,6 +133,10 @@ commands of roady task, roady edit and roady triage take; it cannot be split,
 moved or dispatched.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
+		assignment, err := taskProjectChange(cmd, "", false, addPrivate)
+		if err != nil {
+			return err
+		}
 		ws, plan, err := loadEditPlan()
 		if err != nil {
 			return err
@@ -159,7 +164,10 @@ moved or dispatched.`,
 		if err != nil {
 			return err
 		}
-		return applyEdit(cmd, ws, doc, false, "Task "+id)
+		if assignment != nil {
+			assignment.Task = id
+		}
+		return runEditCapture(cmd, ws, doc, false, "Task "+id, "", assignment)
 	},
 }
 
@@ -177,6 +185,10 @@ Changing the check of work already started needs --change-checks, and is
 recorded as an override.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
+		assignment, err := taskProjectChange(cmd, args[0], true, planning.IsPrivateID(args[0]))
+		if err != nil {
+			return err
+		}
 		ws, plan, err := loadEditPlanFor(args[0])
 		if err != nil {
 			return err
@@ -223,11 +235,12 @@ recorded as an override.`,
 			}
 			e.Status = &status
 		}
+		e.ProjectAssignment = assignment != nil
 		doc, err := application.EditTaskDoc(plan, args[0], e)
 		if err != nil {
 			return err
 		}
-		return applyEdit(cmd, ws, doc, editChecks, "")
+		return runEditCapture(cmd, ws, doc, editChecks, "", "", assignment)
 	},
 }
 
@@ -328,6 +341,7 @@ func init() {
 	f.BoolVar(&editChecks, "change-checks", false, "Allow changing the check of work already started (recorded as an override)")
 
 	for _, c := range []*cobra.Command{addCmd, editCmd} {
+		addProjectFlags(c, "Project id (empty clears the project and milestone)", "Milestone id (selects its project if omitted; empty clears the milestone)")
 		c.Flags().BoolVar(&editCreate, "create-labels", false, "Define labels the project does not have yet instead of refusing them")
 	}
 

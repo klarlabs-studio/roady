@@ -54,13 +54,13 @@ type IssueClosings struct {
 // IssueCloser closes the issues of tasks that are verified or accepted, and
 // writes nothing in the project.
 type IssueCloser struct {
-	repo    domain.WorkspaceRepository
+	repo    domain.Repository
 	tracker IssueTracker
 	private bool
 }
 
 // NewIssueCloser closes the issues of a project's tasks, or of its private ones.
-func NewIssueCloser(repo domain.WorkspaceRepository, tracker IssueTracker, private bool) *IssueCloser {
+func NewIssueCloser(repo domain.Repository, tracker IssueTracker, private bool) *IssueCloser {
 	return &IssueCloser{repo: repo, tracker: tracker, private: private}
 }
 

@@ -89,7 +89,7 @@ type triager struct {
 	now    time.Time
 }
 
-func newTriager(doc CaptureDoc, opts CaptureOptions, tracker *changeTracker, repo domain.WorkspaceRepository) triager {
+func newTriager(doc CaptureDoc, opts CaptureOptions, tracker *changeTracker, repo domain.Repository) triager {
 	state, err := repo.LoadState()
 	if state == nil {
 		state = planning.NewExecutionState("")
@@ -187,7 +187,7 @@ func (tr triager) decide(plan *planning.Plan, task *planning.Task, ct CaptureTas
 // markUndecided keeps state.json in line with the saved plan, for an older
 // roady. The caller holds the intent lock and has read the plan under it: an
 // older plan would undo the marker of a decision made since.
-func markUndecided(repo domain.WorkspaceRepository, plan *planning.Plan) error {
+func markUndecided(repo domain.Repository, plan *planning.Plan) error {
 	err := changeMarkers(repo, func(s *planning.ExecutionState) bool { return s.MarkUndecided(plan) })
 	if err != nil {
 		// Not wrapped: a conflict here is not one of the plan, which would
@@ -198,7 +198,7 @@ func markUndecided(repo domain.WorkspaceRepository, plan *planning.Plan) error {
 }
 
 // blockUndecided marks what a plan about to be saved leaves undecided.
-func blockUndecided(repo domain.WorkspaceRepository, plan *planning.Plan) error {
+func blockUndecided(repo domain.Repository, plan *planning.Plan) error {
 	err := changeMarkers(repo, func(s *planning.ExecutionState) bool { return s.BlockUndecided(plan) })
 	if err != nil {
 		return fmt.Errorf("state.json could not be written: %v; nothing was written", err)
@@ -208,7 +208,7 @@ func blockUndecided(repo domain.WorkspaceRepository, plan *planning.Plan) error 
 
 // changeMarkers saves the state when change changed it. A state that is missing
 // is left to the commands that need it: an older roady stops there too.
-func changeMarkers(repo domain.WorkspaceRepository, change func(*planning.ExecutionState) bool) error {
+func changeMarkers(repo domain.Repository, change func(*planning.ExecutionState) bool) error {
 	for i := 0; ; i++ {
 		state, err := repo.LoadState()
 		var missing *planning.StateMissingError

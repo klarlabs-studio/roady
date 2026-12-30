@@ -47,7 +47,7 @@ the plan updates the same tasks instead of adding new ones.`,
 		if err != nil {
 			return fmt.Errorf("resolve project path: %w", err)
 		}
-		ws, err := workspaceFor(root)
+		ws, err := planStoreFor(root)
 		if err != nil {
 			return err
 		}

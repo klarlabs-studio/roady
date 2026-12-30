@@ -25,10 +25,9 @@ import (
 // their client (see confirm): an agent may ask to approve a plan or accept
 // drift, but a person decides.
 
-// scope is the project selector every noun tool takes.
+// scope is the target of an operation that needs confirmation.
 type scope struct {
-	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
-	Project     string `json:"project,omitempty" jsonschema:"description=Sub-project in .roady/projects (default: root)"`
+	ProjectPath string
 }
 
 // NounActions lists each noun tool's actions: the CLI's verbs for that noun.
@@ -91,7 +90,7 @@ type TaskArgs struct {
 
 	Labels        []string `json:"labels,omitempty" jsonschema:"description=list: only tasks with all of these labels"`
 	WithoutLabels []string `json:"without_labels,omitempty" jsonschema:"description=list: only tasks with none of these labels"`
-	scope
+	ProjectPath   string   `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
 }
 
 var taskTransitions = map[string]bool{"start": true, "complete": true, "block": true, "unblock": true, "stop": true, "reopen": true, "verify": true}
@@ -102,14 +101,14 @@ func (s *Server) handleTask(ctx context.Context, a TaskArgs) (any, error) {
 		return s.handleBlockWithReason(a)
 	case taskTransitions[a.Action]:
 		return s.handleTransitionTask(ctx, TransitionTaskArgs{TaskID: a.TaskID, Event: a.Action, Evidence: a.Evidence,
-			SessionID: a.SessionID, Agent: a.Agent, ProjectPath: a.ProjectPath, Project: a.Project})
+			SessionID: a.SessionID, Agent: a.Agent, ProjectPath: a.ProjectPath})
 	case a.Action == "check":
-		return s.handleTaskCheck(ctx, TaskCheckArgs{TaskID: a.TaskID, ProjectPath: a.ProjectPath, Project: a.Project})
+		return s.handleTaskCheck(ctx, TaskCheckArgs{TaskID: a.TaskID, ProjectPath: a.ProjectPath})
 	case a.Action == "dispatch":
 		return s.handleDispatchTask(ctx, DispatchTaskArgs{TaskID: a.TaskID, Agent: a.Agent, Session: a.SessionID,
-			DryRun: a.DryRun, ProjectPath: a.ProjectPath, Project: a.Project})
+			DryRun: a.DryRun, ProjectPath: a.ProjectPath})
 	case a.Action == "history":
-		svc, err := s.servicesForPath(a.ProjectPath, a.Project)
+		svc, err := s.servicesForPath(a.ProjectPath)
 		if err != nil {
 			return mcpErrCause("Failed to load project at the given path.", err), nil
 		}
@@ -127,7 +126,7 @@ func (s *Server) handleTask(ctx context.Context, a TaskArgs) (any, error) {
 	case a.Action == "list":
 		return s.handleTasks(ctx, TasksArgs{Status: a.Status, Assignee: a.Owner, Limit: a.Limit, Offset: a.Offset, Due: a.Due, SortDue: a.SortDue,
 			Labels: a.Labels, WithoutLabels: a.WithoutLabels,
-			ProjectPath: a.ProjectPath, Project: a.Project})
+			ProjectPath: a.ProjectPath})
 	}
 	return actionError("roady_task", a.Action)
 }
@@ -135,7 +134,7 @@ func (s *Server) handleTask(ctx context.Context, a TaskArgs) (any, error) {
 // handleReview submits and returns tasks. The actor is named as for the other
 // moves.
 func (s *Server) handleReview(a TaskArgs) (any, error) {
-	svc, err := s.servicesForPath(a.ProjectPath, a.Project)
+	svc, err := s.servicesForPath(a.ProjectPath)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -167,35 +166,35 @@ type PlanArgs struct {
 	Parallel    bool   `json:"parallel,omitempty" jsonschema:"description=import: leave steps independent"`
 	IncludeDone bool   `json:"include_done,omitempty" jsonschema:"description=import: include checked-off steps"`
 	DryRun      bool   `json:"dry_run,omitempty" jsonschema:"description=import: preview only"`
-	scope
+	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
 }
 
 func (s *Server) handlePlan(ctx context.Context, a PlanArgs) (any, error) {
-	m := PlanMutateArgs{ProjectPath: a.ProjectPath, Project: a.Project}
+	m := PlanMutateArgs{ProjectPath: a.ProjectPath}
 	switch a.Action {
 	case "get":
-		return s.handleGetPlan(ctx, GetPlanArgs{ProjectPath: a.ProjectPath, Project: a.Project})
+		return s.handleGetPlan(ctx, GetPlanArgs{ProjectPath: a.ProjectPath})
 	case "generate":
-		return s.handleGeneratePlan(ctx, GeneratePlanArgs{ProjectPath: a.ProjectPath, Project: a.Project})
+		return s.handleGeneratePlan(ctx, GeneratePlanArgs{ProjectPath: a.ProjectPath})
 	case "approve":
-		return s.gated(ctx, a.scope, "plan approve", "Approve the current plan so its tasks can start?", func() (any, error) {
-			return s.handleApprovePlan(ctx, ApprovePlanArgs{ProjectPath: a.ProjectPath, Project: a.Project})
+		return s.gated(ctx, scope{ProjectPath: a.ProjectPath}, "plan approve", "Approve the current plan so its tasks can start?", func() (any, error) {
+			return s.handleApprovePlan(ctx, ApprovePlanArgs{ProjectPath: a.ProjectPath})
 		})
 	case "reject":
-		return s.gated(ctx, a.scope, "plan reject", "Reject the current plan? Its tasks cannot start until it is approved again.", func() (any, error) {
+		return s.gated(ctx, scope{ProjectPath: a.ProjectPath}, "plan reject", "Reject the current plan? Its tasks cannot start until it is approved again.", func() (any, error) {
 			return s.handlePlanReject(ctx, m)
 		})
 	case "prune":
-		return s.gated(ctx, a.scope, "plan prune", "Remove plan tasks that no longer match anything in the spec?", func() (any, error) {
+		return s.gated(ctx, scope{ProjectPath: a.ProjectPath}, "plan prune", "Remove plan tasks that no longer match anything in the spec?", func() (any, error) {
 			return s.handlePlanPrune(ctx, m)
 		})
 	case "prioritize":
-		return s.handleSuggestPriorities(ctx, SuggestPrioritiesArgs{ProjectPath: a.ProjectPath, Project: a.Project})
+		return s.handleSuggestPriorities(ctx, SuggestPrioritiesArgs{ProjectPath: a.ProjectPath})
 	case "decompose":
-		return s.handleSmartDecompose(ctx, SmartDecomposeArgs{ProjectPath: a.ProjectPath, Project: a.Project})
+		return s.handleSmartDecompose(ctx, SmartDecomposeArgs{ProjectPath: a.ProjectPath})
 	case "import":
 		return s.handlePlanImport(ctx, PlanImportArgs{Path: a.Path, FeatureID: a.FeatureID, Parallel: a.Parallel,
-			IncludeDone: a.IncludeDone, DryRun: a.DryRun, ProjectPath: a.ProjectPath, Project: a.Project})
+			IncludeDone: a.IncludeDone, DryRun: a.DryRun, ProjectPath: a.ProjectPath})
 	}
 	return actionError("roady_plan", a.Action)
 }
@@ -209,32 +208,32 @@ type SpecArgs struct {
 	Description string `json:"description,omitempty" jsonschema:"description=add: feature description"`
 	Dir         string `json:"dir,omitempty" jsonschema:"description=analyze: directory of markdown documents"`
 	Path        string `json:"path,omitempty" jsonschema:"description=import: one markdown document"`
-	scope
+	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
 }
 
 func (s *Server) handleSpec(ctx context.Context, a SpecArgs) (any, error) {
-	m := PlanMutateArgs{ProjectPath: a.ProjectPath, Project: a.Project}
+	m := PlanMutateArgs{ProjectPath: a.ProjectPath}
 	switch a.Action {
 	case "get":
-		return s.handleGetSpec(ctx, GetSpecArgs{ProjectPath: a.ProjectPath, Project: a.Project})
+		return s.handleGetSpec(ctx, GetSpecArgs{ProjectPath: a.ProjectPath})
 	case "add":
-		return s.handleAddFeature(ctx, AddFeatureArgs{Title: a.Title, Description: a.Description, ProjectPath: a.ProjectPath, Project: a.Project})
+		return s.handleAddFeature(ctx, AddFeatureArgs{Title: a.Title, Description: a.Description, ProjectPath: a.ProjectPath})
 	case "analyze":
-		return s.gated(ctx, a.scope, "spec analyze", fmt.Sprintf("Regenerate the spec from the documents in %q? This rewrites spec.yaml.", a.Dir), func() (any, error) {
-			return s.handleSpecAnalyze(ctx, SpecAnalyzeArgs{Dir: a.Dir, ProjectPath: a.ProjectPath, Project: a.Project})
+		return s.gated(ctx, scope{ProjectPath: a.ProjectPath}, "spec analyze", fmt.Sprintf("Regenerate the spec from the documents in %q? This rewrites spec.yaml.", a.Dir), func() (any, error) {
+			return s.handleSpecAnalyze(ctx, SpecAnalyzeArgs{Dir: a.Dir, ProjectPath: a.ProjectPath})
 		})
 	case "import":
-		return s.gated(ctx, a.scope, "spec import", fmt.Sprintf("Replace the spec with the one in %q?", a.Path), func() (any, error) {
-			return s.handleSpecImport(ctx, SpecImportArgs{Path: a.Path, ProjectPath: a.ProjectPath, Project: a.Project})
+		return s.gated(ctx, scope{ProjectPath: a.ProjectPath}, "spec import", fmt.Sprintf("Replace the spec with the one in %q?", a.Path), func() (any, error) {
+			return s.handleSpecImport(ctx, SpecImportArgs{Path: a.Path, ProjectPath: a.ProjectPath})
 		})
 	case "lock":
-		return s.gated(ctx, a.scope, "spec lock", "Make the current spec the drift baseline? Differences from the old baseline stop being reported as drift.", func() (any, error) {
+		return s.gated(ctx, scope{ProjectPath: a.ProjectPath}, "spec lock", "Make the current spec the drift baseline? Differences from the old baseline stop being reported as drift.", func() (any, error) {
 			return s.handleSpecLock(ctx, m)
 		})
 	case "explain":
-		return s.handleExplainSpec(ctx, ExplainSpecArgs{ProjectPath: a.ProjectPath, Project: a.Project})
+		return s.handleExplainSpec(ctx, ExplainSpecArgs{ProjectPath: a.ProjectPath})
 	case "review":
-		return s.handleReviewSpec(ctx, ReviewSpecArgs{ProjectPath: a.ProjectPath, Project: a.Project})
+		return s.handleReviewSpec(ctx, ReviewSpecArgs{ProjectPath: a.ProjectPath})
 	case "validate":
 		return s.handleSpecValidate(ctx, m)
 	}
@@ -245,25 +244,25 @@ func (s *Server) handleSpec(ctx context.Context, a SpecArgs) (any, error) {
 
 // DriftArgs is `roady drift <action>`.
 type DriftArgs struct {
-	Action     string                    `json:"action" jsonschema:"required,description=detect|accept|explain|semantic|record. accept needs the user's confirmation. semantic returns a prompt; record stores the judgements on it."`
-	Judgements []drift.SemanticJudgement `json:"judgements,omitempty" jsonschema:"description=record: one per requirement: requirement_id, agrees, explanation"`
-	Checks     bool                      `json:"checks,omitempty" jsonschema:"description=detect: also re-run the acceptance checks of verified tasks and report failures as regressions"`
-	scope
+	Action      string                    `json:"action" jsonschema:"required,description=detect|accept|explain|semantic|record. accept needs the user's confirmation. semantic returns a prompt; record stores the judgements on it."`
+	Judgements  []drift.SemanticJudgement `json:"judgements,omitempty" jsonschema:"description=record: one per requirement: requirement_id, agrees, explanation"`
+	Checks      bool                      `json:"checks,omitempty" jsonschema:"description=detect: also re-run the acceptance checks of verified tasks and report failures as regressions"`
+	ProjectPath string                    `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
 }
 
 func (s *Server) handleDrift(ctx context.Context, a DriftArgs) (any, error) {
 	switch a.Action {
 	case "detect":
-		return s.handleDetectDrift(ctx, DetectDriftArgs{Checks: a.Checks, ProjectPath: a.ProjectPath, Project: a.Project})
+		return s.handleDetectDrift(ctx, DetectDriftArgs{Checks: a.Checks, ProjectPath: a.ProjectPath})
 	case "semantic":
-		return s.handleDetectDrift(ctx, DetectDriftArgs{Semantic: true, ProjectPath: a.ProjectPath, Project: a.Project})
+		return s.handleDetectDrift(ctx, DetectDriftArgs{Semantic: true, ProjectPath: a.ProjectPath})
 	case "record":
-		return s.handleRecordSemanticDrift(ctx, RecordSemanticDriftArgs{Judgements: a.Judgements, ProjectPath: a.ProjectPath, Project: a.Project})
+		return s.handleRecordSemanticDrift(ctx, RecordSemanticDriftArgs{Judgements: a.Judgements, ProjectPath: a.ProjectPath})
 	case "explain":
-		return s.handleExplainDrift(ctx, ExplainDriftArgs{ProjectPath: a.ProjectPath, Project: a.Project})
+		return s.handleExplainDrift(ctx, ExplainDriftArgs{ProjectPath: a.ProjectPath})
 	case "accept":
-		return s.gated(ctx, a.scope, "drift accept", "Accept the current drift as intended? The spec becomes the new baseline and these differences stop being reported.", func() (any, error) {
-			return s.handleAcceptDrift(ctx, AcceptDriftArgs{ProjectPath: a.ProjectPath, Project: a.Project})
+		return s.gated(ctx, scope{ProjectPath: a.ProjectPath}, "drift accept", "Accept the current drift as intended? The spec becomes the new baseline and these differences stop being reported.", func() (any, error) {
+			return s.handleAcceptDrift(ctx, AcceptDriftArgs{ProjectPath: a.ProjectPath})
 		})
 	}
 	return actionError("roady_drift", a.Action)
@@ -273,39 +272,39 @@ func (s *Server) handleDrift(ctx context.Context, a DriftArgs) (any, error) {
 
 // AuditArgs is `roady audit <action>`.
 type AuditArgs struct {
-	Action   string `json:"action" jsonschema:"required,description=verify|trail"`
-	Baseline string `json:"baseline,omitempty" jsonschema:"description=verify: git revision whose log must still be present (default HEAD)"`
-	TaskID   string `json:"task_id,omitempty" jsonschema:"description=trail: for this task"`
-	Agent    string `json:"agent,omitempty" jsonschema:"description=trail: for this agent"`
-	Session  string `json:"session_id,omitempty" jsonschema:"description=trail: for this session"`
-	Since    string `json:"since,omitempty" jsonschema:"description=trail: 7d, 2w or a date"`
-	scope
+	Action      string `json:"action" jsonschema:"required,description=verify|trail"`
+	Baseline    string `json:"baseline,omitempty" jsonschema:"description=verify: git revision whose log must still be present (default HEAD)"`
+	TaskID      string `json:"task_id,omitempty" jsonschema:"description=trail: for this task"`
+	Agent       string `json:"agent,omitempty" jsonschema:"description=trail: for this agent"`
+	Session     string `json:"session_id,omitempty" jsonschema:"description=trail: for this session"`
+	Since       string `json:"since,omitempty" jsonschema:"description=trail: 7d, 2w or a date"`
+	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
 }
 
 func (s *Server) handleAudit(ctx context.Context, a AuditArgs) (any, error) {
 	switch a.Action {
 	case "verify":
-		return s.handleAuditVerify(ctx, AuditVerifyArgs{Baseline: a.Baseline, ProjectPath: a.ProjectPath, Project: a.Project})
+		return s.handleAuditVerify(ctx, AuditVerifyArgs{Baseline: a.Baseline, ProjectPath: a.ProjectPath})
 	case "trail":
 		return s.handleAuditTrail(ctx, AuditTrailArgs{TaskID: a.TaskID, Agent: a.Agent, Session: a.Session, Since: a.Since,
-			ProjectPath: a.ProjectPath, Project: a.Project})
+			ProjectPath: a.ProjectPath})
 	}
 	return actionError("roady_audit", a.Action)
 }
 
 // StateArgs is `roady state <action>`.
 type StateArgs struct {
-	Action string `json:"action" jsonschema:"required,description=get|rebuild. rebuild needs the user's confirmation."`
-	scope
+	Action      string `json:"action" jsonschema:"required,description=get|rebuild. rebuild needs the user's confirmation."`
+	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
 }
 
 func (s *Server) handleState(ctx context.Context, a StateArgs) (any, error) {
 	switch a.Action {
 	case "get":
-		return s.handleGetState(ctx, GetStateArgs{ProjectPath: a.ProjectPath, Project: a.Project})
+		return s.handleGetState(ctx, GetStateArgs{ProjectPath: a.ProjectPath})
 	case "rebuild":
-		return s.gated(ctx, a.scope, "state rebuild", "Rebuild state.json from the event log, replacing the current file?", func() (any, error) {
-			return s.handleStateRebuild(ctx, PlanMutateArgs{ProjectPath: a.ProjectPath, Project: a.Project})
+		return s.gated(ctx, scope{ProjectPath: a.ProjectPath}, "state rebuild", "Rebuild state.json from the event log, replacing the current file?", func() (any, error) {
+			return s.handleStateRebuild(ctx, PlanMutateArgs{ProjectPath: a.ProjectPath})
 		})
 	}
 	return actionError("roady_state", a.Action)
@@ -313,35 +312,35 @@ func (s *Server) handleState(ctx context.Context, a StateArgs) (any, error) {
 
 // VerbArgs is a noun with a single verb (`roady policy check`, `roady git sync`).
 type VerbArgs struct {
-	Action string `json:"action,omitempty" jsonschema:"description=The one action (default)"`
-	scope
+	Action      string `json:"action,omitempty" jsonschema:"description=The one action (default)"`
+	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
 }
 
 func (s *Server) handlePolicy(ctx context.Context, a VerbArgs) (any, error) {
 	if a.Action != "" && a.Action != "check" {
 		return actionError("roady_policy", a.Action)
 	}
-	return s.handleCheckPolicy(ctx, CheckPolicyArgs{ProjectPath: a.ProjectPath, Project: a.Project})
+	return s.handleCheckPolicy(ctx, CheckPolicyArgs{ProjectPath: a.ProjectPath})
 }
 
 // GitArgs is `roady git <action>`.
 type GitArgs struct {
-	Action string `json:"action,omitempty" jsonschema:"description=sync (default: complete tasks whose [roady:<task>] marks are merged into the default branch)|suggest (commits no task claims, with the task each most likely served)|link (record commit as task_id's evidence)|resolve (merge plan.json, tasks.json, state.json and events.jsonl after a git merge stopped on them)"`
-	Commit string `json:"commit,omitempty" jsonschema:"description=link: the commit (hash or ref)"`
-	TaskID string `json:"task_id,omitempty" jsonschema:"description=link: the task the commit served"`
-	Limit  int    `json:"limit,omitempty" jsonschema:"description=suggest: at most this many commits (default 50)"`
-	Agent  string `json:"agent,omitempty" jsonschema:"description=link and resolve: acting agent, recorded in the audit trail"`
-	Prefer string `json:"prefer,omitempty" jsonschema:"description=resolve: ours or theirs, for what both sides changed differently. Without it such conflicts are listed and nothing is written; ask the user which side is right."`
-	DryRun bool   `json:"dry_run,omitempty" jsonschema:"description=resolve: only say what would happen"`
-	scope
+	Action      string `json:"action,omitempty" jsonschema:"description=sync (default: complete tasks whose [roady:<task>] marks are merged into the default branch)|suggest (commits no task claims, with the task each most likely served)|link (record commit as task_id's evidence)|resolve (merge plan.json, tasks.json, state.json and events.jsonl after a git merge stopped on them)"`
+	Commit      string `json:"commit,omitempty" jsonschema:"description=link: the commit (hash or ref)"`
+	TaskID      string `json:"task_id,omitempty" jsonschema:"description=link: the task the commit served"`
+	Limit       int    `json:"limit,omitempty" jsonschema:"description=suggest: at most this many commits (default 50)"`
+	Agent       string `json:"agent,omitempty" jsonschema:"description=link and resolve: acting agent, recorded in the audit trail"`
+	Prefer      string `json:"prefer,omitempty" jsonschema:"description=resolve: ours or theirs, for what both sides changed differently. Without it such conflicts are listed and nothing is written; ask the user which side is right."`
+	DryRun      bool   `json:"dry_run,omitempty" jsonschema:"description=resolve: only say what would happen"`
+	ProjectPath string `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
 }
 
 func (s *Server) handleGit(ctx context.Context, a GitArgs) (any, error) {
 	switch a.Action {
 	case "", "sync":
-		return s.handleGitSync(ctx, GitSyncArgs{ProjectPath: a.ProjectPath, Project: a.Project})
+		return s.handleGitSync(ctx, GitSyncArgs{ProjectPath: a.ProjectPath})
 	case "suggest", "link", "resolve":
-		svc, err := s.servicesForPath(a.ProjectPath, a.Project)
+		svc, err := s.servicesForPath(a.ProjectPath)
 		if err != nil {
 			return mcpErrCause("Failed to load project at the given path.", err), nil
 		}
@@ -373,7 +372,7 @@ func (s *Server) handleGit(ctx context.Context, a GitArgs) (any, error) {
 				return resolve()
 			}
 			// Which side is right is a decision, and only a person makes it.
-			return s.gated(ctx, a.scope, "git resolve --prefer "+string(side),
+			return s.gated(ctx, scope{ProjectPath: a.ProjectPath}, "git resolve --prefer "+string(side),
 				fmt.Sprintf("Take %q wherever both sides of the merge changed the same thing in roady's files?", side), resolve)
 		}
 		hash, linked, err := svc.Git.Link(a.Commit, a.TaskID, actor)
@@ -402,15 +401,15 @@ type GoalArgs struct {
 	Features     []string `json:"features,omitempty" jsonschema:"description=Feature ids to link to the goal"`
 	DryRun       bool     `json:"dry_run,omitempty"`
 	Force        bool     `json:"force,omitempty" jsonschema:"description=render: replace a ROADMAP.md edited by hand (needs the user's confirmation)"`
-	scope
+	ProjectPath  string   `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
 }
 
 func (s *Server) handleGoal(ctx context.Context, a GoalArgs) (any, error) {
-	svc, err := s.servicesForPath(a.ProjectPath, a.Project)
+	svc, err := s.servicesForPath(a.ProjectPath)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
-	sp, err := svc.Workspace.Repo.LoadSpec()
+	sp, err := svc.PlanStore.Repo.LoadSpec()
 	if err != nil {
 		return mcpErrCause("Failed to load the spec.", err), nil
 	}
@@ -419,17 +418,17 @@ func (s *Server) handleGoal(ctx context.Context, a GoalArgs) (any, error) {
 	var doc application.CaptureDoc
 	switch a.Action {
 	case "list":
-		plan, _ := svc.Workspace.Repo.LoadPlan()
-		state, _ := svc.Workspace.Repo.LoadState()
+		plan, _ := svc.PlanStore.Repo.LoadPlan()
+		state, _ := svc.PlanStore.Repo.LoadState()
 		return application.BuildRoadmap(sp, plan, state), nil
 	case "render":
-		return s.renderRoadmap(ctx, svc.Workspace.Repo, sp, a)
+		return s.renderRoadmap(ctx, svc.PlanStore.Repo, sp, a)
 	case "add":
 		doc, _, err = application.AddGoalDoc(sp, e)
 	case "edit":
 		doc, _, err = application.EditGoalDoc(sp, e)
 	case "import":
-		return s.importRoadmap(svc.Capture, svc.Workspace.Repo.Root(), a)
+		return s.importRoadmap(svc.Capture, svc.PlanStore.Repo.Root(), a)
 	default:
 		return actionError("roady_goal", a.Action)
 	}
@@ -447,10 +446,7 @@ func (s *Server) handleGoal(ctx context.Context, a GoalArgs) (any, error) {
 // away what the edit said, so force needs the user's confirmation.
 func (s *Server) renderRoadmap(ctx context.Context, repo *storage.FilesystemRepository, sp *spec.ProductSpec, a GoalArgs) (any, error) {
 	pol, _ := repo.LoadPolicy()
-	path, ok := application.RoadmapPath(repo.Root(), pol, repo.IsSubProject())
-	if !ok {
-		return mcpErr("A sub-project's roadmap has no default file; render it with `roady goal render --out <file>`, or set roadmap: in its policy.yaml."), nil
-	}
+	path := application.RoadmapPath(repo.Root(), pol)
 	if a.DryRun {
 		return application.RenderRoadmapMarkdown(sp), nil
 	}
@@ -465,14 +461,14 @@ func (s *Server) renderRoadmap(ctx context.Context, repo *storage.FilesystemRepo
 		return res, nil
 	}
 	if a.Force {
-		return s.gated(ctx, a.scope, "goal render --force", fmt.Sprintf("Replace %s, including edits made to it by hand, with the roadmap rendered from the goals?", filepath.Base(path)), write)
+		return s.gated(ctx, scope{ProjectPath: a.ProjectPath}, "goal render --force", fmt.Sprintf("Replace %s, including edits made to it by hand, with the roadmap rendered from the goals?", filepath.Base(path)), write)
 	}
 	return write()
 }
 
 // handleRenewClaim keeps the caller's claim on an in-progress task alive.
 func (s *Server) handleRenewClaim(a TaskArgs) (any, error) {
-	svc, err := s.servicesForPath(a.ProjectPath, a.Project)
+	svc, err := s.servicesForPath(a.ProjectPath)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -492,7 +488,7 @@ func (s *Server) handleRenewClaim(a TaskArgs) (any, error) {
 // handleBlockWithReason is the agent's honest exit from work it cannot do as
 // specified: the task is blocked with a reason a person resolves.
 func (s *Server) handleBlockWithReason(a TaskArgs) (any, error) {
-	svc, err := s.servicesForPath(a.ProjectPath, a.Project)
+	svc, err := s.servicesForPath(a.ProjectPath)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
 	}
@@ -549,8 +545,8 @@ func (s *Server) handleAcceptFinished(ctx context.Context, a TaskArgs) (any, err
 		what = "every finished task awaiting verification"
 	}
 	question := fmt.Sprintf("Accept %s as done without verification? Reason: %q. They stop being reported as awaiting verification; this is not verification.", what, a.Reason)
-	return s.gated(ctx, a.scope, "task accept", question, func() (any, error) {
-		svc, err := s.servicesForPath(a.ProjectPath, a.Project)
+	return s.gated(ctx, scope{ProjectPath: a.ProjectPath}, "task accept", question, func() (any, error) {
+		svc, err := s.servicesForPath(a.ProjectPath)
 		if err != nil {
 			return mcpErrCause("Failed to load project at the given path.", err), nil
 		}

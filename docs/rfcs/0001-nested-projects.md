@@ -1,18 +1,20 @@
 # RFC 0001: Nested Sub-Projects Under `.roady/projects/<name>/`
 
-Status: Implemented (branch `feat/nested-projects`)
+Status: Withdrawn
+
+On 2026-12-30 the owner withdrew this RFC in favor of one plan per repository, with projects grouping work inside it.
 
 ## Summary
 
 Allow a single repository to host multiple Roady projects side-by-side under one `.roady/` directory by placing each named sub-project at `.roady/projects/<name>/`. Existing flat repositories continue to work unchanged — their `.roady/` contents form an implicit "root project".
 
-One coding agent can now manage many feature- or product-scoped projects in the same workspace by switching `--project <name>` (CLI) or `project` (MCP) without changing directories.
+One coding agent can now manage many feature- or product-scoped projects in the same repository by switching `--project <name>` (CLI) or `project` (MCP) without changing directories.
 
 ## Motivation
 
 Today, every Roady project owns its own directory. To track work for two related features in the same repository you either:
 
-- Spin up two unrelated workspaces with two unrelated `.roady/` dirs, or
+- Spin up two unrelated repositories with two unrelated `.roady/` dirs, or
 - Cram everything into one plan that mixes contexts.
 
 For an AI coding agent operating across several features at once, neither option is ideal. Agents want a stable on-disk namespace that mirrors the way humans think about features (and that survives context resets).
@@ -74,7 +76,7 @@ Every tool request struct that already takes `project_path` (path to the repo ro
 {
   "name": "roady_get_ready_tasks",
   "arguments": {
-    "project_path": "/path/to/repo",   // workspace root
+    "project_path": "/path/to/repo",   // repository root
     "project": "feature-auth"           // sub-project under .roady/projects/<name>/
   }
 }
@@ -138,7 +140,6 @@ No data movement, no config flips.
 |---|---|
 | Existing flat `.roady/` repos | Unchanged. |
 | `storage.NewFilesystemRepository(root)` | Unchanged signature; returns root-project repo. |
-| `wiring.NewWorkspace(root)` | Unchanged signature; returns root-project workspace. |
 | `wiring.BuildAppServices(root)` | Unchanged signature; targets root project. |
 | MCP request structs | `project_path` unchanged; `project` is new and optional. |
 

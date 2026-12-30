@@ -13,7 +13,7 @@ import (
 )
 
 type TaskService struct {
-	repo        domain.WorkspaceRepository
+	repo        domain.Repository
 	audit       domain.AuditLogger
 	policy      *PolicyService
 	coordinator *project.Coordinator
@@ -43,7 +43,7 @@ func (s *TaskService) OverridingClaim(reason string) *TaskService {
 	return &c
 }
 
-func NewTaskService(repo domain.WorkspaceRepository, audit domain.AuditLogger, policy *PolicyService) *TaskService {
+func NewTaskService(repo domain.Repository, audit domain.AuditLogger, policy *PolicyService) *TaskService {
 	return &TaskService{
 		repo:        repo,
 		audit:       audit,

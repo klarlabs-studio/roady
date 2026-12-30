@@ -30,11 +30,11 @@ func createTaskCommand(use, short, event string) *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			taskID := args[0]
-			workspace, err := workspaceForTask(taskID)
+			store, err := planStoreForTask(taskID)
 			if err != nil {
 				return err
 			}
-			service := taskServiceFor(workspace)
+			service := taskServiceFor(store)
 			if override != "" && claimEvents[event] {
 				// A person moving a task someone else holds; audited with
 				// the reason and the holder overridden.
@@ -122,7 +122,7 @@ fields it changed, every transition and check its own event, so the history
 is complete even though plan.json only holds the latest shape.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		ws, err := workspaceForTask(args[0])
+		ws, err := planStoreForTask(args[0])
 		if err != nil {
 			return err
 		}
@@ -156,7 +156,7 @@ completes, blocks or stops a claimed task; a person can act on someone
 else's with --override "<reason>", which is audited.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		ws, err := workspaceForTask(args[0])
+		ws, err := planStoreForTask(args[0])
 		if err != nil {
 			return err
 		}
@@ -198,7 +198,7 @@ func runTaskReady(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	tasks, err := services.Plan.GetReadyTasks(cmd.Context())
-	return outputWithPrivate(cmd, services.Workspace, "Ready Tasks", tasks, err, "ready", "")
+	return outputWithPrivate(cmd, services.PlanStore, "Ready Tasks", tasks, err, "ready", "")
 }
 
 func runTaskBlocked(cmd *cobra.Command, args []string) error {
@@ -207,7 +207,7 @@ func runTaskBlocked(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	tasks, err := services.Plan.GetBlockedTasks(cmd.Context())
-	return outputWithPrivate(cmd, services.Workspace, "Blocked Tasks", tasks, err, "blocked", "")
+	return outputWithPrivate(cmd, services.PlanStore, "Blocked Tasks", tasks, err, "blocked", "")
 }
 
 func runTaskInProgress(cmd *cobra.Command, args []string) error {
@@ -216,12 +216,12 @@ func runTaskInProgress(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	tasks, err := services.Plan.GetInProgressTasks(cmd.Context())
-	return outputWithPrivate(cmd, services.Workspace, "In-Progress Tasks", tasks, err, "in_progress", "")
+	return outputWithPrivate(cmd, services.PlanStore, "In-Progress Tasks", tasks, err, "in_progress", "")
 }
 
 // outputWithPrivate prints a list of the project's tasks with the private ones
 // of the same status and owner.
-func outputWithPrivate(cmd *cobra.Command, ws *wiring.Workspace, title string, tasks []project.TaskSummary, listErr error, status, owner string) error {
+func outputWithPrivate(cmd *cobra.Command, ws *wiring.PlanStore, title string, tasks []project.TaskSummary, listErr error, status, owner string) error {
 	tasks, err := listWithPrivate(cmd, ws, tasks, listErr, status, owner)
 	if err != nil {
 		return err
@@ -327,7 +327,7 @@ func listTasksForOwner(cmd *cobra.Command, owner, title string) error {
 	if owner == "" {
 		status = "unassigned"
 	}
-	return outputWithPrivate(cmd, services.Workspace, title, tasks, err, status, owner)
+	return outputWithPrivate(cmd, services.PlanStore, title, tasks, err, status, owner)
 }
 
 func init() {

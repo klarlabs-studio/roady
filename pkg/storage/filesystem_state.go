@@ -90,6 +90,16 @@ func (r *FilesystemRepository) saveState(s *planning.ExecutionState, restore boo
 // otherwise the checkout's state.json (which also seeds the shared file on
 // the first save).
 func (r *FilesystemRepository) LoadState() (*planning.ExecutionState, error) {
+	return r.loadState(r.stateMissing)
+}
+
+// LoadStateWithWorkCount checks for lost state using the number of task
+// events the caller already counted for the tasks it is reading.
+func (r *FilesystemRepository) LoadStateWithWorkCount(taskEvents int) (*planning.ExecutionState, error) {
+	return r.loadState(func() error { return r.missingStateError(taskEvents) })
+}
+
+func (r *FilesystemRepository) loadState(missingState func() error) (*planning.ExecutionState, error) {
 	local, err := r.ResolvePath(StateFile)
 	if err != nil {
 		return nil, err
@@ -106,7 +116,7 @@ func (r *FilesystemRepository) LoadState() (*planning.ExecutionState, error) {
 			// every task as pending. The empty state is still returned for
 			// callers that only read on.
 			empty := planning.NewExecutionState("unknown")
-			if missing := r.stateMissing(); missing != nil {
+			if missing := missingState(); missing != nil {
 				return empty, missing
 			}
 			return empty, nil
@@ -135,8 +145,12 @@ func (r *FilesystemRepository) stateMissing() error {
 			n++
 		}
 	}
-	if n == 0 {
+	return r.missingStateError(n)
+}
+
+func (r *FilesystemRepository) missingStateError(taskEvents int) error {
+	if taskEvents == 0 {
 		return nil
 	}
-	return &planning.StateMissingError{TaskEvents: n, Project: r.SubProject()}
+	return &planning.StateMissingError{TaskEvents: taskEvents}
 }

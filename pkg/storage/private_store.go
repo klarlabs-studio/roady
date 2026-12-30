@@ -126,6 +126,16 @@ func placeOf(r *FilesystemRepository) (privatePlace, error) {
 // OpenPrivate returns the repository of a project's private tasks, or nil when
 // it has none or cannot have any.
 func OpenPrivate(r *FilesystemRepository) (*FilesystemRepository, error) {
+	return openPrivate(r, false)
+}
+
+// OpenPrivateReadOnly locates private tasks without locking the store or
+// recording a pointer in this clone.
+func OpenPrivateReadOnly(r *FilesystemRepository) (*FilesystemRepository, error) {
+	return openPrivate(r, true)
+}
+
+func openPrivate(r *FilesystemRepository, readOnly bool) (*FilesystemRepository, error) {
 	place, err := placeOf(r)
 	var none errNoPrivatePlace
 	if errors.As(err, &none) {
@@ -145,7 +155,7 @@ func OpenPrivate(r *FilesystemRepository) (*FilesystemRepository, error) {
 		return nil, fmt.Errorf("read the private tasks: %w", err)
 	}
 	var private *FilesystemRepository
-	err = place.locked(func() error {
+	open := func() error {
 		found, err := place.find()
 		if err != nil {
 			return err
@@ -156,9 +166,18 @@ func OpenPrivate(r *FilesystemRepository) (*FilesystemRepository, error) {
 			}
 			return nil
 		}
-		private, err = place.open(found.use)
+		if readOnly {
+			private, err = place.repository(found.use)
+		} else {
+			private, err = place.open(found.use)
+		}
 		return err
-	})
+	}
+	if readOnly {
+		err = open()
+	} else {
+		err = place.locked(open)
+	}
 	return private, err
 }
 
@@ -433,7 +452,8 @@ func (p privatePlace) create(remote string) (*privateEntry, error) {
 }
 
 func (p privatePlace) open(e *privateEntry) (*FilesystemRepository, error) {
-	if err := e.readableByOthers(); err != nil {
+	private, err := p.repository(e)
+	if err != nil {
 		return nil, err
 	}
 	if id, err := p.pointer(); err != nil || id != e.id {
@@ -441,6 +461,13 @@ func (p privatePlace) open(e *privateEntry) (*FilesystemRepository, error) {
 		if err := p.point(e); err != nil {
 			return nil, fmt.Errorf("remember where the private tasks are: %w", err)
 		}
+	}
+	return private, nil
+}
+
+func (p privatePlace) repository(e *privateEntry) (*FilesystemRepository, error) {
+	if err := e.readableByOthers(); err != nil {
+		return nil, err
 	}
 	private := *p.repo
 	private.publicRepo, private.privateDir = p.repo, e.dir

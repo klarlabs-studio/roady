@@ -36,6 +36,14 @@ with `--prefer ours` or `--prefer theirs`, which applies to all of them. To mix,
 take one side and change the rest with `roady edit` afterwards. `--dry-run` only
 shows what would happen.
 
+When git stops on `projects.json`, resolve keeps projects, milestones and
+assignments by id. Changes to different fields of a project or milestone
+are kept together. Projects added on separate branches with the same name
+keep their own ids and both appear in the merge. Two different assignments
+for one task are a conflict.
+The resulting assignments must point to a project and, if set, a milestone
+of that project.
+
 The merged plan is approved when both sides were, or when one side is approved
 and the other did not change anything. Otherwise it is pending.
 

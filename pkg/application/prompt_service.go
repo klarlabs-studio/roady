@@ -22,10 +22,10 @@ import (
 // plan, and drift report matter for each question, and that judgement is
 // still Roady's.
 type PromptService struct {
-	repo domain.WorkspaceRepository
+	repo domain.Repository
 }
 
-func NewPromptService(repo domain.WorkspaceRepository) *PromptService {
+func NewPromptService(repo domain.Repository) *PromptService {
 	return &PromptService{repo: repo}
 }
 

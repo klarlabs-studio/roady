@@ -37,7 +37,7 @@ to somebody who should not see them.
 		if err != nil {
 			return fmt.Errorf("resolve project path: %w", err)
 		}
-		ws, err := workspaceFor(root)
+		ws, err := planStoreFor(root)
 		if err != nil {
 			return err
 		}
@@ -73,13 +73,13 @@ const (
 )
 
 // briefWithPrivate is the brief on the project's tasks and the private ones.
-func briefWithPrivate(cmd *cobra.Command, ws *wiring.Workspace, owner string, sortDue bool, show privateInBrief) (*application.TaskBrief, error) {
+func briefWithPrivate(cmd *cobra.Command, ws *wiring.PlanStore, owner string, sortDue bool, show privateInBrief) (*application.TaskBrief, error) {
 	brief, err := taskServiceFor(ws).BriefWithDueOrder(cmd.Context(), owner, sortDue)
 	if err != nil {
 		return nil, err
 	}
 	if show == countPrivate {
-		_ = readPrivate(ws, io.Discard, func(private *wiring.Workspace) error {
+		_ = readPrivate(ws, io.Discard, func(private *wiring.PlanStore) error {
 			taskServiceFor(private).Heartbeat(owner) // as every brief does
 			return nil
 		})
@@ -91,7 +91,7 @@ func briefWithPrivate(cmd *cobra.Command, ws *wiring.Workspace, owner string, so
 		}
 		return brief, err
 	}
-	err = readPrivate(ws, cmd.ErrOrStderr(), func(private *wiring.Workspace) error {
+	err = readPrivate(ws, cmd.ErrOrStderr(), func(private *wiring.PlanStore) error {
 		theirs, err := taskServiceFor(private).BriefWithDueOrder(cmd.Context(), owner, sortDue)
 		if err != nil {
 			return err

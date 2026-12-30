@@ -67,9 +67,6 @@ func (v TaskView) Word() string {
 type Board struct {
 	tasks map[string]Task
 	state *ExecutionState
-	// External says whether a task in another project is finished. Without it
-	// such a dependency counts as open.
-	External func(project, taskID string) bool
 }
 
 // NewBoard reads a plan with its state; either may be nil.
@@ -142,16 +139,10 @@ func (b *Board) View(t Task) TaskView {
 // nothing.
 func (b *Board) OpenDependencies(t Task) []string {
 	var open []string
-	for _, dep := range t.LocalDependencies() {
+	for _, raw := range t.DependsOn {
+		dep := strings.TrimSpace(raw)
 		if !b.StatusOf(dep).Closed() {
 			open = append(open, dep)
-		}
-	}
-	for _, ref := range t.ExternalDependencies() {
-		// Unconfirmed is open: calling the task ready would hand an agent work
-		// whose prerequisite may not exist.
-		if b.External == nil || !b.External(ref.Project, ref.TaskID) {
-			open = append(open, fmt.Sprintf("@%s:%s", ref.Project, ref.TaskID))
 		}
 	}
 	return open

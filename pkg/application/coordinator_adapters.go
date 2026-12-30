@@ -8,13 +8,13 @@ import (
 	"github.com/felixgeelhaar/roady/pkg/domain/project"
 )
 
-// PlanRepositoryAdapter adapts WorkspaceRepository to project.PlanRepository.
+// PlanRepositoryAdapter adapts Repository to project.PlanRepository.
 type PlanRepositoryAdapter struct {
-	repo domain.WorkspaceRepository
+	repo domain.Repository
 }
 
 // NewPlanRepositoryAdapter creates a new adapter.
-func NewPlanRepositoryAdapter(repo domain.WorkspaceRepository) *PlanRepositoryAdapter {
+func NewPlanRepositoryAdapter(repo domain.Repository) *PlanRepositoryAdapter {
 	return &PlanRepositoryAdapter{repo: repo}
 }
 
@@ -28,13 +28,13 @@ func (a *PlanRepositoryAdapter) Save(ctx context.Context, plan *planning.Plan) e
 	return a.repo.SavePlan(plan)
 }
 
-// StateRepositoryAdapter adapts WorkspaceRepository to project.StateRepository.
+// StateRepositoryAdapter adapts Repository to project.StateRepository.
 type StateRepositoryAdapter struct {
-	repo domain.WorkspaceRepository
+	repo domain.Repository
 }
 
 // NewStateRepositoryAdapter creates a new adapter.
-func NewStateRepositoryAdapter(repo domain.WorkspaceRepository) *StateRepositoryAdapter {
+func NewStateRepositoryAdapter(repo domain.Repository) *StateRepositoryAdapter {
 	return &StateRepositoryAdapter{repo: repo}
 }
 
@@ -95,8 +95,8 @@ func (p *AuditEventPublisher) PublishTaskUnblocked(ctx context.Context, taskID s
 	})
 }
 
-// NewProjectCoordinator creates a Coordinator using the workspace repository.
-func NewProjectCoordinator(repo domain.WorkspaceRepository, audit domain.AuditLogger) *project.Coordinator {
+// NewProjectCoordinator creates a Coordinator using the plan repository.
+func NewProjectCoordinator(repo domain.Repository, audit domain.AuditLogger) *project.Coordinator {
 	planRepo := NewPlanRepositoryAdapter(repo)
 	stateRepo := NewStateRepositoryAdapter(repo)
 	var publisher project.EventPublisher

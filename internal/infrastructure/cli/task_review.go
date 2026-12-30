@@ -23,7 +23,7 @@ task is in review: not claimed, not done, and what depends on it waits.
 branch (docs/coordination.md).`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		ws, err := workspaceForTask(args[0])
+		ws, err := planStoreForTask(args[0])
 		if err != nil {
 			return err
 		}
@@ -47,7 +47,7 @@ finished it. When they hold other work or are gone, --unclaimed puts it back
 into Todo for anybody.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		ws, err := workspaceForTask(args[0])
+		ws, err := planStoreForTask(args[0])
 		if err != nil {
 			return err
 		}

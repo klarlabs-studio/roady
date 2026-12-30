@@ -39,7 +39,7 @@ func labelService() (*application.LabelService, string, error) {
 	if err != nil {
 		return nil, "", fmt.Errorf("resolve project path: %w", err)
 	}
-	ws, err := workspaceFor(root)
+	ws, err := planStoreFor(root)
 	if err != nil {
 		return nil, "", err
 	}

@@ -2,13 +2,17 @@ package storage
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"sync"
 	"time"
 
+	"github.com/felixgeelhaar/roady/pkg/domain"
 	"github.com/felixgeelhaar/roady/pkg/domain/events"
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"github.com/google/uuid"
@@ -66,6 +70,10 @@ func (s *FileEventStore) Append(event *events.BaseEvent) (err error) {
 
 	// Ensure Action mirrors Type for backward compatibility
 	event.EnsureAction()
+
+	if event.Metadata, err = domain.StoredMetadata(event.Metadata); err != nil {
+		return err
+	}
 
 	// Chain to previous event
 	event.PrevHash = s.lastHash
@@ -240,27 +248,22 @@ func (s *FileEventStore) loadEvents() ([]*events.BaseEvent, error) {
 	defer f.Close() //nolint:errcheck // read-only file
 
 	var result []*events.BaseEvent
-	scanner := bufio.NewScanner(f)
-
-	// Increase buffer size for large events
-	buf := make([]byte, 0, 64*1024)
-	scanner.Buffer(buf, 1024*1024)
-
-	for scanner.Scan() {
-		line := scanner.Bytes()
-		if len(line) == 0 {
-			continue
+	reader := bufio.NewReader(f)
+	for {
+		line, readErr := reader.ReadBytes('\n')
+		if len(bytes.TrimSpace(line)) > 0 {
+			var event events.BaseEvent
+			if err := json.Unmarshal(line, &event); err != nil {
+				return nil, fmt.Errorf("unmarshal event: %w", err)
+			}
+			result = append(result, &event)
 		}
-
-		var event events.BaseEvent
-		if err := json.Unmarshal(line, &event); err != nil {
-			return nil, fmt.Errorf("unmarshal event: %w", err)
+		if errors.Is(readErr, io.EOF) {
+			break
 		}
-		result = append(result, &event)
-	}
-
-	if err := scanner.Err(); err != nil {
-		return nil, fmt.Errorf("scan events: %w", err)
+		if readErr != nil {
+			return nil, fmt.Errorf("read events: %w", readErr)
+		}
 	}
 
 	return result, nil

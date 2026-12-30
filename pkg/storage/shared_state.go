@@ -90,6 +90,10 @@ func (r *FilesystemRepository) sharedStatePath() string {
 	if cfg, err := r.LoadPolicy(); err == nil && cfg != nil && cfg.SharedState != nil && !*cfg.SharedState {
 		return ""
 	}
+	return r.sharedStateFile()
+}
+
+func (r *FilesystemRepository) sharedStateFile() string {
 	common, top, ok := gitCommonDir(r.root)
 	if !ok {
 		return ""

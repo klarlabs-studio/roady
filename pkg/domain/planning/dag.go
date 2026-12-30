@@ -1,6 +1,9 @@
 package planning
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
 // ValidateDAG checks if the plan has circular dependencies.
 // It returns a list of task IDs involved in a cycle if found.
@@ -31,7 +34,8 @@ func (p *Plan) ValidateDAG() error {
 		// dependency cannot be resolved from inside one plan, and treating
 		// it as an unknown task would have worked here only by accident —
 		// the branch above silently tolerates anything it cannot find.
-		for _, depID := range task.LocalDependencies() {
+		for _, raw := range task.DependsOn {
+			depID := strings.TrimSpace(raw)
 			if !visited[depID] {
 				if err := visit(depID); err != nil {
 					return err

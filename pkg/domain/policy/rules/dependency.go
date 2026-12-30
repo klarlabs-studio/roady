@@ -2,6 +2,7 @@ package rules
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"github.com/felixgeelhaar/roady/pkg/domain/policy"
@@ -32,9 +33,9 @@ func (r *DependencyRule) Validate(plan *planning.Plan, state *planning.Execution
 			continue
 		}
 
-		// Verified is complete too; external (@project:task) dependencies are
-		// resolved by the coordinator, not from this project's state.
-		for _, depID := range task.LocalDependencies() {
+		// A verified task satisfies its dependents.
+		for _, raw := range task.DependsOn {
+			depID := strings.TrimSpace(raw)
 			if !board.StatusOf(depID).Closed() {
 				violations = append(violations, policy.Violation{
 					RuleID:  r.ID(),

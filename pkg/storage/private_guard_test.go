@@ -95,23 +95,3 @@ func TestNothingWritesAPrivateTaskIntoTheRepository(t *testing.T) {
 
 // A new sub-project must not carry a private id in its directory's name. One
 // that has such a name already can still be opened.
-func TestASubProjectNamedLikeAPrivateTask(t *testing.T) {
-	root := t.TempDir()
-	repo, err := storage.NewFilesystemRepositoryForProject(root, privateID)
-	if err != nil {
-		t.Fatalf("cannot be opened: %v", err)
-	}
-	if err := repo.Initialize(); err == nil {
-		t.Error("created")
-	}
-	dir := filepath.Join(root, ".roady", "projects", privateID)
-	if _, err := os.Stat(dir); err == nil {
-		t.Error("the directory is there")
-	}
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	if err := repo.Initialize(); err != nil {
-		t.Errorf("one that exists: %v", err)
-	}
-}

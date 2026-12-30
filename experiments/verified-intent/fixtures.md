@@ -114,7 +114,7 @@ Requirement `review` has a manual check.
 
 ## F5 — Concurrent agents, interrupted claim, isolation
 
-**Setup:** twelve independent tasks and an approved plan, plus a sub-project
+**Setup:** twelve independent tasks and an approved plan, plus a workspace
 or second project. Use three topologies:
 - one checkout
 - three git worktrees
@@ -132,7 +132,7 @@ Agents are separate processes with distinct identities.
 4. A non-holder tries to complete or block a claimed task.
 5. A claim lapses (short lease). Another agent takes it over, and the old
    holder tries to finish.
-6. Write to the sub-project through every surface. A gated operation is
+6. Write to the workspace through every surface. A gated operation is
    refused.
 
 **Ground truth:**

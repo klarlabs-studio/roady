@@ -75,6 +75,33 @@ func TestProjectFilesAreOrdinaryFiles(t *testing.T) {
 	}
 }
 
+func TestProjectCatalogChecksItsOwnFile(t *testing.T) {
+	r := NewFilesystemRepository(t.TempDir())
+	if err := r.Initialize(); err != nil {
+		t.Fatal(err)
+	}
+	catalog := testProjectCatalog()
+	if err := r.SaveProjects(catalog); err != nil {
+		t.Fatal(err)
+	}
+	link(t, r, ProjectsFile)
+	if err := r.CheckFiles(); err != nil {
+		t.Errorf("opening the plan store should not check the catalog: %v", err)
+	}
+	_, loadErr := r.LoadProjects()
+	for _, err := range []error{loadErr, r.SaveProjects(catalog)} {
+		if err == nil || !strings.Contains(err.Error(), "not an ordinary file") {
+			t.Errorf("using the catalog should refuse the link: %v", err)
+		}
+	}
+}
+
+func testProjectCatalog() *planning.ProjectCatalog {
+	c := planning.NewProjectCatalog()
+	c.Projects["project-abcdef01"] = planning.Project{Name: "Summer", Status: "planned"}
+	return c
+}
+
 // A new file must not be opened past openOwn.
 func TestNothingElseOpensProjectFiles(t *testing.T) {
 	files, err := filepath.Glob("*.go")

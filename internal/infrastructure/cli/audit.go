@@ -24,11 +24,11 @@ var auditVerifyCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("resolve project path: %w", err)
 		}
-		workspace, err := workspaceFor(cwd)
+		store, err := planStoreFor(cwd)
 		if err != nil {
 			return err
 		}
-		service := application.NewAuditService(workspace.Repo)
+		service := application.NewAuditService(store.Repo)
 
 		fmt.Println("Verifying audit trail integrity...")
 		violations, err := service.VerifyIntegrityDetailed()
@@ -38,7 +38,7 @@ var auditVerifyCmd = &cobra.Command{
 
 		// The chain cannot see a truncated tail, since nothing references the
 		// newest entries; a committed copy of the log can.
-		eventsPath, err := workspace.Repo.ResolvePath(storage.EventsFile)
+		eventsPath, err := store.Repo.ResolvePath(storage.EventsFile)
 		if err != nil {
 			return fmt.Errorf("resolve audit log: %w", err)
 		}

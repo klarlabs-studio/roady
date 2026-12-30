@@ -1,7 +1,9 @@
 # ADR 0005: Projects, milestones and initiatives, for those who want them
 
 - Status: accepted, 2026-12-27, with the section [Figures](#figures) accepted
-  the same day. Nothing is built yet.
+  the same day.
+- Built: the CLI for projects and milestones, and adoption of separate plans.
+- Built: CLI figures with `roady status --figures --json`.
 
 ## Context
 
@@ -41,16 +43,7 @@ reminders and documents.
 
 ## The six questions
 
-**1. Who keeps the word "project"?** The new one. Today `--project`/`-P`,
-`ROADY_PROJECT` and the MCP field `project` name a sibling project under
-`.roady/projects/`. That becomes a **workspace**: `--workspace`/`-W`,
-`ROADY_WORKSPACE`, `workspace`. The directory keeps its name.
-
-A flag that changes its meaning can write to the wrong place. So `--project`
-with the name of a workspace is refused and names `--workspace`, and the old
-variable is refused when set. The MCP schema becomes 7.0.0. The other way round,
-a second word for Linear's project, breaks nothing but has to be explained
-forever.
+**1. Who keeps the word "project"?** See the owner's decision below.
 
 **2. Does a project stay in one repository?** Yes. It lives in that repository's
 `.roady`, next to its tasks. Work across repositories is an initiative.
@@ -92,17 +85,23 @@ Progress once a task in it is started.
 **6. Which file?** A new one, `.roady/projects.json`, rather than format 3 of
 `tasks.json`:
 
+Projects and milestones use the same generator as private tasks. It gives
+them eight random lowercase hex digits after `project-` or `milestone-`.
+If that id is in use, generate another. The id stays the same when the name
+changes. Projects and milestones are keyed by their own ids. Each milestone
+records its project id.
+
 ```json
 {
   "format": 1,
   "projects": {
-    "release-1": {"name":"Release 1","status":"in_progress","target":"2027-02-01"}
+    "project-37c3a9c1": {"name":"Release 1","status":"in_progress","target":"2027-02-01"}
   },
   "milestones": {
-    "release-1/beta": {"name":"Beta","order":1}
+    "milestone-b37a0001": {"project":"project-37c3a9c1","name":"Beta","order":1}
   },
   "tasks": {
-    "task-crash": {"project":"release-1","milestone":"beta"}
+    "task-crash": {"project":"project-37c3a9c1","milestone":"milestone-b37a0001"}
   }
 }
 ```
@@ -115,6 +114,9 @@ Progress once a task in it is started.
 
 One line per entry, in id order, so branches merge; `roady git resolve` covers
 the file. A task an older roady removed leaves an entry nobody shows.
+Two branches can add projects with the same name and keep both. Audit events
+for projects, milestones and assignments record the ids and the names at the
+time of the event.
 
 Updates on projects are entries in the audit log. It is append-only, says who and
 when, and both sides survive a merge. An update in a public repository is
@@ -124,11 +126,16 @@ public. Updates on initiatives stay in the user's store.
 
 | | CLI | MCP |
 |---|---|---|
-| Projects | `roady project add / edit / list / show` | `roady_project` |
-| Milestones | `roady project milestone add / edit / remove` | the same tool |
-| On a task | `roady add`, `edit`, `task list` with `--project`, `--milestone` | fields `project`, `milestone` |
+| Projects | `roady project add NAME --status STATUS`, `roady project edit ID`, `roady project list`, `roady project show ID` | `roady_project` |
+| Milestones | `roady project milestone add PROJECT-ID NAME`, `roady project milestone edit ID`, `roady project milestone remove ID` | the same tool |
+| On a task | `roady add`, `edit`, `task list` with `--project ID`, `--milestone ID` | fields `project`, `milestone` |
 | Updates | `roady project update ID --health at-risk -m "…"` | `roady_project` `update` |
 | Initiatives | `roady initiative add / edit / list / show / update` | `roady_initiative` |
+
+Both add commands print the generated id, or a JSON object with an `id`
+field with `--json`. Lists show the id and name. A milestone id alone selects
+its project too. When both ids are given, the milestone must belong to that
+project. Use `roady project list` to find project ids.
 
 ## Figures
 
@@ -153,7 +160,8 @@ Rules:
   plan the audit log has start and end of all 73 finished tasks, but the creation
   of only 31 of 77, because earlier releases did not record it.
 - Times come from the audit log, never from file dates, and carry a time zone.
-  Days and weeks are cut in the zone the answer names.
+  Days and weeks are cut in the computer's time zone, which `TZ` can set.
+  The answer gives the zone name or its offset at `as_of`.
 - A task done twice counts at its last completion. Canceled tasks are counted
   apart and are in no progress figure.
 - Median and slowest tenth say how many tasks they rest on. Below ten the slowest
@@ -173,16 +181,16 @@ Rules:
   "uncommitted": false,
   "private_included": false,
   "projects": [{
-    "id": "release-1", "name": "Release 1", "status": "in_progress",
+    "id": "project-37c3a9c1", "name": "Release 1", "status": "in_progress",
     "start": "2027-01-04", "target": "2027-02-01",
     "first_started": "2027-01-05T09:12:00+01:00", "completed": null,
     "tasks": {"triage": 1, "backlog": 0, "todo": 4, "in_progress": 2, "done": 6, "canceled": 1},
-    "milestones": [{"id": "beta", "name": "Beta", "order": 1, "target": null,
+    "milestones": [{"id": "milestone-b37a0001", "name": "Beta", "order": 1, "target": null,
       "tasks": {"triage": 0, "backlog": 0, "todo": 1, "in_progress": 1, "done": 5, "canceled": 0}}],
     "update": {"health": "at_risk", "at": "2027-01-12T10:00:00+01:00", "by": "ana"}
   }],
   "tasks": [{
-    "id": "task-crash", "project": "release-1", "milestone": "beta", "status": "done",
+    "id": "task-crash", "project": "project-37c3a9c1", "milestone": "milestone-b37a0001", "status": "done",
     "created": null, "started": "2027-01-05T09:12:00+01:00", "done": "2027-01-06T16:40:00+01:00",
     "depends_on": []
   }],
@@ -192,8 +200,8 @@ Rules:
   "start_to_done": {"tasks": 6, "median_hours": 31.5, "slowest_tenth_hours": null},
   "unknown": [
     {"field": "tasks.task-crash.created", "reason": "added before the audit log recorded it"},
-    {"field": "projects.release-1.completed", "reason": "not completed"},
-    {"field": "projects.release-1.milestones.beta.target", "reason": "no date set"},
+    {"field": "projects.project-37c3a9c1.completed", "reason": "not completed"},
+    {"field": "projects.project-37c3a9c1.milestones.milestone-b37a0001.target", "reason": "no date set"},
     {"field": "start_to_done.slowest_tenth_hours", "reason": "6 tasks, needs 10"}
   ]
 }
@@ -205,13 +213,13 @@ Rules:
   and dashboards among it. Projects serve capture. Initiatives report across
   repositories, which is new: the rule is widened for them on purpose, and only
   for them.
-- Renaming `--project` breaks scripts and MCP clients that use sibling projects.
+- Scripts and MCP clients that selected separate plans must adopt them and remove the old selectors.
 - Initiatives exist on one computer. The export is the backup and the way to move.
 
 ## Order of work
 
 1. The store for private tasks, which initiatives need too.
-2. The rename to workspace.
+2. Adoption of separate plans into the repository plan.
 3. Projects and milestones, before the import from GitHub issues, so that it
    writes milestones once and correctly. With them the figures.
 4. The import.
@@ -223,8 +231,22 @@ import instead.
 
 ## Decided by the owner, 2026-12-27
 
-1. The new project gets the word, and today's sibling project becomes
-   "workspace".
+1. The new project gets the word. The decision of 2026-12-30 below determines what happens to separate plans.
 2. A GitHub milestone becomes a project.
 3. Projects and milestones come before the import, although that delays it.
 4. The product rule in `CLAUDE.md` is widened for initiatives.
+
+## Changed by the owner, 2026-12-30
+
+**1. Who keeps the word "project"?** Each repository has one plan. Separate
+plans under `.roady/projects/<name>/` go away. Projects group tasks in the one
+plan. Only one known plan in a hundred used separate plans. Run
+`roady project adopt` to bring them into the repository plan. The old
+selectors give migration guidance. MCP schema 7.0.0 removes the old selector,
+and the later MCP project actions can give the field its new meaning.
+
+The word "workspace" is kept for a future level that spans all repositories of
+a user, where initiatives live.
+
+Projects and milestones get stable random ids before their first release.
+Names can clash between branches, and names can change.

@@ -22,52 +22,23 @@ type emptyStateStep struct {
 	Hint    string `json:"hint,omitempty"` // extra context
 }
 
-// emptyStateHintForCurrentDir inspects the project the command targets (the
-// root project, or the sub-project --project or ROADY_PROJECT names) and
-// returns a hint when an upstream artifact is missing (no .roady/, no
-// spec.yaml, etc). Callers can short-circuit `status` and other read-only
-// commands with the hint instead of surfacing a raw filesystem error to the
-// user.
+// emptyStateHintForCurrentDir reports a missing planning file and the next step.
 func emptyStateHintForCurrentDir() (emptyStateStep, bool) {
 	root, err := getProjectRoot()
 	if err != nil {
 		return emptyStateStep{}, false
 	}
-	project := currentSubProject()
-	if project == "" {
-		return emptyStateHintForRoot(root)
-	}
-	ws, err := workspaceFor(root)
-	if err != nil {
-		// An invalid name: the command itself reports it.
-		return emptyStateStep{}, false
-	}
-	return emptyStateHintForProject(root, ws.Repo.ProjectBase(), project)
+	return emptyStateHintForRoot(root)
 }
 
 func emptyStateHintForRoot(root string) (emptyStateStep, bool) {
-	return emptyStateHintForProject(root, filepath.Join(root, ".roady"), "")
-}
-
-// emptyStateHintForProject checks the project whose files live in base, under
-// the repository root. project is the sub-project's name, empty for the root
-// project.
-func emptyStateHintForProject(root, base, project string) (emptyStateStep, bool) {
-	roadyDir := filepath.Join(root, ".roady")
-	if !pathExists(roadyDir) {
+	base := filepath.Join(root, ".roady")
+	if !pathExists(base) {
 		return emptyStateStep{
 			Stage:   "uninitialised",
 			Reason:  "No .roady/ directory found in this project.",
 			Command: "roady init",
 			Hint:    "Then `roady setup <agent>` connects your coding agent (claude-code, codex, gemini, cursor, ...).",
-		}, true
-	}
-
-	if project != "" && !pathExists(base) {
-		return emptyStateStep{
-			Stage:   "no-project",
-			Reason:  fmt.Sprintf("No sub-project %q under .roady/projects/.", project),
-			Command: fmt.Sprintf("roady --project %s init", project),
 		}, true
 	}
 

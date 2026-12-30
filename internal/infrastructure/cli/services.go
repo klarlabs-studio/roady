@@ -8,8 +8,8 @@ import (
 	"github.com/felixgeelhaar/roady/internal/infrastructure/wiring"
 )
 
-func loadServicesForProject(root, project string) (*wiring.AppServices, error) {
-	services, loadErr := wiring.BuildAppServicesForProject(root, project)
+func loadServices(root string) (*wiring.AppServices, error) {
+	services, loadErr := wiring.BuildAppServices(root)
 	if services == nil {
 		return nil, fmt.Errorf("failed to build services: %w", loadErr)
 	}
@@ -22,27 +22,12 @@ func loadServicesForProject(root, project string) (*wiring.AppServices, error) {
 	return services, nil
 }
 
-// currentSubProject resolves the active sub-project name from the --project
-// flag, falling back to the ROADY_PROJECT environment variable. Empty string
-// means the root project.
-func currentSubProject() string {
-	if subProjectFlag != "" {
-		return subProjectFlag
-	}
-	return os.Getenv("ROADY_PROJECT")
-}
-
-// workspaceFor returns the workspace of the project a command targets: the
-// sub-project --project or ROADY_PROJECT names under root, or the root
-// project when neither is set. Every CLI command builds its repository here
-// so that reads and writes land in the same project (issue #154); building
-// one with wiring.NewWorkspace would silently target the root project.
-func workspaceFor(root string) (*wiring.Workspace, error) {
-	ws, err := wiring.NewWorkspaceForProject(root, currentSubProject())
+func planStoreFor(root string) (*wiring.PlanStore, error) {
+	store, err := wiring.OpenPlanStore(root)
 	if err != nil {
-		return nil, MapError(fmt.Errorf("select project: %w", err))
+		return nil, MapError(fmt.Errorf("open plan store: %w", err))
 	}
-	return ws, nil
+	return store, nil
 }
 
 func getProjectRoot() (string, error) {
@@ -68,5 +53,5 @@ func loadServicesForCurrentDir() (*wiring.AppServices, error) {
 	if err != nil {
 		return nil, err
 	}
-	return loadServicesForProject(root, currentSubProject())
+	return loadServices(root)
 }

@@ -6,6 +6,15 @@
 - **Minor** (1.x.0): New optional fields (`omitempty`), new tools, fields deprecated
 - **Major** (x.0.0): Required fields added/removed, tool signatures changed
 
+## v7.0.0 — One plan per repository
+
+**Breaking change since 0.33.1.** Tool calls read and write one plan
+per repository. The optional `project_path` still selects the repository.
+Calls that supply the former `project` selector fail before dispatch,
+even when the value is empty or null. Run `roady project adopt` in the
+repository to move its separate plans, then remove `project` from tool
+calls. The Go SDK expects schema major 7.
+
 ## v6.2.1 — Who acts, and merged work
 
 **Description only**: an `actor` or `agent` left out defaults to `ROADY_USER`,

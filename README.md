@@ -74,6 +74,8 @@ roady drift detect                # has reality diverged from intent?
 Status, drift, and progress all show in `roady status` — including a
 `from doc:line` citation for every task so the AI's choices stay
 auditable.
+Use `roady status --figures --json` for recorded dates, task counts and pace.
+[Status figures](docs/advanced.md#status-figures)
 
 ## Who is on what
 
@@ -147,31 +149,17 @@ Requests that produce data Roady stores name the tool that accepts it
 (`decompose_spec` → `roady capture`). No API key is needed for anything.
 See [`docs/prompts.md`](docs/prompts.md).
 
-## Nested sub-projects
+## Projects and milestones
 
-One repository can host many Roady projects in parallel:
+Each repository has one plan. Projects and milestones group tasks in that plan.
 
-```
-repo/
-  .roady/                          # root project
-  .roady/projects/feature-auth/    # named sub-project
-  .roady/projects/feature-payments/
-```
+`roady project add "Summer release" --status planned` prints a project id.
+Use it with `--project ID` on `roady add`, `roady edit` or `roady task list`,
+or run `roady project show ID` to see progress, milestones and tasks.
+[Project commands](docs/advanced.md#projects-and-milestones)
 
-```bash
-roady -P feature-auth init --template minimal
-roady -P feature-auth task ready
-ROADY_PROJECT=feature-auth roady status
-```
-
-Tasks, spec, plan, state and the audit log are namespaced per project:
-every command that reads or writes them (`goal`, `add`, `edit`, `capture`,
-`plan import`, `task`, `spec`, `status`, `next`, ...) acts on the selected
-project only and leaves the root project untouched. Coding agents switch
-context by passing `--project / -P <name>` (CLI) or `project` (MCP); agent
-hooks follow `ROADY_PROJECT`, except that `plan_files_allow` is read from the
-root project's `policy.yaml`, since it is about files in the repository. Existing flat `.roady/` repos stay unchanged. See
-[`docs/rfcs/0001-nested-projects.md`](docs/rfcs/0001-nested-projects.md).
+If you have separate plans from an earlier release, preview the move with
+`roady project adopt --dry-run`. [Migration details](docs/advanced.md#adopt-separate-plans)
 
 ## What Roady is, and is not
 
@@ -193,8 +181,8 @@ Claude.md, spec-kit, Backlog.md, Linear, GitHub Projects.
 ## Everything else
 
 The headline workflow is intentionally short. Drift explanation, semantic
-drift, spec review, subagent dispatch, audit trails for review, nested
-sub-projects and more are in [`docs/advanced.md`](docs/advanced.md).
+drift, spec review, subagent dispatch, audit trails and projects are in
+[`docs/advanced.md`](docs/advanced.md).
 Roady deliberately has no billing, team roster, tracker sync, chat
 notifications or dashboards: it is the plan an agent works from, and the
 proof it did.

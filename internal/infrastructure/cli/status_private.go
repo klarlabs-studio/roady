@@ -20,9 +20,9 @@ type privateStatus struct {
 
 // readPrivateStatus applies the filters to the private tasks. labels is the
 // project's filter, or nil when it has no plan to make one from.
-func readPrivateStatus(cmd *cobra.Command, ws *wiring.Workspace, statuses planning.StatusFilter, labels *planning.LabelFilter) (p privateStatus, err error) {
+func readPrivateStatus(cmd *cobra.Command, ws *wiring.PlanStore, statuses planning.StatusFilter, labels *planning.LabelFilter) (p privateStatus, err error) {
 	var badLabel error
-	err = readPrivate(ws, cmd.ErrOrStderr(), func(private *wiring.Workspace) error {
+	err = readPrivate(ws, cmd.ErrOrStderr(), func(private *wiring.PlanStore) error {
 		plan, err := private.Repo.LoadPlan()
 		if plan == nil || err != nil {
 			return err
@@ -85,7 +85,7 @@ func outputEmptyState(cmd *cobra.Command, hint emptyStateStep, statuses planning
 		if err != nil {
 			return err
 		}
-		if private, err = readPrivateStatus(cmd, services.Workspace, statuses, nil); err != nil {
+		if private, err = readPrivateStatus(cmd, services.PlanStore, statuses, nil); err != nil {
 			return err
 		}
 	}
