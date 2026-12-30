@@ -40,16 +40,16 @@ var (
 )
 
 // applyEdit runs a capture built by one of the single-task commands.
-func applyEdit(cmd *cobra.Command, ws *wiring.Workspace, doc application.CaptureDoc, allowChecks bool, summary string) error {
+func applyEdit(cmd *cobra.Command, ws *wiring.PlanStore, doc application.CaptureDoc, allowChecks bool, summary string) error {
 	return applyEditVia(cmd, ws, doc, allowChecks, summary, "")
 }
 
 // applyEditVia is applyEdit recording which path the capture came by.
-func applyEditVia(cmd *cobra.Command, ws *wiring.Workspace, doc application.CaptureDoc, allowChecks bool, summary, via string) error {
+func applyEditVia(cmd *cobra.Command, ws *wiring.PlanStore, doc application.CaptureDoc, allowChecks bool, summary, via string) error {
 	return runEditCapture(cmd, ws, doc, allowChecks, summary, via, nil)
 }
 
-func runEditCapture(cmd *cobra.Command, ws *wiring.Workspace, doc application.CaptureDoc, allowChecks bool, summary, via string, assignment *application.ProjectAssignmentEdit) error {
+func runEditCapture(cmd *cobra.Command, ws *wiring.PlanStore, doc application.CaptureDoc, allowChecks bool, summary, via string, assignment *application.ProjectAssignmentEdit) error {
 	result, err := application.NewCaptureService(ws.Repo, ws.Audit).Capture(doc, application.CaptureOptions{
 		Actor: currentActor(), DryRun: editDryRun, Origin: planning.OriginHuman, AllowCheckChange: allowChecks,
 		Note: summary, Via: via, CreateLabels: editCreate, ProjectAssignment: assignment,
@@ -80,11 +80,11 @@ func printEdit(cmd *cobra.Command, result *application.CaptureResult, summary st
 	return nil
 }
 
-func loadEditPlan() (*wiring.Workspace, *planning.Plan, error) { return loadEditPlanFor("") }
+func loadEditPlan() (*wiring.PlanStore, *planning.Plan, error) { return loadEditPlanFor("") }
 
 // loadEditPlanFor loads the plan that has the task, or the project's for "".
-func loadEditPlanFor(id string) (*wiring.Workspace, *planning.Plan, error) {
-	ws, err := workspaceForTask(id)
+func loadEditPlanFor(id string) (*wiring.PlanStore, *planning.Plan, error) {
+	ws, err := planStoreForTask(id)
 	if err != nil {
 		return nil, nil, err
 	}

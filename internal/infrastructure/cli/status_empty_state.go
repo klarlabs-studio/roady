@@ -37,7 +37,7 @@ func emptyStateHintForCurrentDir() (emptyStateStep, bool) {
 	if workspace == "" {
 		return emptyStateHintForRoot(root)
 	}
-	ws, err := workspaceFor(root)
+	ws, err := planStoreFor(root)
 	if err != nil {
 		// An invalid name: the command itself reports it.
 		return emptyStateStep{}, false

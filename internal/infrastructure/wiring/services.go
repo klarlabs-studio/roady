@@ -9,7 +9,7 @@ import (
 
 // AppServices exposes the application layer services wired together with a workspace.
 type AppServices struct {
-	Workspace  *Workspace
+	Workspace  *PlanStore
 	Init       *application.InitService
 	Spec       *application.SpecService
 	Plan       *application.PlanService
@@ -36,7 +36,7 @@ func BuildAppServices(root string) (*AppServices, error) {
 // <root>/.roady/projects/<name>/. When name is empty, behaves like
 // BuildAppServices and uses the root project at <root>/.roady/.
 func BuildAppServicesForProject(root, name string) (*AppServices, error) {
-	workspace, err := NewWorkspaceForProject(root, name)
+	workspace, err := NewPlanStoreForProject(root, name)
 	if err != nil {
 		return nil, err
 	}
@@ -44,7 +44,7 @@ func BuildAppServicesForProject(root, name string) (*AppServices, error) {
 }
 
 // buildServices is the shared implementation for building app services.
-func buildServices(workspace *Workspace) (*AppServices, error) {
+func buildServices(workspace *PlanStore) (*AppServices, error) {
 	// Create event store and publisher for event-sourced audit.
 	// Events live next to the project's other files (so workspaces have isolated event streams).
 	eventStore, err := workspace.Repo.EventStore()

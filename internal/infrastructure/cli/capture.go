@@ -92,7 +92,7 @@ capture format; your model answers with the document, which you capture:
 			return err
 		}
 
-		ws, err := workspaceFor(root)
+		ws, err := planStoreFor(root)
 		if err != nil {
 			return err
 		}

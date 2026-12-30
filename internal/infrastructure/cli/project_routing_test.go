@@ -256,9 +256,9 @@ func TestEmptyStateHintForMissingSubProject(t *testing.T) {
 	}
 }
 
-// Building a workspace with wiring.NewWorkspace targets the root project
+// Building a workspace with wiring.NewPlanStore targets the root project
 // whatever --workspace says, which is how #154 happened. Commands go through
-// workspaceFor; the one repository-wide read is listed here on purpose.
+// planStoreFor; the one repository-wide read is listed here on purpose.
 func TestCLIBuildsWorkspacesForTheSelectedProject(t *testing.T) {
 	allowed := map[string]int{"hook.go": 1} // plan_files_allow is repository-wide
 	fset := token.NewFileSet()
@@ -281,13 +281,13 @@ func TestCLIBuildsWorkspacesForTheSelectedProject(t *testing.T) {
 				return true
 			}
 			sel, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok || sel.Sel.Name != "NewWorkspace" {
+			if !ok || sel.Sel.Name != "NewPlanStore" {
 				return true
 			}
 			if id, ok := sel.X.(*ast.Ident); ok && id.Name == "wiring" {
 				found[name]++
 				if found[name] > allowed[name] {
-					t.Errorf("%s: wiring.NewWorkspace ignores --workspace; use workspaceFor",
+					t.Errorf("%s: wiring.NewPlanStore ignores --workspace; use planStoreFor",
 						fset.Position(call.Pos()))
 				}
 			}

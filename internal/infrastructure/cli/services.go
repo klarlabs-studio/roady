@@ -32,10 +32,10 @@ func currentWorkspaceName() string {
 	return os.Getenv("ROADY_WORKSPACE")
 }
 
-// workspaceFor opens the named workspace or the root project if no name is
+// planStoreFor opens the named workspace or the root project if no name is
 // given. It keeps CLI reads and writes in the same place (issue #154).
-func workspaceFor(root string) (*wiring.Workspace, error) {
-	ws, err := wiring.NewWorkspaceForProject(root, currentWorkspaceName())
+func planStoreFor(root string) (*wiring.PlanStore, error) {
+	ws, err := wiring.NewPlanStoreForProject(root, currentWorkspaceName())
 	if err != nil {
 		return nil, MapError(fmt.Errorf("select workspace: %w", err))
 	}

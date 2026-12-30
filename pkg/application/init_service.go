@@ -9,12 +9,12 @@ import (
 )
 
 type InitService struct {
-	repo     domain.WorkspaceRepository
+	repo     domain.Repository
 	audit    domain.AuditLogger
 	template string // optional template name
 }
 
-func NewInitService(repo domain.WorkspaceRepository, audit domain.AuditLogger) *InitService {
+func NewInitService(repo domain.Repository, audit domain.AuditLogger) *InitService {
 	return &InitService{repo: repo, audit: audit}
 }
 

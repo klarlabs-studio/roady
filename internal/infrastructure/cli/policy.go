@@ -22,7 +22,7 @@ var policyCheckCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("resolve project path: %w", err)
 		}
-		ws, err := workspaceFor(cwd)
+		ws, err := planStoreFor(cwd)
 		if err != nil {
 			return err
 		}

@@ -87,7 +87,7 @@ func (s *GitService) Resolve(opts ResolveOptions) (*ResolveResult, error) {
 // merge is one run of Resolve.
 type merge struct {
 	repo   mergeRepo
-	files  domain.WorkspaceRepository
+	files  domain.Repository
 	prefer planning.MergeSide
 	un     *storage.Unmerged
 	// plan and state are the merged ones, or the project's when git does not

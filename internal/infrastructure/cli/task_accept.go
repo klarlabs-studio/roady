@@ -40,7 +40,7 @@ All or nothing: if any named task is not done, none is accepted.`,
 			}
 			kept = id
 		}
-		ws, err := workspaceForTask(kept)
+		ws, err := planStoreForTask(kept)
 		if err != nil {
 			return err
 		}

@@ -4,9 +4,9 @@ import (
 	"testing"
 )
 
-func TestNewWorkspaceProvidesRepoAndAudit(t *testing.T) {
+func TestNewPlanStoreProvidesRepoAndAudit(t *testing.T) {
 	tempDir := t.TempDir()
-	ws := NewWorkspace(tempDir)
+	ws := NewPlanStore(tempDir)
 	if ws.Repo == nil {
 		t.Fatal("expected repository instance")
 	}

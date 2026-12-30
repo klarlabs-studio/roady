@@ -6,10 +6,10 @@ import (
 	"github.com/felixgeelhaar/roady/pkg/domain/spec"
 )
 
-// WorkspaceRepository handles the persistence of roady artifacts in the .roady/ directory.
+// Repository handles the persistence of roady artifacts in the .roady/ directory.
 // This is a composed interface that embeds all domain-specific repositories for backward compatibility.
 // New code should depend on the specific sub-interfaces they need.
-type WorkspaceRepository interface {
+type Repository interface {
 	// Workspace lifecycle
 	Initialize() error
 	IsInitialized() bool

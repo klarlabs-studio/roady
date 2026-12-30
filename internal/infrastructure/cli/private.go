@@ -12,14 +12,14 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// workspaceForTask is where the task with this id is kept: with the project's
+// planStoreForTask is where the task with this id is kept: with the project's
 // private tasks, or in the project.
-func workspaceForTask(id string) (*wiring.Workspace, error) {
+func planStoreForTask(id string) (*wiring.PlanStore, error) {
 	root, err := getProjectRoot()
 	if err != nil {
 		return nil, fmt.Errorf("resolve project path: %w", err)
 	}
-	ws, err := workspaceFor(root)
+	ws, err := planStoreFor(root)
 	if err != nil || !planning.IsPrivateID(id) {
 		return ws, err
 	}
@@ -33,7 +33,7 @@ func workspaceForTask(id string) (*wiring.Workspace, error) {
 	return private, nil
 }
 
-func taskServiceFor(ws *wiring.Workspace) *application.TaskService {
+func taskServiceFor(ws *wiring.PlanStore) *application.TaskService {
 	return application.NewTaskService(ws.Repo, ws.Audit, application.NewPolicyService(ws.Repo))
 }
 
@@ -41,7 +41,7 @@ var errProjectLabels = errors.New("a private task takes the labels the project h
 
 // privateForAdding opens the private tasks to add some, and makes the place for
 // them when there is none.
-func privateForAdding(ws *wiring.Workspace, dryRun bool) (*wiring.Workspace, error) {
+func privateForAdding(ws *wiring.PlanStore, dryRun bool) (*wiring.PlanStore, error) {
 	if !dryRun {
 		return ws.CreatePrivate()
 	}
@@ -53,7 +53,7 @@ func privateForAdding(ws *wiring.Workspace, dryRun bool) (*wiring.Workspace, err
 }
 
 // addPrivateTask adds a task to the project's private ones.
-func addPrivateTask(cmd *cobra.Command, ws *wiring.Workspace, a application.AddTask) error {
+func addPrivateTask(cmd *cobra.Command, ws *wiring.PlanStore, a application.AddTask) error {
 	if a.ID != "" || a.Requirement != "" || a.Feature != "" || a.Goal != "" {
 		return fmt.Errorf("a private task has a random id and belongs to no feature, requirement or goal: leave out --id, --feature, --req and --goal")
 	}
@@ -122,7 +122,7 @@ func addPrivateFlags(cmds ...*cobra.Command) {
 // readPrivate reads something from the project's private tasks, if it has any
 // and they are wanted. When that fails, public work goes on and one line says
 // so, unless private tasks were asked for.
-func readPrivate(ws *wiring.Workspace, warn io.Writer, read func(*wiring.Workspace) error) error {
+func readPrivate(ws *wiring.PlanStore, warn io.Writer, read func(*wiring.PlanStore) error) error {
 	if viewPublic {
 		return nil
 	}
@@ -140,8 +140,8 @@ func readPrivate(ws *wiring.Workspace, warn io.Writer, read func(*wiring.Workspa
 }
 
 // privateTasks are the project's private tasks, marked as such.
-func privateTasks(cmd *cobra.Command, ws *wiring.Workspace) (tasks []project.TaskSummary, err error) {
-	err = readPrivate(ws, cmd.ErrOrStderr(), func(private *wiring.Workspace) (err error) {
+func privateTasks(cmd *cobra.Command, ws *wiring.PlanStore) (tasks []project.TaskSummary, err error) {
+	err = readPrivate(ws, cmd.ErrOrStderr(), func(private *wiring.PlanStore) (err error) {
 		tasks, err = application.NewProjectCoordinator(private.Repo, nil).GetTaskSummaries(cmd.Context())
 		for i := range tasks {
 			tasks[i].Private = true
@@ -153,7 +153,7 @@ func privateTasks(cmd *cobra.Command, ws *wiring.Workspace) (tasks []project.Tas
 
 // listWithPrivate adds the private tasks of a status and an owner to a list of
 // the project's tasks. A project may have private tasks and no plan yet.
-func listWithPrivate(cmd *cobra.Command, ws *wiring.Workspace, tasks []project.TaskSummary, listErr error, status, owner string) ([]project.TaskSummary, error) {
+func listWithPrivate(cmd *cobra.Command, ws *wiring.PlanStore, tasks []project.TaskSummary, listErr error, status, owner string) ([]project.TaskSummary, error) {
 	private, err := privateTasks(cmd, ws)
 	if err != nil {
 		return nil, err

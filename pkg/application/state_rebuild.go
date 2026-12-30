@@ -18,10 +18,10 @@ import (
 // union-merges cleanly. Rebuilding makes the conflict trivial to resolve —
 // take either side, replay, and the result is the same either way.
 type StateRebuildService struct {
-	repo domain.WorkspaceRepository
+	repo domain.Repository
 }
 
-func NewStateRebuildService(repo domain.WorkspaceRepository) *StateRebuildService {
+func NewStateRebuildService(repo domain.Repository) *StateRebuildService {
 	return &StateRebuildService{repo: repo}
 }
 

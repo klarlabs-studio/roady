@@ -136,11 +136,11 @@ func (r *CaptureResult) Changed() bool { return len(r.Created)+len(r.Updated) > 
 
 // CaptureService applies CaptureDocs to the spec and plan.
 type CaptureService struct {
-	repo  domain.WorkspaceRepository
+	repo  domain.Repository
 	audit domain.AuditLogger
 }
 
-func NewCaptureService(repo domain.WorkspaceRepository, audit domain.AuditLogger) *CaptureService {
+func NewCaptureService(repo domain.Repository, audit domain.AuditLogger) *CaptureService {
 	return &CaptureService{repo: repo, audit: audit}
 }
 

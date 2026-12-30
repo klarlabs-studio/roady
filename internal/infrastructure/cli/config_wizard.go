@@ -25,7 +25,7 @@ var configWizardCmd = &cobra.Command{
 		if cErr != nil {
 			return fmt.Errorf("resolve project path: %w", cErr)
 		}
-		workspace, err := workspaceFor(cwd)
+		workspace, err := planStoreFor(cwd)
 		if err != nil {
 			return err
 		}

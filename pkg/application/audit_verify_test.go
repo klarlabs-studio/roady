@@ -10,7 +10,7 @@ import (
 
 // chainRepo serves a fixed event log.
 type chainRepo struct {
-	domainWorkspaceRepo
+	domainRepo
 	events []domain.Event
 	err    error
 }
@@ -200,7 +200,7 @@ func TestNewEventsCarryTheCurrentAlgorithm(t *testing.T) {
 }
 
 type recordingAuditRepo struct {
-	domainWorkspaceRepo
+	domainRepo
 	last domain.Event
 }
 

@@ -20,7 +20,7 @@ func projectService(projectID *string) (*application.ProjectService, error) {
 			return nil, err
 		}
 	}
-	ws, err := workspaceFor(root)
+	ws, err := planStoreFor(root)
 	if err != nil {
 		return nil, err
 	}

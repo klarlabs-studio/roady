@@ -182,7 +182,7 @@ func TestJSONBriefRenewsThePrivateClaim(t *testing.T) {
 	run(t, "task", "start", private)
 	lease := func() time.Time {
 		root, _ := os.Getwd()
-		ws, err := wiring.NewWorkspace(root).Private()
+		ws, err := wiring.NewPlanStore(root).Private()
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -193,7 +193,7 @@ func TestJSONBriefRenewsThePrivateClaim(t *testing.T) {
 		return state.TaskStates[private].Lease.ExpiresAt
 	}
 	root, _ := os.Getwd()
-	ws, err := wiring.NewWorkspace(root).Private()
+	ws, err := wiring.NewPlanStore(root).Private()
 	if err != nil {
 		t.Fatal(err)
 	}

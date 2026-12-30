@@ -108,7 +108,7 @@ func TestApplyEventToState(t *testing.T) {
 
 // rebuildRepo serves events and state for the replay.
 type rebuildRepo struct {
-	domainWorkspaceRepo
+	domainRepo
 	events []domain.Event
 	plan   *planning.Plan
 	state  *planning.ExecutionState

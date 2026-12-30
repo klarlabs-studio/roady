@@ -43,11 +43,11 @@ func (e *CheckChangeError) Error() string {
 // stick: edit the task, edit the requirement, or re-lock the spec so a direct
 // edit to spec.yaml stops showing as drift.
 type CheckGuard struct {
-	repo  domain.WorkspaceRepository
+	repo  domain.Repository
 	audit domain.AuditLogger
 }
 
-func NewCheckGuard(repo domain.WorkspaceRepository, audit domain.AuditLogger) *CheckGuard {
+func NewCheckGuard(repo domain.Repository, audit domain.AuditLogger) *CheckGuard {
 	return &CheckGuard{repo: repo, audit: audit}
 }
 

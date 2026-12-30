@@ -53,7 +53,7 @@ func runIssuesClose(cmd *cobra.Command, _ []string) error {
 	if issuesApply && !stdinIsTTY() {
 		return errors.New("--apply asks a person, and there is no terminal to ask on. Run it without --apply to see the list")
 	}
-	ws, err := workspaceForTask("")
+	ws, err := planStoreForTask("")
 	if err != nil {
 		return err
 	}
@@ -127,7 +127,7 @@ func finishClosings(cmd *cobra.Command, lists []*application.IssueClosings, appl
 	return enc.Encode(all)
 }
 
-func leftOutPrivateIssues(w io.Writer, private *wiring.Workspace) {
+func leftOutPrivateIssues(w io.Writer, private *wiring.PlanStore) {
 	links, err := importedLinks(private)
 	if err == nil && len(links) > 0 {
 		_, _ = fmt.Fprintf(w, "%d issue(s) of private tasks left out; --private includes them\n", len(links))

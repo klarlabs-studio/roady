@@ -21,7 +21,7 @@ var doctorCmd = &cobra.Command{
 		if err != nil {
 			return fmt.Errorf("resolve project path: %w", err)
 		}
-		workspace, err := workspaceFor(cwd)
+		workspace, err := planStoreFor(cwd)
 		if err != nil {
 			return err
 		}

@@ -22,7 +22,7 @@ var initCmd = &cobra.Command{
 			return fmt.Errorf("resolve project path: %w", cErr)
 		}
 		workspaceName := currentWorkspaceName()
-		workspace, wsErr := wiring.NewWorkspaceForProject(cwd, workspaceName)
+		workspace, wsErr := wiring.NewPlanStoreForProject(cwd, workspaceName)
 		if wsErr != nil {
 			return fmt.Errorf("resolve workspace: %w", wsErr)
 		}

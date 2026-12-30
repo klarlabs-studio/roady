@@ -7,13 +7,13 @@ import (
 
 // isPrivate reports whether repo holds a project's private tasks. What is
 // written there does not reach git, so it may name them.
-func isPrivate(repo domain.WorkspaceRepository) bool {
+func isPrivate(repo domain.Repository) bool {
 	p, ok := repo.(interface{ IsPrivate() bool })
 	return ok && p.IsPrivate()
 }
 
 // refusePrivateText is planning.RefusePrivateText for a repository git sees.
-func refusePrivateText(repo domain.WorkspaceRepository, texts ...string) error {
+func refusePrivateText(repo domain.Repository, texts ...string) error {
 	if isPrivate(repo) {
 		return nil
 	}

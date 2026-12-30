@@ -15,7 +15,7 @@ import (
 
 // DispatchService prepares a ready task for handoff to a subagent.
 type DispatchService struct {
-	repo    domain.WorkspaceRepository
+	repo    domain.Repository
 	plan    *PlanService
 	taskSvc *TaskService
 
@@ -33,7 +33,7 @@ type provenanceSetter interface {
 	SetProvenance(provenance.Context)
 }
 
-func NewDispatchService(repo domain.WorkspaceRepository, plan *PlanService, taskSvc *TaskService) *DispatchService {
+func NewDispatchService(repo domain.Repository, plan *PlanService, taskSvc *TaskService) *DispatchService {
 	return &DispatchService{repo: repo, plan: plan, taskSvc: taskSvc}
 }
 

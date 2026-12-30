@@ -30,7 +30,7 @@ func createTaskCommand(use, short, event string) *cobra.Command {
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			taskID := args[0]
-			workspace, err := workspaceForTask(taskID)
+			workspace, err := planStoreForTask(taskID)
 			if err != nil {
 				return err
 			}
@@ -122,7 +122,7 @@ fields it changed, every transition and check its own event, so the history
 is complete even though plan.json only holds the latest shape.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		ws, err := workspaceForTask(args[0])
+		ws, err := planStoreForTask(args[0])
 		if err != nil {
 			return err
 		}
@@ -156,7 +156,7 @@ completes, blocks or stops a claimed task; a person can act on someone
 else's with --override "<reason>", which is audited.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		ws, err := workspaceForTask(args[0])
+		ws, err := planStoreForTask(args[0])
 		if err != nil {
 			return err
 		}
@@ -221,7 +221,7 @@ func runTaskInProgress(cmd *cobra.Command, args []string) error {
 
 // outputWithPrivate prints a list of the project's tasks with the private ones
 // of the same status and owner.
-func outputWithPrivate(cmd *cobra.Command, ws *wiring.Workspace, title string, tasks []project.TaskSummary, listErr error, status, owner string) error {
+func outputWithPrivate(cmd *cobra.Command, ws *wiring.PlanStore, title string, tasks []project.TaskSummary, listErr error, status, owner string) error {
 	tasks, err := listWithPrivate(cmd, ws, tasks, listErr, status, owner)
 	if err != nil {
 		return err

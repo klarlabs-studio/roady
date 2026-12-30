@@ -10,7 +10,7 @@ import (
 )
 
 type AuditService struct {
-	repo domain.WorkspaceRepository
+	repo domain.Repository
 
 	// prov identifies the agent and session behind every event this service
 	// records. Stamped in Log so no call site can omit it.
@@ -30,7 +30,7 @@ func (s *AuditService) Provenance() provenance.Context {
 // Compile-time check that AuditService implements AuditLogger
 var _ domain.AuditLogger = (*AuditService)(nil)
 
-func NewAuditService(repo domain.WorkspaceRepository) *AuditService {
+func NewAuditService(repo domain.Repository) *AuditService {
 	return &AuditService{repo: repo}
 }
 

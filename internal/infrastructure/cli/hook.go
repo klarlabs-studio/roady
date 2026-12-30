@@ -123,7 +123,7 @@ var hookGuardWriteCmd = &cobra.Command{
 		// the repository, so it is read from the root project's policy
 		// whichever workspace the session works in.
 		var allow []string
-		if pol, err := wiring.NewWorkspace(root).Repo.LoadPolicy(); err == nil && pol != nil {
+		if pol, err := wiring.NewPlanStore(root).Repo.LoadPolicy(); err == nil && pol != nil {
 			allow = pol.PlanFilesAllow
 		}
 		for _, target := range hookFilePaths(in) {
@@ -154,11 +154,11 @@ func readHookInput(r io.Reader) hookInput {
 
 	// Other agents' spellings of the same fields.
 	var alt struct {
-		ToolName       string   `json:"toolName"`
-		ToolArgs       any      `json:"toolArgs"`
-		WorkspaceRoots []string `json:"workspace_roots"`
-		ToolResult     any      `json:"tool_result"`
-		Response       any      `json:"toolResult"`
+		ToolName        string   `json:"toolName"`
+		ToolArgs        any      `json:"toolArgs"`
+		RepositoryRoots []string `json:"workspace_roots"`
+		ToolResult      any      `json:"tool_result"`
+		Response        any      `json:"toolResult"`
 	}
 	_ = json.Unmarshal(raw, &alt)
 	if in.ToolName == "" {
@@ -175,8 +175,8 @@ func readHookInput(r io.Reader) hookInput {
 			}
 		}
 	}
-	if in.Cwd == "" && len(alt.WorkspaceRoots) > 0 {
-		in.Cwd = alt.WorkspaceRoots[0]
+	if in.Cwd == "" && len(alt.RepositoryRoots) > 0 {
+		in.Cwd = alt.RepositoryRoots[0]
 	}
 	if in.ToolResponse == nil {
 		in.ToolResponse = alt.ToolResult
@@ -229,12 +229,12 @@ func hookProjectRoot(in hookInput) (string, bool) {
 // hookHeartbeat renews the claims of whoever is working — the git identity,
 // and ai-agent for work started over MCP.
 func hookHeartbeat(root string) {
-	ws, err := workspaceFor(root)
+	ws, err := planStoreFor(root)
 	if err != nil {
 		return
 	}
 	owner := resolveCurrentOwner(gitConfigUserName)
-	renew := func(ws *wiring.Workspace) error {
+	renew := func(ws *wiring.PlanStore) error {
 		svc := taskServiceFor(ws)
 		svc.Heartbeat(owner)
 		if !sameIdentity(owner, "ai-agent") {
@@ -251,7 +251,7 @@ func hookHeartbeat(root string) {
 // nothing in progress but the agent does. Nobody asked for it, so it names a
 // private task only when it is in progress and never suggests one.
 func hookBrief(cmd *cobra.Command, root string) string {
-	ws, err := workspaceFor(root)
+	ws, err := planStoreFor(root)
 	if err != nil {
 		return ""
 	}
@@ -287,7 +287,7 @@ func importApprovedPlan(root string, in hookInput) string {
 	rel, _ := filepath.Rel(root, saved)
 	rel = filepath.ToSlash(rel)
 
-	ws, err := workspaceFor(root)
+	ws, err := planStoreFor(root)
 	if err != nil {
 		return fmt.Sprintf("Roady saved the approved plan to %s but could not open the project (%v). "+
 			"Record its tasks with `roady capture`.", rel, err)

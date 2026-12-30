@@ -28,7 +28,7 @@ the machine.
 		if err != nil {
 			return fmt.Errorf("resolve project path: %w", err)
 		}
-		ws, err := workspaceFor(root)
+		ws, err := planStoreFor(root)
 		if err != nil {
 			return err
 		}

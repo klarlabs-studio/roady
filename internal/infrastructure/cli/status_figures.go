@@ -99,7 +99,7 @@ func runStatusFigures(cmd *cobra.Command, statuses planning.StatusFilter) error 
 	if err != nil {
 		return err
 	}
-	ws, err := workspaceFor(root)
+	ws, err := planStoreFor(root)
 	if err != nil {
 		return err
 	}

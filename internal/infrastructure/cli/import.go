@@ -70,7 +70,7 @@ GitHub.`,
 }
 
 func runImportGitHub(cmd *cobra.Command, args []string) error {
-	ws, err := workspaceForTask("")
+	ws, err := planStoreForTask("")
 	if err != nil {
 		return err
 	}
@@ -132,7 +132,7 @@ func runImportGitHub(cmd *cobra.Command, args []string) error {
 
 // importPlaces is where the tasks go and where the project's others are, nil
 // when it has none there.
-func importPlaces(ws *wiring.Workspace) (target, other *wiring.Workspace, err error) {
+func importPlaces(ws *wiring.PlanStore) (target, other *wiring.PlanStore, err error) {
 	if !importPrivate {
 		private, err := ws.Private()
 		return ws, private, err
@@ -141,7 +141,7 @@ func importPlaces(ws *wiring.Workspace) (target, other *wiring.Workspace, err er
 	return private, ws, err
 }
 
-func importedLinks(ws *wiring.Workspace) (map[string]bool, error) {
+func importedLinks(ws *wiring.PlanStore) (map[string]bool, error) {
 	links := map[string]bool{}
 	if ws == nil {
 		return links, nil
@@ -158,7 +158,7 @@ func importedLinks(ws *wiring.Workspace) (map[string]bool, error) {
 	return links, nil
 }
 
-func repoToImport(ws *wiring.Workspace, args []string) (string, error) {
+func repoToImport(ws *wiring.PlanStore, args []string) (string, error) {
 	if len(args) == 1 {
 		return args[0], github.CheckRepo(args[0])
 	}
@@ -169,7 +169,7 @@ func repoToImport(ws *wiring.Workspace, args []string) (string, error) {
 }
 
 // originRepo is the project's own repository on GitHub, or "".
-func originRepo(ws *wiring.Workspace) string {
+func originRepo(ws *wiring.PlanStore) string {
 	cmd := exec.Command("git", "remote", "get-url", "origin")
 	cmd.Dir = ws.Repo.Root()
 	out, err := cmd.Output()
@@ -181,7 +181,7 @@ func originRepo(ws *wiring.Workspace) string {
 
 // isOrigin reports whether the project lies in a repository on GitHub: origin
 // reads from there and pushes to there, and nowhere else.
-func isOrigin(ws *wiring.Workspace, repo string) bool {
+func isOrigin(ws *wiring.PlanStore, repo string) bool {
 	for _, args := range [][]string{{"--all"}, {"--push", "--all"}} {
 		cmd := exec.Command("git", append(append([]string{"remote", "get-url"}, args...), "origin")...) // #nosec G204 -- fixed options
 		cmd.Dir = ws.Repo.Root()
