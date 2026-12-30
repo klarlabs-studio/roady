@@ -126,9 +126,12 @@ type Task struct {
 	FeatureID   string       `json:"feature_id" yaml:"feature_id"` // Link to the feature in the spec; empty for unplanned work
 	// Goal attaches unplanned work (no feature) to a roadmap goal. Tasks
 	// with a feature take their goal from it.
-	Goal   string     `json:"goal,omitempty" yaml:"goal,omitempty"`
-	Origin TaskOrigin `json:"origin,omitempty" yaml:"origin,omitempty"`
-	Source TaskSource `json:"source,omitempty" yaml:"source,omitempty"`
+	Goal string `json:"goal,omitempty" yaml:"goal,omitempty"`
+	// MadeFrom is what the task was made from, when something makes it again:
+	// see FromRequirement. Stored in tasks.json.
+	MadeFrom string     `json:"made_from,omitempty" yaml:"made_from,omitempty"`
+	Origin   TaskOrigin `json:"origin,omitempty" yaml:"origin,omitempty"`
+	Source   TaskSource `json:"source,omitempty" yaml:"source,omitempty"`
 	// Check is how completion is shown, copied from the requirement when the
 	// plan is generated. Nil means the task has no check yet.
 	Check *Check `json:"check,omitempty" yaml:"check,omitempty"`

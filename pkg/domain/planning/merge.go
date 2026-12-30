@@ -283,6 +283,7 @@ func (m *merger) tasks(item string, groups *LabelSet, base, ours, theirs Task) T
 	out.DueDate = mergeValue(m, item, "due_date", base.DueDate, ours.DueDate, theirs.DueDate)
 	out.FeatureID = mergeValue(m, item, "feature_id", base.FeatureID, ours.FeatureID, theirs.FeatureID)
 	out.Goal = mergeValue(m, item, "goal", base.Goal, ours.Goal, theirs.Goal)
+	out.MadeFrom = mergeValue(m, item, "made_from", base.MadeFrom, ours.MadeFrom, theirs.MadeFrom)
 	out.Origin = mergeValue(m, item, "origin", base.Origin, ours.Origin, theirs.Origin)
 	out.Source = mergeValue(m, item, "source", base.Source, ours.Source, theirs.Source)
 	out.Check = mergeValue(m, item, "check", base.Check, ours.Check, theirs.Check)
