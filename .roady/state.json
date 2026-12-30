@@ -1,6 +1,6 @@
 {
   "project_id": "agent-handoff",
-  "version": 539,
+  "version": 547,
   "task_states": {
     "task-a-claim-does-not-run-out-under-finished-work-189": {
       "status": "done",
@@ -2001,6 +2001,17 @@
       "completed_at": "2026-08-02T11:32:49.755359+02:00",
       "elapsed_minutes": 0
     },
+    "task-record-acting-agent": {
+      "status": "done",
+      "path": "",
+      "owner": "git-automation",
+      "evidence": [
+        "Commit: 0c3bb55f96e78db702de180f9e54b5fe2903effc"
+      ],
+      "started_at": "2026-12-30T01:36:33.059209+01:00",
+      "completed_at": "2026-12-30T01:36:33.082666+01:00",
+      "elapsed_minutes": 0
+    },
     "task-remove-extras": {
       "status": "verified",
       "path": "",
@@ -2487,6 +2498,28 @@
         }
       ]
     },
+    "task-status-no-priority": {
+      "status": "done",
+      "path": "",
+      "owner": "git-automation",
+      "evidence": [
+        "Commit: 0c3bb55f96e78db702de180f9e54b5fe2903effc"
+      ],
+      "started_at": "2026-12-30T01:36:33.125976+01:00",
+      "completed_at": "2026-12-30T01:36:33.145732+01:00",
+      "elapsed_minutes": 0
+    },
+    "task-status-plan-hint": {
+      "status": "done",
+      "path": "",
+      "owner": "git-automation",
+      "evidence": [
+        "Commit: 0c3bb55f96e78db702de180f9e54b5fe2903effc"
+      ],
+      "started_at": "2026-12-30T01:36:33.174197+01:00",
+      "completed_at": "2026-12-30T01:36:33.193195+01:00",
+      "elapsed_minutes": 0
+    },
     "task-status-word-titles": {
       "status": "verified",
       "path": "",
@@ -2534,8 +2567,14 @@
       ]
     },
     "task-sync-completes-unfinished-work": {
-      "status": "pending",
+      "status": "done",
       "path": "",
+      "owner": "git-automation",
+      "evidence": [
+        "Commit: 0c3bb55f96e78db702de180f9e54b5fe2903effc"
+      ],
+      "started_at": "2026-12-30T01:36:33.008384+01:00",
+      "completed_at": "2026-12-30T01:36:33.029439+01:00",
       "elapsed_minutes": 0
     },
     "task-sync-completes-unstarted": {
@@ -2792,5 +2831,5 @@
       "elapsed_minutes": 4
     }
   },
-  "updated_at": "2026-12-30T00:21:12.081372+01:00"
+  "updated_at": "2026-12-30T01:36:33.193196+01:00"
 }
