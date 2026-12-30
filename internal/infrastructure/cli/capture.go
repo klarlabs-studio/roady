@@ -168,7 +168,9 @@ func printCaptureResult(w io.Writer, r *application.CaptureResult) {
 	}
 	names := map[string]string{} // task id -> the name the capture gave it
 	for name, id := range r.IDs {
-		names["task:"+id] = name
+		if !strings.Contains(name, "#") { // a step of a plan file has no name of its own
+			names["task:"+id] = name
+		}
 	}
 	line := func(sign, item string) {
 		text := planning.Annotate(item, r.Titles)

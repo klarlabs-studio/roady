@@ -288,9 +288,11 @@ marks and issue links. Nothing is rewritten.
 A task made from something that is read again records what it was made from
 (`made_from` in `.roady/tasks.json`): a requirement, a feature without
 requirements, or a step of a plan file. That is how a second `plan generate` or
-import finds it. A task from an issue is found by the issue's link. A roady
-release from before this does not know the record and refuses the project,
-once a task has one; update it rather than let it add the tasks a second time.
+import finds it. A task from an issue is found by the issue's link.
+
+Once a task has such a record, earlier releases from 0.32.0 on refuse the
+project rather than add the task a second time. Releases up to 0.31.1 do not
+read `tasks.json` and would add it: update them.
 
 Because ids are random, two branches that both make the tasks of one new
 requirement, or import one new issue or step, make two tasks. `roady drift

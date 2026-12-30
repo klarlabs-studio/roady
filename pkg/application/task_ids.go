@@ -2,6 +2,7 @@ package application
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
@@ -103,6 +104,8 @@ type identified struct {
 	tasks []CaptureTask
 	// names maps the names the capture gave tasks to their ids.
 	names map[string]string
+	// fresh maps each id made here to what the caller calls the task.
+	fresh map[string]string
 }
 
 // id is the task a name of the capture stands for, or the name itself.
@@ -124,7 +127,7 @@ func identify(tasks []CaptureTask, plan *planning.Plan, requirements []string, p
 	for _, t := range plan.Tasks {
 		exists[t.ID] = true
 	}
-	out := identified{names: map[string]string{}}
+	out := identified{names: map[string]string{}, fresh: map[string]string{}}
 	for _, r := range requirements {
 		if id := requirementTaskID(plan, r); id != "" && !exists["task-"+r] {
 			out.names["task-"+r] = id
@@ -141,6 +144,7 @@ func identify(tasks []CaptureTask, plan *planning.Plan, requirements []string, p
 				ct.ID, ct.madeFrom = plan.Tasks[i].ID, ""
 			} else {
 				ct.ID = ids.next(ct.madeFrom)
+				out.fresh[ct.ID] = name
 			}
 			out.names[name] = ct.ID
 		case ct.generated:
@@ -156,6 +160,9 @@ func identify(tasks []CaptureTask, plan *planning.Plan, requirements []string, p
 			ct.ID = ids.next("name:" + name)
 			if name != "" {
 				out.names[name] = ct.ID
+				out.fresh[ct.ID] = name
+			} else {
+				out.fresh[ct.ID] = strconv.Quote(*ct.Title)
 			}
 		case name == "":
 			result.Rejected = append(result.Rejected, CaptureRejection{Item: "task:", Reason: "a new task needs a title"})
@@ -180,4 +187,15 @@ func identify(tasks []CaptureTask, plan *planning.Plan, requirements []string, p
 		out.tasks[i].DependsOn = &deps
 	}
 	return out
+}
+
+// asNamed says the rejections of a capture in the caller's names. Nothing was
+// written, so an id made for a new task would not exist.
+func (n identified) asNamed(rejected []CaptureRejection) {
+	for id, name := range n.fresh {
+		for i := range rejected {
+			rejected[i].Item = strings.ReplaceAll(rejected[i].Item, id, name)
+			rejected[i].Reason = strings.ReplaceAll(rejected[i].Reason, id, name)
+		}
+	}
 }

@@ -1,7 +1,7 @@
 # ADR 0007: Random task ids, and a recorded link to what a task was made from
 
-- Status: accepted, 2026-12-30 (the owner's rule: references use the id, the
-  name is only shown beside it).
+- Status: proposed, 2026-12-30. The rule is the owner's (references use the id, the
+  name is only shown beside it); the design below is not reviewed yet.
 
 ## Context
 
@@ -24,8 +24,9 @@ by the caller. Two tasks could collide, and a renamed task kept the wrong name.
 ## Consequences
 
 - `tasks.json` is written as format 3 once a task has a link, and as format 2
-  until then. Older releases refuse format 3, which keeps them from adding the
-  tasks a second time.
+  until then. Releases 0.32.0 to 0.33.1 refuse format 3, which keeps them from
+  adding the tasks a second time. Releases up to 0.31.1 do not read the file
+  and would add them.
 - Capturing the same document again adds again the tasks that are not tied to a
   requirement.
 - Two branches that make the task of the same requirement, issue or step make

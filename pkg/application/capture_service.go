@@ -184,7 +184,8 @@ const (
 )
 
 // Capture applies doc atomically: either every item is applied or none is.
-// Sending the same document twice changes nothing the second time. Captures
+// What is named by an id is written once however often it is sent; a new task
+// under a name of the caller's own is added each time. Captures
 // from concurrent processes are applied one after the other, each to the
 // intent the previous one left.
 func (s *CaptureService) Capture(doc CaptureDoc, opts CaptureOptions) (*CaptureResult, error) {
@@ -326,6 +327,7 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 	result.PlanID = nextPlan.ID
 	result.Titles = namedTasks(nextPlan, result)
 	if len(result.Rejected) > 0 {
+		named.asNamed(result.Rejected)
 		return result, nil
 	}
 	if len(named.names) > 0 {
@@ -1056,8 +1058,13 @@ func (c *changeTracker) summary() (created, updated []string, unchanged int) {
 			unchanged++
 		}
 	}
-	sort.Strings(created)
-	sort.Strings(updated)
+	// By kind, and within one as they came: ids say nothing about order.
+	byKind := func(items []string) {
+		kind := func(item string) string { k, _, _ := strings.Cut(item, ":"); return k }
+		sort.SliceStable(items, func(i, j int) bool { return kind(items[i]) < kind(items[j]) })
+	}
+	byKind(created)
+	byKind(updated)
 	return created, updated, unchanged
 }
 

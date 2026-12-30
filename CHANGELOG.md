@@ -40,8 +40,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     again adds such tasks again. To change one, use its id.
   - Scripts that guessed an id from a title or a requirement have to read it
     from the answer (`--json`).
-  - Once a project has a new task made from the spec or a plan file, older
-    releases refuse its `tasks.json`. Update them. [Task ids](docs/capture.md#task-ids)
+  - Once a project has a new task made from the spec or a plan file, releases
+    0.32.0 to 0.33.1 refuse its `tasks.json`. Releases up to 0.31.1 do not read
+    it and would add such tasks a second time. Update both.
+    [Task ids](docs/capture.md#task-ids)
 - **One plan per repository.** Projects and milestones group tasks inside
   the repository plan. Run `roady project adopt --dry-run` to preview moving
   separate plans from 0.33.1. Run `roady project adopt` to apply the move.

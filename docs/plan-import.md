@@ -42,8 +42,9 @@ description; a bold lead (`**Add a token bucket** in bucket.go`) is the title.
 
 The import is a [capture](capture.md): validated all or nothing, and
 each task records which step it is. Edit the plan and import it again, and the
-same tasks are updated rather than duplicated, also ones you renamed in roady —
-as long as the plan's title and the step's wording stay the same. A step
+same tasks are updated rather than duplicated, also ones you renamed in roady
+(the file's wording comes back as the title) — as long as the plan's title and
+the step's wording stay the same. A step
 reworded in the file becomes a new task; the old one stays until removed.
 
 Acceptance checks are not inferred from the plan. Add them with

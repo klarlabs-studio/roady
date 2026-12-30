@@ -41,8 +41,8 @@ needs approval like any other.
 
 The import is a capture: all or nothing. Each task records which step it is,
 by the plan's title and the step's words, so running it again after editing the
-plan updates the same tasks, also ones renamed in roady. A step reworded in
-the file is a new step.`,
+plan updates the same tasks, also ones renamed in roady, and gives them the
+file's wording again. A step reworded in the file is a new step.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		root, err := getProjectRoot()

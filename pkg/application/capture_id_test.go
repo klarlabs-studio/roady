@@ -3,6 +3,7 @@ package application_test
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -151,5 +152,35 @@ func TestSplitAndAddGiveRandomIDs(t *testing.T) {
 	}
 	if _, err := split(); err == nil || !strings.Contains(err.Error(), parts[1]) {
 		t.Fatalf("split twice: %v", err)
+	}
+}
+
+// A refused capture wrote nothing, so it names new tasks as the caller did: an
+// id made for one would not exist.
+func TestARefusedCaptureNamesTasksAsTheCallerDid(t *testing.T) {
+	randomIDs(t)
+	res := capture(t, captureRepo(), application.CaptureDoc{Tasks: []application.CaptureTask{
+		{ID: "x", Title: str("X"), DependsOn: &[]string{"y"}},
+		{ID: "y", Title: str("Y"), DependsOn: &[]string{"x"}},
+		{Title: str("No name"), DependsOn: &[]string{"nowhere"}},
+	}})
+	if res.Applied || len(res.Rejected) == 0 {
+		t.Fatalf("%+v", res)
+	}
+	for _, r := range res.Rejected {
+		if text := r.Item + " " + r.Reason; regexp.MustCompile(`task-[0-9a-f]{8}`).MatchString(text) {
+			t.Errorf("names an id that was never written: %s", text)
+		}
+	}
+}
+
+func TestCreatedTasksKeepTheOrderTheyWereGivenIn(t *testing.T) {
+	ids := []string{"task-cccccccc", "task-aaaaaaaa", "task-bbbbbbbb"}
+	application.MakeTaskID = func(string) string { id := ids[0]; ids = ids[1:]; return id }
+	t.Cleanup(func() { application.MakeTaskID = namedIDs })
+	res := capture(t, captureRepo(), application.CaptureDoc{Tasks: []application.CaptureTask{{Title: str("1")}, {Title: str("2")}, {Title: str("3")}}})
+	want := []string{"task:task-cccccccc", "task:task-aaaaaaaa", "task:task-bbbbbbbb"}
+	if !slices.Equal(res.Created, want) {
+		t.Errorf("created %v", res.Created)
 	}
 }
