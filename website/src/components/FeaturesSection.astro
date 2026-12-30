@@ -72,7 +72,7 @@
       </div>
     </div>
 
-    <!-- Proof of done + workspaces -->
+    <!-- Proof of done and projects -->
     <div class="grid md:grid-cols-2 gap-8">
       <!-- Acceptance checks + audit -->
       <div class="glass p-8 rounded-3xl relative group hover:border-cyan-500/50 transition-all">
@@ -90,20 +90,19 @@
         </div>
       </div>
 
-      <!-- Workspaces -->
+      <!-- Projects -->
       <div class="glass p-8 rounded-3xl relative group hover:border-purple-500/50 transition-all">
         <div class="flex items-center mb-4">
           <div class="w-12 h-12 bg-purple-500/20 rounded-2xl flex items-center justify-center mr-4 text-purple-400">
             <i data-lucide="layers"></i>
           </div>
-          <span class="text-xs uppercase tracking-wide font-semibold text-purple-400">new · v0.11</span>
         </div>
-        <h3 class="text-xl font-bold text-white mb-3">Workspaces</h3>
+        <h3 class="text-xl font-bold text-white mb-3">Projects and milestones</h3>
         <p class="text-sm leading-relaxed text-gray-400 mb-4">
-          Separate plans in one repository under <code class="mono text-violet-400">.roady/projects/&lt;name&gt;/</code>. Select a workspace with <code class="mono text-violet-400">--workspace / -W</code> (CLI) or <code class="mono text-violet-400">workspace</code> (MCP).
+          Each repository has one plan. Group tasks into projects and milestones and see how many tasks have started or finished.
         </p>
         <div class="mono text-xs text-purple-300 bg-black/40 p-3 rounded-lg">
-          $ roady -W orchard task ready
+          $ roady project list
         </div>
       </div>
     </div>
@@ -151,7 +150,7 @@
         href="https://github.com/felixgeelhaar/roady/blob/main/docs/advanced.md"
         class="inline-flex items-center space-x-2 text-gray-300 hover:text-white transition-colors"
       >
-        <span>Everything else &mdash; policy, audit, semantic drift, workspaces</span>
+        <span>Everything else &mdash; policy, audit, semantic drift, projects</span>
         <i data-lucide="arrow-right" class="w-4 h-4"></i>
       </a>
     </div>

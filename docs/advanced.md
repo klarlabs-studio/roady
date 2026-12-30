@@ -39,7 +39,7 @@ removed; git history has them.
 
 ## Projects and milestones
 
-Projects are optional and belong to the selected workspace. Projects and
+Projects are optional groups of tasks in the repository plan. Projects and
 milestones get ids with eight random hex digits, prefixed with `project-`
 or `milestone-`. Ids stay the same after a rename. Two projects can have
 the same name.
@@ -70,13 +70,35 @@ by milestone. Use `--project ID` to filter by project. An empty filter
 matches tasks without that assignment. Private tasks cannot have assignments.
 
 Progress counts done tasks out of all tasks that are not canceled. Work in
-progress and in review counts as started. The workspace's audit log records
+progress and in review counts as started. The repository's audit log records
 ids and names as they were when each change happened. The first project
 creates `projects.json` beside the plan. [Merging](merging.md) covers this file.
 
+## Adopt separate plans
+
+Run `roady project adopt --dry-run` from the repository root to preview the
+move. Pass names to select particular folders, or leave names out to adopt every
+separate plan. When plans depend on one another, adopt them together. Add
+`--json` for the preview and ID mappings as JSON. Run the command without
+`--dry-run` to apply the move.
+
+Adoption requires committed `.roady` files and a repository with one worktree.
+Finish any merge first. Each separate plan becomes a project named after its
+title. Adoption brings in goals, features, requirements, tasks, execution state
+and audit history. If an ID conflicts, the incoming item gets a new ID and
+its references follow it. The preview reports the approval outcome and names
+any differing policy. The repository policy applies after the move. Adoption
+refuses a separate plan with private tasks, and one with files roady does not
+know or git does not have. After adoption, use `roady audit verify` to check the
+combined history. Review the changes before committing.
+
+An altered log blocks adoption. Use `--keep-log-gaps` to move an old log with
+missing entries or unhashed entries that have IDs. `roady audit verify` still
+reports those findings after the move.
+
 ## Status figures
 
-`roady status --figures --json` reads the selected workspace and returns
+`roady status --figures --json` reads the repository plan and returns
 format 1. It works with or without projects. Use `--project ID` to select a
 project or `--project=` for unassigned tasks. `--label` and `--status` match
 current tasks and narrow the counts, dates and pace that come from those
@@ -159,9 +181,6 @@ with its line number. [Figures format](adr/0005-projects-and-initiatives.md#figu
   a fresh clone starts from it, and `roady state rebuild` reconstructs it
   from the committed event log. `shared_state: false` in `policy.yaml` keeps
   state per checkout ([rfcs/0002-shared-execution-state.md](rfcs/0002-shared-execution-state.md)).
-- Workspaces keep separate plans in one repository. Select one with
-  `--workspace` / `-W`, `ROADY_WORKSPACE` or MCP `workspace`.
-  [Workspace layout](rfcs/0001-nested-projects.md)
 
 ## Proving it done
 

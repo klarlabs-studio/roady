@@ -79,13 +79,13 @@ Invariants: no cross-project writes; no duplicate active claims within the suppo
 | R3 | P0 | Deterministic dependency scheduling | Fixture with independent tasks, blockers and deliberate deferral returns correct ready set and explanations; cycles rejected; replan preserves rationale |
 | R4 | P0 | Honest verification | Passing requirement-linked check and applicable commit evidence enable verification; failed/missing evidence cannot pass when required; manual confirmation remains human-controlled |
 | R5 | P0 | Drift and regression | Intent revision mismatch, unmapped requirements, stale plan and previously verified failing checks produce understandable findings; threshold policy maps to documented CI result |
-| R6 | P0 | Workspace isolation | Scoped reads and writes stay in the selected workspace. Test root, named workspace and standalone modes through CLI and MCP |
+| R6 | P0 | Repository isolation | CLI and MCP read and write the plan in the selected repository. |
 | R7 | P0 | Surface parity | Shared use cases, equivalent authorization and structured error behavior for CLI/MCP; document intentional restrictions; bounded pagination/filtering |
 | R8 | P0 | Predictable concurrent claims | Within supported scope, simultaneous claims yield one winner; expiry/renewal and restart recovery preserve coherent state; report unsupported cross-clone semantics explicitly |
 | R9 | P1 | Lightweight work mode | Capture with optional date, priority, notes; direct authorized completion, waiting, defer, reopen without engineering ceremony. No weakening of engineering mode |
 | R10 | P1 | Portable, bounded handoff | Compact next-work brief carries stable IDs, requirement references and minimal context; large state queries paginate without losing discoverability |
 | R11 | P1 | Evidence export and audit | Human-readable history and machine-readable export preserve claim vs evidence vs judgment; no secrets or private paths inadvertently exposed |
-| R12 | P2 | Cross-project visibility | Read-only combined overview and workspace selection; actual shared execution coordination deferred until need demonstrated |
+| R12 | P2 | Cross-project visibility | Read-only combined overview across repositories. |
 
 P0 means validation-critical, not necessarily missing. Before coding each requirement, classify existing implementation as proven, present/unverified, missing or intentionally out of scope. Keep one canonical business action across CLI/MCP; a human-facing dashboard or MCP App is an adapter, not a separate source of truth. See the Headless Product Design playbook.
 
@@ -95,7 +95,7 @@ P0 means validation-critical, not necessarily missing. Before coding each requir
 
 **Parallel work:** two agents in separate supported working contexts → query ready tasks → claim distinct tasks → one interruption/expiry → clean resume → reconcile evidence. Explicitly warn if a topology cannot guarantee synchronized claims.
 
-**Personal:** create standalone lightweight workspace → capture a deadline and a waiting-for item → ask “what matters today?” → mark one completed with user confirmation → defer the other → retrieve next day. No required Git repository or spec-plan approval solely to tick off a small task. Verify whether existing implementation supports this; avoid claiming before dogfood.
+**Personal:** create a standalone plan → capture a deadline and a waiting-for item → ask “what matters today?” → mark one completed with user confirmation → defer the other → retrieve next day. No required Git repository or spec-plan approval solely to tick off a small task. Verify whether existing implementation supports this; avoid claiming before dogfood.
 
 ## 8. Measurable validation
 

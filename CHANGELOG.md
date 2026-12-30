@@ -25,18 +25,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **Breaking change.** Select named workspaces with the new names in scripts
-  and MCP calls.
-
-  | Before | Now |
-  |---|---|
-  | `--project` / `-P` | `--workspace` / `-W` |
-  | `ROADY_PROJECT` | `ROADY_WORKSPACE` |
-  | MCP `project` | MCP `workspace` |
-
-  Unset `ROADY_PROJECT` even if it is empty. Workspaces live under
-  `.roady/projects/`. MCP schema 7.0.0.
-  [Migration notes](docs/mcp-schema-changelog.md#v700--workspaces)
+- **One plan per repository.** Projects and milestones group tasks inside
+  the repository plan. Run `roady project adopt --dry-run` to preview moving
+  separate plans from 0.33.1. Run `roady project adopt` to apply the move.
+  A log that already lacks entries moves only with `--keep-log-gaps`, and
+  `roady audit verify` goes on reporting them.
+  The old CLI selectors `--project NAME` and `-P`, the `ROADY_PROJECT`
+  environment variable and the MCP `project` field report migration
+  guidance. [MCP schema 7.0.0](docs/mcp-schema-changelog.md#v700--one-plan-per-repository)
 
 ## [0.33.1] - 2026-12-30
 

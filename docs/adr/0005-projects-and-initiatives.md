@@ -2,7 +2,7 @@
 
 - Status: accepted, 2026-12-27, with the section [Figures](#figures) accepted
   the same day.
-- Built: the workspace rename and the CLI for projects and milestones.
+- Built: the CLI for projects and milestones, and adoption of separate plans.
 - Built: CLI figures with `roady status --figures --json`.
 
 ## Context
@@ -43,16 +43,7 @@ reminders and documents.
 
 ## The six questions
 
-**1. Who keeps the word "project"?** The new one. Today `--project`/`-P`,
-`ROADY_PROJECT` and the MCP field `project` name a sibling project under
-`.roady/projects/`. That becomes a **workspace**: `--workspace`/`-W`,
-`ROADY_WORKSPACE`, `workspace`. The directory keeps its name.
-
-A flag that changes its meaning can write to the wrong place. So `--project`
-with the name of a workspace is refused and names `--workspace`, and the old
-variable is refused when set. The MCP schema becomes 7.0.0. The other way round,
-a second word for Linear's project, breaks nothing but has to be explained
-forever.
+**1. Who keeps the word "project"?** See the owner's decision below.
 
 **2. Does a project stay in one repository?** Yes. It lives in that repository's
 `.roady`, next to its tasks. Work across repositories is an initiative.
@@ -144,8 +135,7 @@ public. Updates on initiatives stay in the user's store.
 Both add commands print the generated id, or a JSON object with an `id`
 field with `--json`. Lists show the id and name. A milestone id alone selects
 its project too. When both ids are given, the milestone must belong to that
-project. Project and milestone arguments take ids. For a workspace name,
-use `--workspace NAME`. Use `roady project list` to find project ids.
+project. Use `roady project list` to find project ids.
 
 ## Figures
 
@@ -223,13 +213,13 @@ Rules:
   and dashboards among it. Projects serve capture. Initiatives report across
   repositories, which is new: the rule is widened for them on purpose, and only
   for them.
-- Renaming `--project` breaks scripts and MCP clients that use sibling projects.
+- Scripts and MCP clients that selected separate plans must adopt them and remove the old selectors.
 - Initiatives exist on one computer. The export is the backup and the way to move.
 
 ## Order of work
 
 1. The store for private tasks, which initiatives need too.
-2. The rename to workspace.
+2. Adoption of separate plans into the repository plan.
 3. Projects and milestones, before the import from GitHub issues, so that it
    writes milestones once and correctly. With them the figures.
 4. The import.
@@ -241,13 +231,22 @@ import instead.
 
 ## Decided by the owner, 2026-12-27
 
-1. The new project gets the word, and today's sibling project becomes
-   "workspace".
+1. The new project gets the word. The decision of 2026-12-30 below determines what happens to separate plans.
 2. A GitHub milestone becomes a project.
 3. Projects and milestones come before the import, although that delays it.
 4. The product rule in `CLAUDE.md` is widened for initiatives.
 
 ## Changed by the owner, 2026-12-30
 
+**1. Who keeps the word "project"?** Each repository has one plan. Separate
+plans under `.roady/projects/<name>/` go away. Projects group tasks in the one
+plan. Only one known plan in a hundred used separate plans. Run
+`roady project adopt` to bring them into the repository plan. The old
+selectors give migration guidance. MCP schema 7.0.0 removes the old selector,
+and the later MCP project actions can give the field its new meaning.
+
+The word "workspace" is kept for a future level that spans all repositories of
+a user, where initiatives live.
+
 Projects and milestones get stable random ids before their first release.
-Names can clash with workspaces and between branches, and names can change.
+Names can clash between branches, and names can change.

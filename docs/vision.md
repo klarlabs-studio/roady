@@ -32,7 +32,7 @@ It exists to be the **durable memory layer** between intent and execution, helpi
 
 ### Core (Open Source)
 - **Repo-scoped:** Planning happens where the code lives.
-- **Single logical plan:** One source of truth for the workspace.
+- **Single logical plan:** One source of truth for the repository.
 - **Async collaboration:** Shared via Git, just like code.
 - **CLI + MCP:** Interfaces for both humans and AI agents.
 

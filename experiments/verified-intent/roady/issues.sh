@@ -4,7 +4,7 @@
 #   #144 defer a task behind a later one, with a recorded reason
 #   #149 MCP approval is bounded and falls back to the CLI
 #   #151 first-class due dates in CLI and MCP
-#   #154 --workspace routes every write to the selected workspace
+#   #154 selects the repository for each write
 export FIXTURE=issues
 . "$(dirname "$0")/../lib/common.sh"
 header "closed issues #144 #149 #151 #154"
@@ -97,14 +97,15 @@ echo "  events: $before -> $(wc -l <.roady/events.jsonl) (dry run + one real cap
 P=$(ws i154 git)
 cd "$P" || exit 1
 r init root >/dev/null
-r -W learning-journey init --non-interactive --template minimal >/dev/null 2>&1
+Q=$(ws i154-separate git)
+"$ROADY" -C "$Q" init "Garden notes" --non-interactive --template minimal >/dev/null 2>&1
 before=$(snapshot "$P")
-r -W learning-journey goal add "Learn Go" >/dev/null
-r -W learning-journey add "Read the tour" >/dev/null
+"$ROADY" -C "$Q" goal add "Track seedlings" >/dev/null
+"$ROADY" -C "$Q" add "Check the seedlings" >/dev/null
 after=$(snapshot "$P")
-[ "$before" = "$after" ] && record "#154" root-unchanged PASS "goal add / add with -W leave the root byte-identical" \
-  || record "#154" root-unchanged FAIL "goal add / add with -W leave the root byte-identical"
-expect "#154" sub-plan "the workspace has the task" -- sh -c "'$ROADY' -W learning-journey task list | grep -q task-read-the-tour"
-expect "#154" sub-goal "the workspace has the goal" -- sh -c "'$ROADY' -W learning-journey goal list | grep -q 'Learn Go'"
-expect "#154" sub-audit "the workspace's audit log has the captures" -- grep -q plan.capture .roady/projects/learning-journey/events.jsonl
+[ "$before" = "$after" ] && record "#154" root-unchanged PASS "writes in the selected repository leave the current plan intact" \
+  || record "#154" root-unchanged FAIL "writes in the selected repository leave the current plan intact"
+expect "#154" selected-plan "the selected repository holds the task" -- sh -c "'$ROADY' -C '$Q' task list | grep -q task-check-the-seedlings"
+expect "#154" selected-goal "the selected repository holds the goal" -- sh -c "'$ROADY' -C '$Q' goal list | grep -q 'Track seedlings'"
+expect "#154" selected-audit "the selected repository holds the audit entries" -- grep -q plan.capture "$Q/.roady/events.jsonl"
 finish

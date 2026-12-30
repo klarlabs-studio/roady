@@ -149,36 +149,17 @@ Requests that produce data Roady stores name the tool that accepts it
 (`decompose_spec` → `roady capture`). No API key is needed for anything.
 See [`docs/prompts.md`](docs/prompts.md).
 
-## Workspaces
-
-One repository can hold separate plans in named workspaces.
-
-```
-repo/
-  .roady/                         # root project
-  .roady/projects/orchard/        # named workspace
-  .roady/projects/nursery/
-```
-
-```bash
-roady --workspace orchard init --template minimal
-roady -W orchard task ready
-ROADY_WORKSPACE=orchard roady status
-```
-
-Tasks, spec, plan, state and the audit log belong to the selected workspace.
-Commands use the root project when no workspace is selected. MCP clients
-pass `workspace` in tool calls. Agent hooks follow `ROADY_WORKSPACE` and
-read `plan_files_allow` from the root project's `policy.yaml` because it
-applies to the whole repository.
-[Workspace layout](docs/rfcs/0001-nested-projects.md)
-
 ## Projects and milestones
+
+Each repository has one plan. Projects and milestones group tasks in that plan.
 
 `roady project add "Summer release" --status planned` prints a project id.
 Use it with `--project ID` on `roady add`, `roady edit` or `roady task list`,
 or run `roady project show ID` to see progress, milestones and tasks.
 [Project commands](docs/advanced.md#projects-and-milestones)
+
+If you have separate plans from an earlier release, preview the move with
+`roady project adopt --dry-run`. [Migration details](docs/advanced.md#adopt-separate-plans)
 
 ## What Roady is, and is not
 
@@ -200,7 +181,7 @@ Claude.md, spec-kit, Backlog.md, Linear, GitHub Projects.
 ## Everything else
 
 The headline workflow is intentionally short. Drift explanation, semantic
-drift, spec review, subagent dispatch, audit trails and workspaces are in
+drift, spec review, subagent dispatch, audit trails and projects are in
 [`docs/advanced.md`](docs/advanced.md).
 Roady deliberately has no billing, team roster, tracker sync, chat
 notifications or dashboards: it is the plan an agent works from, and the

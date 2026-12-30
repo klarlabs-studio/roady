@@ -91,7 +91,7 @@ Uses **fortify** to handle:
 ## CLI Design
 
 Command groups:
-- `roady init`: Workspace setup.
+- `roady init`: Initialize planning in a repository.
 - `roady spec *`: `import`, `validate/lint`, `explain`.
 - `roady plan *`: `generate`, `approve`, `reject`, `prune`.
 - `roady drift *`: `detect`, `explain`.

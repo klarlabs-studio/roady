@@ -46,7 +46,7 @@ write one project's files at once. M0 found:
 4. **One intent lock per read-modify-write.** A capture loads the spec and
    plan, decides, and writes plan, spec and spec lock. Each file's own lock
    cannot make that sequence atomic. `WithIntentLock` (port
-   `domain.IntentLocker`, file `.roady/intent.lock`, or the workspace's)
+   `domain.IntentLocker`, file `.roady/intent.lock`, or the repository's)
    serialises it across processes. Capture, plan generate/update, approve,
    reject, prune, spec import/analyze and feature add hold it for the whole
    sequence. A capture that still meets a plan conflict (a writer that does

@@ -6,17 +6,14 @@
 - **Minor** (1.x.0): New optional fields (`omitempty`), new tools, fields deprecated
 - **Major** (x.0.0): Required fields added/removed, tool signatures changed
 
-## v7.0.0 — Workspaces
+## v7.0.0 — One plan per repository
 
-**Breaking change.** Replace the optional `project` argument with
-`workspace` in tool calls. A call that supplies `project` fails before the
-tool reads or writes files, even if the value is empty or null.
-
-For example, call `roady_task` with
-`{"action":"list","status":"ready","workspace":"orchard"}`. The workspace
-lives under `.roady/projects/orchard/`. Use `project_path` for the
-repository directory. With no workspace selected, calls use the root project.
-The Go SDK now expects schema major 7.
+**Breaking change since 0.33.1.** Tool calls read and write one plan
+per repository. The optional `project_path` still selects the repository.
+Calls that supply the former `project` selector fail before dispatch,
+even when the value is empty or null. Run `roady project adopt` in the
+repository to move its separate plans, then remove `project` from tool
+calls. The Go SDK expects schema major 7.
 
 ## v6.2.1 — Who acts, and merged work
 
