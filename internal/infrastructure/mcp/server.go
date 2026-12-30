@@ -736,7 +736,7 @@ func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error)
 			if priority == "" {
 				priority = "no priority"
 			}
-			statusStr += fmt.Sprintf("\n- [%s] %s (%s)", board.View(t).Word(), t.QuotedTitle(), priority)
+			statusStr += fmt.Sprintf("\n- [%s] %s %s (%s)", board.View(t).Word(), t.ID, t.QuotedTitle(), priority)
 			if l := planning.FormatLabels(t.Labels); l != "" {
 				statusStr += " " + l
 			}

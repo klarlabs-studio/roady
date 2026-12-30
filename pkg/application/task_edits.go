@@ -53,7 +53,7 @@ func AddTaskDoc(plan *planning.Plan, a AddTask) (CaptureDoc, string, error) {
 	switch {
 	case id != "": // a task that is there, or else a name as in any capture
 	default:
-		if i := slices.IndexFunc(plan.Tasks, func(t planning.Task) bool { return sameTitle(t.Title, title) }); i >= 0 {
+		if i := slices.IndexFunc(plan.Tasks, func(t planning.Task) bool { return meantBy(t, title) }); i >= 0 {
 			id = plan.Tasks[i].ID
 		} else {
 			id, generated = newIDs(plan, a.private).next(title), true
@@ -199,7 +199,7 @@ func SplitTaskDoc(plan *planning.Plan, id string, parts []string, sequential boo
 	}
 	for _, dep := range t.DependsOn {
 		other, ok := findTask(plan, dep)
-		if ok && slices.ContainsFunc(titles, func(title string) bool { return strings.EqualFold(strings.TrimSpace(other.Title), title) }) {
+		if ok && slices.ContainsFunc(titles, func(title string) bool { return meantBy(other, title) }) {
 			return CaptureDoc{}, nil, fmt.Errorf("%s already waits for %s %q: it looks split already; give the part another title", id, other.ID, other.Title)
 		}
 	}

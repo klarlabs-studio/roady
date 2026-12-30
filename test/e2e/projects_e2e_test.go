@@ -43,7 +43,7 @@ Overall Progress: 0.0% (0/1 tasks finished)
 
 Task Overview
 ----------------
-[ ] [todo       ] Prepare notes                            (Priority: medium) {Bug}
+[ ] [todo       ] task-notes  Prepare notes                            (Priority: medium) {Bug}
 
 Audit Trail: .roady/events.jsonl
 `},

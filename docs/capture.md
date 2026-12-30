@@ -301,6 +301,9 @@ it cannot hold a mark of another task.
 
 ## Sending a task again
 
+A title never means a task that was imported from an issue: whoever opens an
+issue chooses its title. Name such a task by its id.
+
 An entry under a name of its own (or without an `id`) whose title a task
 already has is that task. Titles are compared as `roady add` compares them:
 case and outer spaces do not count. The answer maps the name to the task's id

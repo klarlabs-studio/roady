@@ -166,6 +166,7 @@ func identify(tasks []CaptureTask, plan *planning.Plan, requirements []string, p
 				}
 				titles = append(titles, titledTask{*ct.Title, name})
 			}
+			out.fresh[name] = strconv.Quote(*ct.Title)
 			if exists[name] {
 				result.Rejected = append(result.Rejected, CaptureRejection{Item: "task:" + name, Reason: "another task has taken this id meanwhile; send it again"})
 				continue
@@ -211,13 +212,19 @@ func identify(tasks []CaptureTask, plan *planning.Plan, requirements []string, p
 	return out
 }
 
-// asNamed says the rejections of a capture in the caller's names. Nothing was
-// written, so an id made for a new task would not exist.
-func (n identified) asNamed(rejected []CaptureRejection) {
+// asNamed says the answer to a refused capture in the caller's names, or by
+// the titles where it gave none. Nothing was written, so an id made for a new
+// task does not exist.
+func (n identified) asNamed(result *CaptureResult) {
 	for id, name := range n.fresh {
-		for i := range rejected {
-			rejected[i].Item = strings.ReplaceAll(rejected[i].Item, id, name)
-			rejected[i].Reason = strings.ReplaceAll(rejected[i].Reason, id, name)
+		for _, items := range [][]string{result.Created, result.Updated} {
+			for i := range items {
+				items[i] = strings.ReplaceAll(items[i], id, name)
+			}
+		}
+		for i := range result.Rejected {
+			result.Rejected[i].Item = strings.ReplaceAll(result.Rejected[i].Item, id, name)
+			result.Rejected[i].Reason = strings.ReplaceAll(result.Rejected[i].Reason, id, name)
 		}
 	}
 }
@@ -237,7 +244,9 @@ func titleIndex(plan *planning.Plan, tasks []CaptureTask, exists map[string]bool
 	}
 	out := make(taskTitleIndex, 0, len(plan.Tasks))
 	for _, t := range plan.Tasks {
-		out = append(out, titledTask{cmp.Or(renamed[t.ID], t.Title), t.ID})
+		if t.ImportedFrom() == "" {
+			out = append(out, titledTask{cmp.Or(renamed[t.ID], t.Title), t.ID})
+		}
 	}
 	return out
 }
@@ -251,7 +260,14 @@ func (x taskTitleIndex) find(title string) (string, bool) {
 	return x[i].id, true
 }
 
-// sameTitle is how roady tells that a task to add is there already.
+// meantBy reports whether adding a task of this title means t. Never one from
+// an issue: whoever opens one chooses its title, and would take over what is
+// added later.
+func meantBy(t planning.Task, title string) bool {
+	return t.ImportedFrom() == "" && sameTitle(t.Title, title)
+}
+
+// sameTitle is how roady compares the titles of tasks.
 func sameTitle(a, b string) bool {
 	return strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(b))
 }

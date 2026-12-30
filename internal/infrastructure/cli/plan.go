@@ -54,9 +54,10 @@ var planGenerateCmd = &cobra.Command{
 
 		state, _ := services.PlanStore.Repo.LoadState()
 		board := services.Plan.Board(plan, state)
+		width := idWidth(plan.Tasks)
 		for _, t := range plan.Tasks {
 			status := board.View(t).Word()
-			fmt.Printf("- [%s] %s (Priority: %s, Estimate: %s)\n", status, t.Title, t.Priority, t.Estimate)
+			fmt.Printf("- %-13s %-*s  %s (Priority: %s, Estimate: %s)\n", "["+status+"]", width, t.ID, t.Title, t.Priority, t.Estimate)
 		}
 		return nil
 	},

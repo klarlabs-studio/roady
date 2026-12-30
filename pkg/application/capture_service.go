@@ -1,7 +1,6 @@
 package application
 
 import (
-	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -362,11 +361,12 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (*CaptureR
 	if len(result.Rejected) == 0 {
 		result.Existing = named.thereBefore(prevPlan)
 	}
-	result.SetTitles(namedTasks(nextPlan, result))
 	if len(result.Rejected) > 0 {
-		named.asNamed(result.Rejected)
+		named.asNamed(result)
+		result.SetTitles(namedTasks(nextPlan, result))
 		return result, nil
 	}
+	result.SetTitles(namedTasks(nextPlan, result))
 	if len(named.names) > 0 {
 		result.IDs = named.names
 	}
@@ -737,7 +737,7 @@ func (s *CaptureService) applyFeatures(features []CaptureFeature, sp *spec.Produ
 				continue
 			}
 			if cr.Title != nil && planning.IsStatusTitle(*cr.Title) {
-				result.Rejected = append(result.Rejected, CaptureRejection{Item: "requirement:" + rid, Reason: statusTitleReason(*cr.Title, cmp.Or(requirementTaskID(plan, rid), "<task-id>"))})
+				result.Rejected = append(result.Rejected, CaptureRejection{Item: "requirement:" + rid, Reason: statusTitleReason(*cr.Title, requirementTaskID(plan, rid))})
 				continue
 			}
 			ri := requirementIndex(sp.Features[fi], rid)
@@ -860,7 +860,11 @@ func (s *CaptureService) applyTasks(tasks []CaptureTask, sp *spec.ProductSpec, p
 		}
 
 		if ct.Title != nil && planning.IsStatusTitle(*ct.Title) {
-			result.Rejected = append(result.Rejected, CaptureRejection{Item: item, Reason: statusTitleReason(*ct.Title, id)})
+			existing := ""
+			if taskIndex(plan, id) >= 0 {
+				existing = id
+			}
+			result.Rejected = append(result.Rejected, CaptureRejection{Item: item, Reason: statusTitleReason(*ct.Title, existing)})
 			continue
 		}
 		var dueDate planning.DueDate
@@ -1251,8 +1255,11 @@ func jsonValue(v any) any {
 	return out
 }
 
-// statusTitleReason explains why a status word is refused as a title and
-// what the caller most likely meant.
+// statusTitleReason explains why a status word is refused as a title and,
+// for a task that is there, what the caller most likely meant.
 func statusTitleReason(title, taskID string) string {
+	if taskID == "" {
+		return fmt.Sprintf("%q is a status, not a title: a title says what the work is", strings.TrimSpace(title))
+	}
 	return fmt.Sprintf("%q is a status, not a title: it would replace what the task is. To record progress use `roady task complete %s` (MCP roady_task action complete); a title says what the work is", strings.TrimSpace(title), taskID)
 }
