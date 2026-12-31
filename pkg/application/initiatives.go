@@ -311,15 +311,17 @@ func (s *InitiativeService) readMember(p planning.InitiativeProject, dir string,
 }
 
 // remember writes down where the projects were found and what they are called.
-func (s *InitiativeService) remember(read map[string][]memberRead) error {
+// What was asked for is done by then, and a data directory may be only
+// readable, so a failure is a warning.
+func (s *InitiativeService) remember(read map[string][]memberRead) {
 	found := false
 	for _, members := range read {
 		found = found || slices.ContainsFunc(members, func(m memberRead) bool { return m.co != nil })
 	}
 	if !found {
-		return nil
+		return
 	}
-	return s.store.Change(func(all *planning.Initiatives) error {
+	err := s.store.Change(func(all *planning.Initiatives) error {
 		for id, members := range read {
 			i, ok := all.Initiatives[id]
 			if !ok {
@@ -337,6 +339,9 @@ func (s *InitiativeService) remember(read map[string][]memberRead) error {
 		}
 		return nil
 	})
+	if err != nil {
+		s.Warn("where the projects were found is not written down: " + oneLine(err.Error()))
+	}
 }
 
 // InitiativeProjectView is one project beside the initiative's own health. One
@@ -499,7 +504,8 @@ func (s *InitiativeService) List() ([]InitiativeSummary, error) {
 		out = append(out, s.summary(id, i, read[id], now))
 	}
 	slices.SortStableFunc(out, func(a, b InitiativeSummary) int { return cmp.Compare(a.Name, b.Name) })
-	return out, s.remember(read)
+	s.remember(read)
+	return out, nil
 }
 
 func (s *InitiativeService) Show(id string) (InitiativeView, error) {
@@ -517,7 +523,8 @@ func (s *InitiativeService) Show(id string) (InitiativeView, error) {
 	for n := len(i.Updates) - 2; n >= 0; n-- {
 		view.EarlierUpdates = append(view.EarlierUpdates, s.view(i.Updates[n], read, now))
 	}
-	return view, s.remember(map[string][]memberRead{id: read})
+	s.remember(map[string][]memberRead{id: read})
+	return view, nil
 }
 
 // PostUpdate records how an initiative is going, with what happened since the
@@ -585,11 +592,9 @@ func (s *InitiativeService) post(id string, health planning.Health, text string)
 	if err != nil {
 		return none, err
 	}
-	// The update is stored: a failure now must not be told as its failure, or
-	// it is posted again. The next read writes down where the projects are.
-	if err := s.remember(map[string][]memberRead{id: read}); err != nil {
-		s.Warn("the update is stored, but not where the projects were found: " + oneLine(err.Error()))
-	}
+	// The update is stored: from here on nothing may be told as its failure, or
+	// it is posted again.
+	s.remember(map[string][]memberRead{id: read})
 	return s.view(u, read, now), nil
 }
 
@@ -726,5 +731,6 @@ func (s *InitiativeService) Figures(ids []string, opts FiguresOptions) ([]Figure
 		}
 		out = append(out, f)
 	}
-	return out, s.remember(read)
+	s.remember(read)
+	return out, nil
 }

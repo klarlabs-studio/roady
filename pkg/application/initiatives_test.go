@@ -210,3 +210,20 @@ func TestInitiativePostSucceedsOnceTheUpdateIsStored(t *testing.T) {
 		t.Errorf("warned = %q", warned)
 	}
 }
+
+// A data directory can be readable and not writable, as in a sandbox.
+func TestInitiativesAreReadWhenNothingCanBeWritten(t *testing.T) {
+	svc, store := postService(t, func(*memoryStore) {})
+	svc.store = &failingAfter{store, 0}
+	warned := 0
+	svc.Warn = func(string) { warned++ }
+	if list, err := svc.List(); err != nil || len(list) != 1 {
+		t.Errorf("list = %+v, %v", list, err)
+	}
+	if view, err := svc.Show("initiative-0000000a"); err != nil || view.ID != "initiative-0000000a" {
+		t.Errorf("show = %+v, %v", view, err)
+	}
+	if warned != 2 {
+		t.Errorf("warned %d times", warned)
+	}
+}
