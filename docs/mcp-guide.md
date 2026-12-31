@@ -68,8 +68,7 @@ roady mcp --transport ws --addr :8080
 ## Available Tools
 
 Every CLI command that works on a project has an MCP tool: one tool per CLI
-noun, with the CLI verbs as its `action`. Fourteen tools, under 4k tokens of
-every agent's prompt.
+noun, with the CLI verbs as its `action`. Seventeen tools.
 
 | Tool | Actions (CLI) |
 |------|---------------|
@@ -84,6 +83,7 @@ every agent's prompt.
 | `roady_triage` | `list` `accept` `decline` `snooze` — decide about new tasks; nobody works on one until someone accepts it |
 | `roady_label` | `list` `add` `edit` `remove` — label groups and labels, with open and done task counts; put them on tasks with `roady_capture` |
 | `roady_goal` | `list` `add` `edit` `render` (ROADMAP.md; replacing a hand edit needs the user) `import` (a hand-kept roadmap file into goals) — the roadmap: goals on now, next or later, shipped or out of scope, with the features serving them |
+| `roady_project` | `add` `edit` `list` `show` `milestones` (`milestone_action`: `list` `add` `edit` `remove`) `update` — [projects](advanced.md#projects-and-milestones) and [their updates](advanced.md#project-updates); the text of an update is written into the repository |
 | `roady_policy` | `check` |
 | `roady_git` | `sync` |
 | `roady_status` | — progress and tasks; `snapshot: true` for the task ids in each lifecycle bucket |
@@ -119,7 +119,8 @@ or accept its own drift on its own say-so.
 `TestEveryCLICommandHasAnMCPTool` walks the CLI and fails when a command has
 no MCP tool or action; `TestGatedActionsNeedTheUser` pins the gate. Host
 commands — `setup`, `hook`, `mcp`, `completion`, `config`, `doctor` — are
-about the machine, not the project, and stay CLI-only.
+about the machine, not the project, and stay CLI-only. So does
+`project adopt`, which moves separate plans once.
 
 ---
 

@@ -34,17 +34,18 @@ type scope struct {
 // It is the one place the surface is declared, so a parity test can hold the
 // CLI and MCP to each other.
 var NounActions = map[string][]string{
-	"roady_task":   {"start", "complete", "block", "unblock", "stop", "reopen", "verify", "check", "dispatch", "list", "renew", "history", "accept", "submit", "return"},
-	"roady_plan":   {"get", "generate", "approve", "reject", "prune", "prioritize", "decompose", "import"},
-	"roady_spec":   {"get", "add", "analyze", "explain", "import", "lock", "review", "validate"},
-	"roady_drift":  {"detect", "accept", "explain", "semantic", "record"},
-	"roady_audit":  {"verify", "trail"},
-	"roady_state":  {"get", "rebuild"},
-	"roady_policy": {"check"},
-	"roady_git":    {"sync", "suggest", "link", "resolve"},
-	"roady_goal":   {"list", "add", "edit", "render", "import"},
-	"roady_label":  {"list", "add", "edit", "remove"},
-	"roady_triage": {"list", "accept", "decline", "snooze"},
+	"roady_task":    {"start", "complete", "block", "unblock", "stop", "reopen", "verify", "check", "dispatch", "list", "renew", "history", "accept", "submit", "return"},
+	"roady_plan":    {"get", "generate", "approve", "reject", "prune", "prioritize", "decompose", "import"},
+	"roady_spec":    {"get", "add", "analyze", "explain", "import", "lock", "review", "validate"},
+	"roady_drift":   {"detect", "accept", "explain", "semantic", "record"},
+	"roady_audit":   {"verify", "trail"},
+	"roady_state":   {"get", "rebuild"},
+	"roady_policy":  {"check"},
+	"roady_git":     {"sync", "suggest", "link", "resolve"},
+	"roady_goal":    {"list", "add", "edit", "render", "import"},
+	"roady_label":   {"list", "add", "edit", "remove"},
+	"roady_triage":  {"list", "accept", "decline", "snooze"},
+	"roady_project": {"add", "edit", "list", "show", "milestones", "update"},
 }
 
 // SingleTools are CLI commands without verbs, served as one tool each.

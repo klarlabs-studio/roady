@@ -246,6 +246,9 @@ Command groups:
 - `roady drift *`: `detect`, `explain`.
 - `roady project add NAME --status STATUS [--json]`, `roady project edit ID`,
   `roady project list` and `roady project show ID` manage projects.
+- `roady project update ID --health on-track|at-risk|off-track -m TEXT [--json]`
+  says how a project is going. The text is written into the repository.
+  [Project updates](advanced.md#project-updates)
 - `roady project milestone add PROJECT-ID NAME [--json]`,
   `roady project milestone edit ID` and `roady project milestone remove ID`
   manage milestones. Both add commands return the generated id.

@@ -3,9 +3,11 @@ package application
 import (
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/felixgeelhaar/roady/pkg/domain"
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
+	"github.com/felixgeelhaar/roady/pkg/domain/provenance"
 )
 
 type projectStore interface {
@@ -23,16 +25,38 @@ type ProjectRepository interface {
 	projectStore
 	LoadPlan() (*planning.Plan, error)
 	LoadState() (*planning.ExecutionState, error)
+	LoadEventsStrict() ([]domain.Event, error)
 }
 
 type ProjectService struct {
 	repo  ProjectRepository
 	audit domain.AuditLogger
 	actor string
+	// agent and session name who calls, when a caller says so per call.
+	agent, session string
+	now            func() time.Time
 }
 
 func NewProjectService(repo ProjectRepository, audit domain.AuditLogger, actor string) *ProjectService {
-	return &ProjectService{repo: repo, audit: audit, actor: actor}
+	return &ProjectService{repo: repo, audit: audit, actor: actor, now: time.Now}
+}
+
+// As records the changes under this agent and session. An empty one keeps what
+// the process has.
+func (s *ProjectService) As(agent, session string) *ProjectService {
+	s.agent, s.session = strings.TrimSpace(agent), strings.TrimSpace(session)
+	return s
+}
+
+func (s *ProjectService) identify(meta map[string]any) map[string]any {
+	if s.agent != "" {
+		meta[provenance.KeyAgent] = s.agent
+	}
+	if s.session != "" {
+		meta[provenance.KeySessionID] = s.session
+		meta[provenance.KeySessionGiven] = true
+	}
+	return meta
 }
 
 type ProjectEdit struct {
@@ -184,7 +208,7 @@ func (s *ProjectService) change(action string, change func(*planning.ProjectCata
 		if err := s.repo.SaveProjects(c); err != nil {
 			return err
 		}
-		return logProjectChange(s.audit, action, s.actor, meta)
+		return logProjectChange(s.audit, action, s.actor, s.identify(meta))
 	})
 }
 

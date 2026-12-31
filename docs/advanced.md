@@ -74,6 +74,33 @@ progress and in review counts as started. The repository's audit log records
 ids and names as they were when each change happened. The first project
 creates `projects.json` beside the plan. [Merging](merging.md) covers this file.
 
+## Project updates
+
+An update says how a project is going: On track, At risk or Off track, and a
+text.
+
+    roady project update project-37c3a9c1 --health at-risk -m "The import waits for a review."
+
+**The text is written into the repository**, in `.roady/events.jsonl`. In a
+public repository everybody can read it. The text has at most 4000 characters,
+and no control characters.
+
+- **An update is never edited.** To correct one, post a new one.
+- **Health comes only from an update.** A project without one reads "no
+  update". `project list` and `project show` give the age of the newest, and
+  show also lists the earlier ones. Both take `--json`.
+- **Who and when are recorded**, and for an agent its name and session.
+- **roady adds what happened since the last update**, or since the project was
+  added: tasks done, added to the project and canceled, and start and target
+  dates that changed. It reads them from the audit log when the update is
+  posted, for the tasks the project has then. They stay as they were.
+- **What the log cannot say is unknown**, with the reason, and never 0. This
+  happens when the log is missing or started later than the project, or when a
+  task was finished in another worktree, which has a log of its own.
+- **Private tasks are never part of it.** They cannot be in a project.
+- **Two branches can both post.** A merge keeps both, and the later time is the
+  newest. If git stops on `events.jsonl`, run `roady git resolve`.
+
 ## Adopt separate plans
 
 Run `roady project adopt --dry-run` from the repository root to preview the
@@ -151,7 +178,9 @@ describe the whole project.
   The command reads the working files as they are and can see changes made
   during the read.
 
-Unavailable updates, update age and initiatives are `null` with reasons.
+Each project has its newest update as `update`, and its age in
+`update_age_hours`. Without one both are `null` with the reason "no update".
+Initiatives are `null` with a reason.
 Unrecognized audit entries are skipped. A malformed line returns an error
 with its line number. [Figures format](adr/0005-projects-and-initiatives.md#figures)
 

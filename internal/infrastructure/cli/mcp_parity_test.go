@@ -12,12 +12,17 @@ import (
 var hostOnly = map[string]bool{"setup": true, "hook": true, "mcp": true, "completion": true, "config": true, "doctor": true, "help": true}
 
 // cliOnlyForNow commands get their MCP tool in a change of their own.
-var cliOnlyForNow = map[string]bool{"import": true, "issues": true, "project": true}
+var cliOnlyForNow = map[string]bool{"import": true, "issues": true}
+
+// cliOnlyVerbs have no action although their noun has a tool: adopt moves
+// files around once, from separate plans of 0.33.
+var cliOnlyVerbs = map[string]bool{"project adopt": true}
 
 // verbAlias maps CLI verbs to the MCP action that covers them.
 var verbAlias = map[string]map[string]string{
-	"task": {"ready": "list", "blocked": "list", "in-progress": "list", "mine": "list", "assigned": "list", "unassigned": "list"},
-	"plan": {"smart-decompose": "decompose"},
+	"task":    {"ready": "list", "blocked": "list", "in-progress": "list", "mine": "list", "assigned": "list", "unassigned": "list"},
+	"plan":    {"smart-decompose": "decompose"},
+	"project": {"milestone": "milestones"},
 }
 
 // leafTool maps verb-less CLI commands to their tool.
@@ -61,7 +66,7 @@ func TestEveryCLICommandHasAnMCPTool(t *testing.T) {
 			if alias, ok := verbAlias[name][v]; ok {
 				action = alias
 			}
-			if !have[action] {
+			if !have[action] && !cliOnlyVerbs[name+" "+v] {
 				t.Errorf("roady %s %s has no action on roady_%s", name, v, name)
 			}
 		}

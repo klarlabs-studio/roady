@@ -66,7 +66,7 @@ type FigureProject struct {
 	Completed      *time.Time             `json:"completed"`
 	Tasks          figureCounts           `json:"tasks"`
 	Milestones     []FigureMilestone      `json:"milestones"`
-	Update         *struct{}              `json:"update"`
+	Update         *ProjectUpdate         `json:"update"`
 	UpdateAgeHours *float64               `json:"update_age_hours"`
 }
 
@@ -183,6 +183,7 @@ func readFigureTasks(repo FigureTaskRepository, catalog *planning.ProjectCatalog
 		return figureSelection{}, figureHistory{}, err
 	}
 	history := readFigureHistory(events, tasks, plan, catalog, opts.Now)
+	history.updates = projectUpdates(slices.Clone(events))
 	state, err := repo.LoadStateWithWorkCount(history.taskEvents)
 	if err != nil {
 		return figureSelection{}, figureHistory{}, err
@@ -343,7 +344,7 @@ func (f *Figures) addProjects(catalog *planning.ProjectCatalog, history figureHi
 		f.unknown(field+".start", "milestone start dates are not set")
 		f.unknown(field+".completed", "milestone completion is not recorded")
 		milestones[project] = append(milestones[project], FigureMilestone{
-			ID: id, Name: m.Name, Order: m.Order, Tasks: g.counts,
+			ID: id, Name: oneLine(m.Name), Order: m.Order, Tasks: g.counts,
 			Target:       f.text(field+".target", m.Target, "no date set"),
 			FirstStarted: f.date(field+".first_started", g.first, "no start recorded for the selected tasks"),
 		})
@@ -353,6 +354,7 @@ func (f *Figures) addProjects(catalog *planning.ProjectCatalog, history figureHi
 			continue
 		}
 		f.addProject(id, catalog.Projects[id], history.projects[id], figureGroupAt(groups, id), milestones[id])
+		f.addUpdate(history.updates[id])
 	}
 }
 
@@ -364,10 +366,8 @@ func (f *Figures) addProject(id string, p planning.Project, change figureProject
 	slices.SortFunc(milestones, func(a, b FigureMilestone) int {
 		return cmp.Or(cmp.Compare(a.Order, b.Order), strings.Compare(a.ID, b.ID))
 	})
-	f.unknown(field+".update", "project updates and health are not available")
-	f.unknown(field+".update_age_hours", "project updates and health are not available")
 	project := FigureProject{
-		ID: id, Name: p.Name, Status: p.Status, Milestones: milestones, Tasks: g.counts,
+		ID: id, Name: oneLine(p.Name), Status: p.Status, Milestones: milestones, Tasks: g.counts,
 		Start:        f.text(field+".start", p.Start, "no date set"),
 		Target:       f.text(field+".target", p.Target, "no date set"),
 		FirstStarted: f.date(field+".first_started", g.first, "no start recorded for the selected tasks"),
@@ -381,6 +381,25 @@ func (f *Figures) addProject(id string, p planning.Project, change figureProject
 		project.Completed = f.date(field+".completed", change.at, "no current completion recorded in the audit log")
 	}
 	f.Projects = append(f.Projects, project)
+}
+
+// addUpdate gives the newest update to the project just added. Its age has a
+// field of its own here.
+func (f *Figures) addUpdate(updates []ProjectUpdate) {
+	p := &f.Projects[len(f.Projects)-1]
+	field := "projects." + p.ID
+	if len(updates) == 0 {
+		f.unknown(field+".update", "no update")
+		f.unknown(field+".update_age_hours", "no update")
+		return
+	}
+	u := updates[0]
+	u.setAge(f.AsOf)
+	u.At = u.At.In(f.AsOf.Location())
+	p.Update, p.UpdateAgeHours = &u, u.AgeHours
+	if u.AgeHours == nil {
+		f.unknown(field+".update_age_hours", "dated after as_of, by another computer's clock")
+	}
 }
 
 func (f *Figures) finish(opts FiguresOptions) {

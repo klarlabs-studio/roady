@@ -327,6 +327,10 @@ func (s *Server) registerTools() {
 		Description("roady label: list (label groups and labels, with open and done task counts), add (a label, in a group or alone, or a group with is_group), edit, remove. Put labels on tasks with roady_capture.").
 		Handler(s.handleLabel)
 
+	s.tool("roady_project").
+		Description("roady project: projects group tasks, and are optional. add, edit, list, show, milestones (milestone_action list, add, edit or remove), update (say how a project is going: health and text; roady adds what happened since the last update). The text of an update is written into the repository, so it is public in a public one, and it is never edited. Put tasks into projects with roady add --project.").
+		Handler(s.handleProject)
+
 	s.tool("roady_task").
 		Description("roady task: start, complete, block, unblock, stop, reopen, verify (re-runs the acceptance check), check (run it and record the result), dispatch (hand to a subagent), list, renew, submit (your finished work waits to be read; ends your claim), return (hand a task in review back), history (what happened to it), accept (finished tasks without verification; needs the user). start claims the task with a lease that roady_next renews; an unrenewed claim lapses and frees the task.").
 		Handler(s.handleTask)
