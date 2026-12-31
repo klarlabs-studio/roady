@@ -199,7 +199,8 @@ reports those findings after the move.
 
 ## Status figures
 
-`roady status --figures --json` reads the repository plan and returns
+`roady status --figures --json` (over MCP, `roady_status` with
+`figures: true`) reads the repository plan and returns
 format 1. It works with or without projects. Use `--project ID` to select a
 project or `--project=` for unassigned tasks. `--label` and `--status` match
 current tasks and narrow the counts, dates and pace that come from those

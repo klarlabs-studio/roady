@@ -87,9 +87,35 @@ noun, with the CLI verbs as its `action`. Eighteen tools.
 | `roady_initiative` | `add` `edit` (with `add_project`, from the repository in `project_path`, and `remove_project`) `list` `show` `update` — [initiatives](advanced.md#initiatives), kept in the user's data directory and never written into a repository |
 | `roady_policy` | `check` |
 | `roady_git` | `sync` |
-| `roady_status` | — progress and tasks; `snapshot: true` for the task ids in each lifecycle bucket |
+| `roady_status` | — progress and tasks; `snapshot: true` for the task ids in each lifecycle bucket; `figures: true` for the [figures](#figures) |
 | `roady_query` | — project context for a question, for your model to answer |
 | `roady_init` | — initialize planning in a repository |
+
+### Figures
+
+`roady_status` with `figures: true` gives the same answer as
+`roady status --figures --json`: dates, counts and pace of tasks and projects,
+to draw a timeline or progress from. roady draws nothing.
+
+```json
+{"figures": true, "since": "2027-01-04", "by": "week", "private_task_ids": ["private-5f0c2a91"]}
+```
+
+`project_id` (empty selects the tasks in no project), `labels` and `status`
+narrow it, and `since` and `by` (`day` or `week`) set the period.
+`initiative_ids` adds initiatives and cannot be combined with narrowing. Private
+tasks and initiatives are in the answer only when asked for by exact id;
+`private_included` and `initiatives` say whether they are. Other fields of
+`roady_status` are refused with figures, and `since`, `by`, `project_id`,
+`initiative_ids` and `private_task_ids` are refused without.
+
+An answer lists at most 500 tasks. When it leaves some out it says how many in
+`tasks_left_out`, with a `hint`; counts, pace and periods still include them.
+The command line lists them all.
+
+The call writes nothing to a repository. With `initiative_ids`, roady notes in
+your data directory where their repositories were found, as the command line
+does. [Figures format](adr/0005-projects-and-initiatives.md#figures)
 
 ### Select a repository
 

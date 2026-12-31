@@ -29,6 +29,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   checkouts on this computer and fetches nothing; one it cannot read is shown
   as such and left out of the totals. `roady status --figures --json
   --initiative ID` adds an initiative's figures. [Initiatives](docs/advanced.md#initiatives)
+- `roady_status` with `figures: true` gives the figures over MCP, the same
+  answer as `roady status --figures --json`. It lists at most 500 tasks and says
+  how many it leaves out. [MCP guide](docs/mcp-guide.md#figures)
 - The MCP tool `roady_project` adds, edits, lists and shows projects and their
   milestones, and posts updates. Tasks in `roady_capture` take `project_id` and
   `milestone_id`.

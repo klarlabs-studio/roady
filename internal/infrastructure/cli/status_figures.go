@@ -1,13 +1,9 @@
 package cli
 
 import (
-	"encoding/json"
 	"fmt"
-	"time"
 
-	"github.com/felixgeelhaar/roady/pkg/application"
-	"github.com/felixgeelhaar/roady/pkg/domain/planning"
-	"github.com/felixgeelhaar/roady/pkg/storage"
+	"github.com/felixgeelhaar/roady/internal/infrastructure/wiring"
 	"github.com/spf13/cobra"
 )
 
@@ -17,8 +13,12 @@ var (
 	statusBy         string
 	statusPrivateIDs []string
 	statusInitiative []string
-	statusFiguresNow = time.Now
 )
+
+var figuresFlagNames = wiring.FiguresNames{
+	Project: "--project", Labels: "--label", Status: "--status", Since: "--since", By: "--by",
+	Initiative: "--initiative", Private: "--private-task", Public: "--public",
+}
 
 func addFiguresFlags(cmd *cobra.Command) {
 	f := cmd.Flags()
@@ -42,32 +42,18 @@ func checkFiguresFlags(cmd *cobra.Command) error {
 		}
 		return nil
 	}
-	if _, _, err := projectFlags(cmd); err != nil {
-		return err
-	}
 	if !statusJSON {
 		return fmt.Errorf("--figures requires --json")
 	}
 	if viewPrivate {
 		return fmt.Errorf("--figures requires an exact private task ID for each private task: use --private-task")
 	}
-	if len(statusInitiative) > 0 {
-		for _, name := range []string{"project", "label", "status"} {
-			if cmd.Flags().Changed(name) {
-				return fmt.Errorf("--%s narrows the figures of this repository; it cannot be used with --initiative", name)
-			}
-		}
+	r, err := figuresRequest(cmd)
+	if err != nil {
+		return err
 	}
-	for _, id := range statusInitiative {
-		if !planning.IsInitiativeID(id) {
-			return fmt.Errorf("--initiative needs an initiative ID. See roady initiative list")
-		}
-	}
-	if viewPublic && len(statusPrivateIDs) > 0 {
-		return fmt.Errorf("--private-task cannot be used with --public")
-	}
-	if viewPublic && len(statusInitiative) > 0 {
-		return fmt.Errorf("--initiative cannot be used with --public: initiatives are only yours")
+	if err := r.Check(figuresFlagNames); err != nil {
+		return err
 	}
 	for _, name := range []string{"snapshot", "priority", "due", "no-label", "ready", "blocked", "active", "limit"} {
 		if cmd.Flags().Changed(name) {
@@ -77,82 +63,29 @@ func checkFiguresFlags(cmd *cobra.Command) error {
 	return nil
 }
 
-func figuresOptions(statuses planning.StatusFilter) (application.FiguresOptions, error) {
-	if statusBy != "day" && statusBy != "week" {
-		return application.FiguresOptions{}, fmt.Errorf("--by must be day or week")
-	}
-	for _, id := range statusPrivateIDs {
-		if !planning.IsPrivateID(id) {
-			return application.FiguresOptions{}, fmt.Errorf("--private-task needs an exact private task ID")
-		}
-	}
-	zone, err := loadFiguresZone("/etc/localtime")
-	if err != nil {
-		return application.FiguresOptions{}, err
-	}
-	opt := application.FiguresOptions{
-		Now: statusFiguresNow().In(zone), By: statusBy, Labels: statusLabels, Statuses: statuses, PrivateIDs: statusPrivateIDs,
-	}
-	if statusSince != "" {
-		since, err := time.Parse(time.DateOnly, statusSince)
-		if err != nil || since.Year() == 0 || since.Format(time.DateOnly) != statusSince {
-			return application.FiguresOptions{}, fmt.Errorf("--since must be a date in YYYY-MM-DD format")
-		}
-		if statusSince > opt.Now.Format(time.DateOnly) {
-			return application.FiguresOptions{}, fmt.Errorf("--since cannot be in the future")
-		}
-		opt.Since = &since
-	}
-	return opt, nil
-}
-
-func runStatusFigures(cmd *cobra.Command, statuses planning.StatusFilter) error {
-	opt, err := figuresOptions(statuses)
-	if err != nil {
-		return err
-	}
+func figuresRequest(cmd *cobra.Command) (wiring.FiguresRequest, error) {
 	root, err := getProjectRoot()
 	if err != nil {
-		return err
+		return wiring.FiguresRequest{}, err
 	}
-	opt.Project, _, err = projectFlags(cmd)
+	r := wiring.FiguresRequest{
+		Root: root, Project: optionalString(cmd, "project"), Status: optionalString(cmd, "status"),
+		Since: statusSince, By: statusBy, InitiativeIDs: statusInitiative, PrivateIDs: statusPrivateIDs, Public: viewPublic,
+	}
+	if cmd.Flags().Changed("label") {
+		r.Labels = statusLabels
+	}
+	return r, nil
+}
+
+func runStatusFigures(cmd *cobra.Command) error {
+	r, err := figuresRequest(cmd)
 	if err != nil {
 		return err
 	}
-	ws, err := planStoreFor(root)
-	if err != nil {
-		return err
-	}
-	opt.Commit, opt.Dirty, err = ws.Repo.RoadyRevision(cmd.Context())
-	if err != nil {
-		return err
-	}
-	var private application.FigureTaskRepository
-	if len(opt.PrivateIDs) > 0 {
-		repo, err := storage.OpenPrivateReadOnly(ws.Repo)
-		if err != nil {
-			return fmt.Errorf("read the private tasks: %w", err)
-		}
-		if repo != nil {
-			private = repo
-		}
-	}
-	figures, err := application.ReadFigures(ws.Repo, private, opt)
+	figures, err := wiring.ReadFigures(cmd.Context(), r, figuresFlagNames)
 	if err != nil {
 		return MapError(err)
 	}
-	if len(statusInitiative) > 0 {
-		svc, err := initiativeService("")
-		if err != nil {
-			return err
-		}
-		initiatives, err := svc.Figures(statusInitiative, opt)
-		if err != nil {
-			return err
-		}
-		figures.AddInitiatives(initiatives)
-	}
-	enc := json.NewEncoder(cmd.OutOrStdout())
-	enc.SetIndent("", "  ")
-	return enc.Encode(figures)
+	return wiring.WriteFigures(cmd.OutOrStdout(), figures)
 }

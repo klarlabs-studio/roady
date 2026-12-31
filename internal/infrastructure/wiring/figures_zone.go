@@ -1,4 +1,4 @@
-package cli
+package wiring
 
 import (
 	"fmt"
@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-func loadFiguresZone(localtime string) (*time.Location, error) {
+func LoadFiguresZone(localtime string) (*time.Location, error) {
 	tz, specified := os.LookupEnv("TZ")
 	if !specified {
 		if loc, err := loadFiguresZoneFile(localtime); err == nil {

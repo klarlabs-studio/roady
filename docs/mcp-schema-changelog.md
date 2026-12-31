@@ -24,6 +24,11 @@ came from an issue has `imported_from`.
 `list`, `show` and `update`. `edit` takes `add_project`, a project of the
 repository in `project_path`, and `remove_project`.
 
+**Figures.** `roady_status` takes `figures: true`, with `since`, `by`,
+`project_id`, `initiative_ids` and `private_task_ids`, and the existing
+`labels` and `status`. It returns the JSON of `roady status --figures --json`.
+Past 500 tasks it has `tasks_left_out` and `hint`.
+
 Writing calls, `roady_next` among them, refuse an `actor`, `agent`, `owner` or
 `session_id` with a private task id, control characters, line breaks or invisible formatting.
 

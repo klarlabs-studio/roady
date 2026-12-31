@@ -126,7 +126,7 @@ func runStatusCmd(cmd *cobra.Command, args []string) error {
 		return err
 	}
 	if statusFigures {
-		return runStatusFigures(cmd, statuses)
+		return runStatusFigures(cmd)
 	}
 	if _, err := planning.ParseTaskPriorities(priorityFilter); err != nil {
 		return err

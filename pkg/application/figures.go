@@ -50,6 +50,9 @@ type Figures struct {
 	// Initiatives are those asked for by id, and null without one.
 	Initiatives []FigureInitiative `json:"initiatives"`
 	Unknown     []FigureUnknown    `json:"unknown"`
+	// TasksLeftOut and Hint are set only by LimitTasks.
+	TasksLeftOut int    `json:"tasks_left_out,omitempty"`
+	Hint         string `json:"hint,omitempty"`
 }
 
 type FigureUnknown struct {
@@ -266,6 +269,59 @@ func newFigures(opts FiguresOptions) Figures {
 func (f *Figures) AddInitiatives(all []FigureInitiative) {
 	f.Initiatives = all
 	f.Unknown = slices.DeleteFunc(f.Unknown, func(u FigureUnknown) bool { return u.Field == "initiatives" })
+}
+
+// LimitTasks keeps at most limit tasks in the whole answer, those named in keep
+// first, and says how many were left out of each list. Counts, pace and periods
+// still count them.
+func (f *Figures) LimitTasks(limit int, keep []string) {
+	left := limit
+	f.TasksLeftOut = cutFigureTasks(&f.Tasks, &f.Unknown, &left, keep)
+	total := f.TasksLeftOut
+	for i := range f.Initiatives {
+		for j := range f.Initiatives[i].Projects {
+			p := &f.Initiatives[i].Projects[j]
+			p.TasksLeftOut = cutFigureTasks(&p.Tasks, &p.Unknown, &left, nil)
+			total += p.TasksLeftOut
+		}
+	}
+	if total > 0 {
+		f.Hint = fmt.Sprintf("%d tasks are not listed: an answer lists at most %d. Counts, pace and periods include them. "+
+			"Narrow with project_id, labels or status, ask for fewer initiatives, or run `roady status --figures --json` for all.", total, limit)
+	}
+}
+
+// cutFigureTasks takes out the tasks there is no room for, with what is unknown
+// about them.
+func cutFigureTasks(tasks *[]FigureTask, unknown *[]FigureUnknown, left *int, keep []string) int {
+	named := 0
+	for _, t := range *tasks {
+		if slices.Contains(keep, t.ID) {
+			named++
+		}
+	}
+	room := max(*left-named, 0)
+	gone := map[string]bool{}
+	*tasks = slices.DeleteFunc(*tasks, func(t FigureTask) bool {
+		if slices.Contains(keep, t.ID) {
+			return false
+		}
+		if room > 0 {
+			room--
+			return false
+		}
+		gone[t.ID] = true
+		return true
+	})
+	*left = max(*left-len(*tasks), 0)
+	if len(gone) > 0 {
+		*unknown = slices.DeleteFunc(*unknown, func(u FigureUnknown) bool {
+			rest, ok := strings.CutPrefix(u.Field, "tasks.")
+			id, _, _ := strings.Cut(rest, ".")
+			return ok && gone[id]
+		})
+	}
+	return len(gone)
 }
 
 func (f *Figures) unknown(field, reason string) {

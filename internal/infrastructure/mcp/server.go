@@ -352,7 +352,7 @@ func (s *Server) registerTools() {
 		Handler(s.handleDrift)
 
 	s.tool("roady_status").
-		Description("Project progress and tasks, filterable by ready, blocked, active, status and priority.").
+		Description("Project progress and tasks, filterable by ready, blocked, active, status and priority. With figures: true, the figures to draw a timeline or progress from; private tasks and initiatives are in them only when asked for by exact id, and the answer says so (private_included, initiatives). It writes nothing to the repository; initiatives note in your data directory where their repositories were found.").
 		Handler(s.handleStatus)
 
 	s.tool("roady_query").
@@ -506,6 +506,13 @@ type StatusArgs struct {
 	JSON          FlexBool `json:"json,omitempty" jsonschema:"description=Structured output instead of text"`
 	Snapshot      FlexBool `json:"snapshot,omitempty" jsonschema:"description=Progress and task ids by lifecycle stage instead of the task list"`
 	ProjectPath   string   `json:"project_path,omitempty" jsonschema:"description=Project directory (default: server root)"`
+
+	Figures        FlexBool `json:"figures,omitempty" jsonschema:"description=Return the figures as roady status --figures --json does: dates, counts and pace of tasks and projects. Narrow with project_id, labels and status"`
+	Since          *string  `json:"since,omitempty" jsonschema:"description=figures: first date to count, YYYY-MM-DD"`
+	By             *string  `json:"by,omitempty" jsonschema:"description=figures: group counts by day or week (default)"`
+	ProjectID      *string  `json:"project_id,omitempty" jsonschema:"description=figures: one project; empty selects the tasks in none"`
+	InitiativeIDs  []string `json:"initiative_ids,omitempty" jsonschema:"description=figures: add these initiatives, each by exact id"`
+	PrivateTaskIDs []string `json:"private_task_ids,omitempty" jsonschema:"description=figures: add these private tasks, each by exact id"`
 }
 
 func (s *Server) handleTransitionTask(ctx context.Context, args TransitionTaskArgs) (any, error) {
@@ -568,6 +575,12 @@ func (s *Server) handleDetectDrift(ctx context.Context, args DetectDriftArgs) (a
 }
 
 func (s *Server) handleStatus(ctx context.Context, args StatusArgs) (any, error) {
+	if args.Figures {
+		return s.handleFigures(ctx, args)
+	}
+	if name := args.figuresOnly(); name != "" {
+		return mcpErr(name + " requires figures: true"), nil
+	}
 	if err := planning.ValidateDueFilter(args.Due); err != nil {
 		return mcpErr(err.Error()), nil
 	}
