@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.34.0] - 2026-12-31
+
 ### Added
 
 - Every place that shows a task shows its title beside its id, and the commit
@@ -15,7 +17,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   issue says so beside the id.
 - `roady drift detect` names a requirement that two tasks were made from, as
   two branches that both generate the plan can do.
-
 - **Project updates.** `roady project update ID --health on-track|at-risk|off-track
   -m "…"` says how a project is going. roady adds the tasks done, added and
   canceled and the dates moved since the last update, from the audit log.
@@ -70,6 +71,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The audit log is written under a lock. Two programs could write to it at the
+  same time.
 - A title given to `roady add`, a capture or a split never means a task that
   was imported from an issue, and `roady status` and `plan generate` show ids.
 - A dry run and a refused capture, add or split show no id that was not

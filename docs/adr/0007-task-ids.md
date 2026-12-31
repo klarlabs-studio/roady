@@ -1,7 +1,7 @@
 # ADR 0007: Random task ids, and a recorded link to what a task was made from
 
-- Status: proposed, 2026-12-30. The rule is the owner's (references use the id, the
-  name is only shown beside it); the design below is not reviewed yet.
+- Status: accepted, 2026-12-31. The rule is the owner's: references use the id, the
+  name is only shown beside it.
 
 ## Context
 
