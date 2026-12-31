@@ -22,8 +22,8 @@ Tasks in `roady_capture` take `project_id` and `milestone_id`, with the rules
 of `--project` and `--milestone`. In `roady_project` `show`, a task whose title
 came from an issue has `imported_from`.
 
-Writing calls refuse an `actor`, `agent` or `session_id` with a private task
-id, control characters, line breaks or invisible formatting.
+Writing calls, `roady_next` among them, refuse an `actor`, `agent`, `owner` or
+`session_id` with a private task id, control characters, line breaks or invisible formatting.
 
 **Task ids.** roady gives every new task its id. An `id` in `roady_capture`
 that no task has is a name inside that call; the answer has `ids` (name to id)

@@ -101,14 +101,15 @@ func (s *ProjectService) updateFacts(c *planning.ProjectCatalog, id string) (*Up
 const completionInFlight = time.Minute
 
 // unrecorded says whether a done task with no completion in the log leaves the
-// done tasks of the window unknown. completed is what the state says. One from
-// before the window is not news, and one just saved is still on its way to the
-// log, so that the next update has it.
+// done tasks of the window unknown. completed is what the state says. One just
+// saved is still on its way to the log, so that the next update has it. One
+// saved shortly before the window may have been passed over as that by the last
+// update, so it counts here too; one from before that is not news.
 func unrecorded(completed *time.Time, since, until time.Time) bool {
 	if completed == nil {
 		return true
 	}
-	return completed.After(since) && until.Sub(*completed) > completionInFlight
+	return completed.After(since.Add(-completionInFlight)) && until.Sub(*completed) > completionInFlight
 }
 
 func unknownFacts(until time.Time, reason string) *UpdateFacts {

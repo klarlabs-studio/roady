@@ -233,3 +233,41 @@ func TestProjectShowSaysATitleCameFromAnIssue(t *testing.T) {
 		t.Errorf("list = %s", out)
 	}
 }
+
+// Each handler that takes a name and writes checks it itself, however it is
+// reached.
+func TestEveryWritingHandlerRefusesABadIdentity(t *testing.T) {
+	f := newAssignFixture(t)
+	s, ctx := f.server, context.Background()
+	plan := filepath.Join(f.repo.Root(), "notes.md")
+	if err := os.WriteFile(plan, []byte("# Notes\n\n- [ ] One step\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	const bad = "private-1a2b3c4d"
+	before := f.files()
+	for name, call := range map[string]func() (any, error){
+		"plan import": func() (any, error) { return s.handlePlanImport(ctx, PlanImportArgs{Path: plan, Actor: bad}) },
+		"task check":  func() (any, error) { return s.handleTaskCheck(ctx, TaskCheckArgs{TaskID: "t1", Actor: bad}) },
+		"transition actor": func() (any, error) {
+			return s.handleTransitionTask(ctx, TransitionTaskArgs{TaskID: "t1", Event: "start", Actor: bad})
+		},
+		"transition session": func() (any, error) {
+			return s.handleTransitionTask(ctx, TransitionTaskArgs{TaskID: "t1", Event: "start", SessionID: bad})
+		},
+		"dispatch": func() (any, error) {
+			return s.handleDispatchTask(ctx, DispatchTaskArgs{TaskID: "t1", Agent: "sub", Session: bad})
+		},
+		"next": func() (any, error) { return s.handleNext(ctx, NextArgs{Owner: bad}) },
+	} {
+		res, err := call()
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if !isToolError(res) || !strings.Contains(resultText(res), "refused") {
+			t.Errorf("%s accepted it: %s", name, resultText(res))
+		}
+	}
+	if f.files() != before {
+		t.Error("the name was written somewhere")
+	}
+}

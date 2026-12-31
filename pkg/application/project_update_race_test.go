@@ -251,3 +251,37 @@ func TestACompletionThisLogNeverGets(t *testing.T) {
 		t.Errorf("second: %v", second.Facts.Unknown)
 	}
 }
+
+// A completion passed over as still on its way, which then never arrives, is
+// named as unknown by the next update, and by that one only.
+func TestACompletionThatNeverArrivesIsNotDropped(t *testing.T) {
+	repo, audit, project, _ := updateFixture(t)
+	state, err := repo.LoadState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	completed := time.Now()
+	state.TaskStates["task-one"] = planning.TaskResult{Status: planning.StatusDone, CompletedAt: &completed}
+	if err := repo.SaveState(state); err != nil {
+		t.Fatal(err)
+	}
+	svc := NewProjectService(repo, audit, "ana")
+	post := func(later time.Duration) *UpdateFacts {
+		t.Helper()
+		svc.now = func() time.Time { return completed.Add(later) }
+		u, err := svc.PostUpdate(project, "on-track", "x")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u.Facts
+	}
+	if first := post(time.Second); first.Done == nil {
+		t.Errorf("still on its way: %v", first.Unknown)
+	}
+	if second := post(2 * time.Minute); second.Done != nil {
+		t.Errorf("never arrived: done = %v, want unknown", second.Done)
+	}
+	if third := post(4 * time.Minute); third.Done == nil {
+		t.Errorf("said already: %v", third.Unknown)
+	}
+}

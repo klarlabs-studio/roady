@@ -32,7 +32,7 @@ func refuseIdentity(names ...string) *mcpserver.StructuredResult {
 			err = fmt.Errorf("it has control characters or invisible formatting: nothing was written")
 		}
 		if err != nil {
-			return mcpErr("actor, agent or session_id refused: " + err.Error())
+			return mcpErr("actor, agent, owner or session_id refused: " + err.Error())
 		}
 	}
 	return nil

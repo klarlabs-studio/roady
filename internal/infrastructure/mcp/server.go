@@ -505,6 +505,9 @@ type StatusArgs struct {
 }
 
 func (s *Server) handleTransitionTask(ctx context.Context, args TransitionTaskArgs) (any, error) {
+	if refused := refuseIdentity(args.Actor, args.Agent, args.SessionID); refused != nil {
+		return refused, nil
+	}
 	svc, err := s.servicesForPath(args.ProjectPath)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
@@ -806,6 +809,9 @@ func (s *Server) ServeStdio(ctx context.Context) error {
 // as a recorded transition is invisible to the audit trail, so the brief names
 // the exact call and fills in the agent and session.
 func (s *Server) handleDispatchTask(ctx context.Context, args DispatchTaskArgs) (any, error) {
+	if refused := refuseIdentity(args.Agent, args.Session); refused != nil {
+		return refused, nil
+	}
 	svc, err := s.servicesForPath(args.ProjectPath)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
@@ -841,6 +847,9 @@ type TaskCheckArgs struct {
 }
 
 func (s *Server) handleTaskCheck(ctx context.Context, args TaskCheckArgs) (any, error) {
+	if refused := refuseIdentity(args.Actor); refused != nil {
+		return refused, nil
+	}
 	svc, err := s.servicesForPath(args.ProjectPath)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
@@ -912,6 +921,9 @@ type PlanImportArgs struct {
 }
 
 func (s *Server) handlePlanImport(ctx context.Context, args PlanImportArgs) (any, error) {
+	if refused := refuseIdentity(args.Actor); refused != nil {
+		return refused, nil
+	}
 	if strings.TrimSpace(args.Path) == "" {
 		return mcpErr("path is required: the plan file to import."), nil
 	}
@@ -958,6 +970,9 @@ type NextArgs struct {
 }
 
 func (s *Server) handleNext(ctx context.Context, args NextArgs) (any, error) {
+	if refused := refuseIdentity(args.Owner); refused != nil {
+		return refused, nil
+	}
 	svc, err := s.servicesForPath(args.ProjectPath)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
