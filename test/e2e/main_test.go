@@ -25,6 +25,17 @@ func TestMain(m *testing.M) {
 	if err := os.Unsetenv("ROADY_PROJECT"); err != nil {
 		panic(err)
 	}
+	// git tidies a repository in the background after a commit, while a test
+	// reads its files or removes it.
+	for name, value := range map[string]string{
+		"GIT_CONFIG_COUNT": "2",
+		"GIT_CONFIG_KEY_0": "maintenance.auto", "GIT_CONFIG_VALUE_0": "false",
+		"GIT_CONFIG_KEY_1": "gc.auto", "GIT_CONFIG_VALUE_1": "0",
+	} {
+		if err := os.Setenv(name, value); err != nil {
+			panic(err)
+		}
+	}
 	os.Exit(buildAndRun(m))
 }
 
