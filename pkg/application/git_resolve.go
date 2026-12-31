@@ -221,8 +221,18 @@ func samePlan(a, b *planning.Plan) bool {
 // mergeStates merges the state. A task both sides worked on is a conflict: the
 // log can be behind either of them, so it does not settle one.
 func (m *merge) mergeStates() {
-	sides := m.un.State
+	sides := *m.un.State
+	if m.un.SharedState {
+		base, theirs := m.plan, m.plan
+		if m.un.Plan != nil {
+			base, theirs = m.un.Plan.Base, m.un.Plan.Theirs
+		}
+		sides.Base, sides.Theirs = ofItsPlan(sides.Base, base), ofItsPlan(sides.Theirs, theirs)
+	}
 	state, conflicts := planning.MergeStates(sides.Base, sides.Ours, sides.Theirs, m.prefer)
+	if m.un.SharedState {
+		keepOtherTasks(state, sides.Ours, m.plan)
+	}
 	// SaveState compares with the file it replaces, which is ours.
 	state.Version = sides.Ours.Version
 	m.state, m.before = state, sides.Ours
@@ -230,6 +240,29 @@ func (m *merge) mergeStates() {
 	// Also when only their side differs: git may have put that into the checkout.
 	for _, side := range []*planning.ExecutionState{sides.Ours, sides.Theirs} {
 		m.writeState = m.writeState || state.ProjectID != side.ProjectID || !sameJSON(state.TaskStates, side.TaskStates)
+	}
+}
+
+// ofItsPlan is a side's state without the tasks its plan does not have. A
+// state file says nothing about those: it has them or not by the release that
+// wrote it.
+func ofItsPlan(s *planning.ExecutionState, p *planning.Plan) *planning.ExecutionState {
+	if s == nil || p == nil {
+		return s
+	}
+	out := *s
+	out.TaskStates = maps.Clone(s.TaskStates)
+	maps.DeleteFunc(out.TaskStates, func(id string, _ planning.TaskResult) bool { return taskIndex(p, id) < 0 })
+	return &out
+}
+
+// keepOtherTasks keeps in the shared state what belongs to no task of the
+// merged plan: another worktree or branch may have it.
+func keepOtherTasks(merged, shared *planning.ExecutionState, p *planning.Plan) {
+	for id, r := range shared.TaskStates {
+		if _, kept := merged.TaskStates[id]; !kept && (p == nil || taskIndex(p, id) < 0) {
+			merged.TaskStates[id] = r
+		}
 	}
 }
 

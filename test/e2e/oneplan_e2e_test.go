@@ -112,6 +112,12 @@ func TestAdoptSeparatePlans(t *testing.T) {
 	if got := c.roady("goal", "list"); !strings.Contains(got, "Record tree health") {
 		t.Errorf("moved goal is missing:\n%s", got)
 	}
+	// Both state files have the adopted states, the moved one under its new id.
+	for what, s := range map[string]stateFile{"the copy": c.copied(), "the shared state": c.shared()} {
+		if s.TaskStates[adopted]["status"] != "in_progress" {
+			t.Errorf("%s: %v", what, s.TaskStates)
+		}
+	}
 	logPath := filepath.Join(repo.ProjectBase(), storage.EventsFile)
 	combined := readAdoptionFile(t, logPath)
 	if !bytes.Contains(combined, sourceLog) {

@@ -93,6 +93,9 @@ func TestStateIsSharedAcrossWorktrees(t *testing.T) {
 	seed := planning.NewExecutionState("p")
 	seed.SetTaskStatus("t1", planning.StatusDone)
 	_ = os.WriteFile(filepath.Join(main, ".roady", "state.json"), mustJSON(t, seed), 0o600)
+	// The copy in a checkout has the tasks of its plan only.
+	plan := &planning.Plan{ID: "p", Tasks: []planning.Task{{ID: "t1"}, {ID: "t2"}}}
+	_ = os.WriteFile(filepath.Join(main, ".roady", "plan.json"), mustJSON(t, plan), 0o600)
 	git(main, "add", ".")
 	git(main, "commit", "-q", "-m", "init")
 	wt := filepath.Join(t.TempDir(), "wt")

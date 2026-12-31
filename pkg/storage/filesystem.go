@@ -36,6 +36,10 @@ type FilesystemRepository struct {
 	// and the repository they belong to.
 	privateDir string
 	publicRepo *FilesystemRepository
+
+	// Notify takes what a person should be told about a write. Nil prints it
+	// to standard error.
+	Notify func(message string)
 }
 
 // NewFilesystemRepository opens the repository plan at <root>/.roady/.

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- The committed `.roady/state.json` has the states of the tasks in that
+  checkout's plan only. Before, a write copied the whole shared state into it,
+  ids of other worktrees' tasks included. The next write takes such leftovers
+  out and says so once; the state the worktrees share keeps everything, also
+  through `roady plan prune` and `roady git resolve`.
+
 ## [0.34.0] - 2026-12-31
 
 ### Added

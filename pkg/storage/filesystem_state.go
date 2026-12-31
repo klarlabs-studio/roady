@@ -15,7 +15,8 @@ import (
 // processes saving from the same version exactly one succeeds and the other
 // gets a ConflictError to reload and retry. In a git repository the state is
 // the shared file every worktree reads; the checkout's state.json is
-// rewritten after it as a mirror for commits.
+// rewritten after it as a mirror for commits, with the states of the tasks in
+// this checkout's plan.
 func (r *FilesystemRepository) SaveState(s *planning.ExecutionState) error {
 	return r.saveState(s, false)
 }
@@ -82,7 +83,7 @@ func (r *FilesystemRepository) saveState(s *planning.ExecutionState, restore boo
 	}
 	// The mirror is for review; the shared file already holds the truth, so
 	// a failure here must not fail the save.
-	_ = r.write(local, data)
+	_ = r.copyState()
 	return nil
 }
 

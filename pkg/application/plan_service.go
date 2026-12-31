@@ -258,6 +258,11 @@ func (s *PlanService) prunePlan() error {
 // bump the state version and provoke a spurious optimistic-locking conflict
 // for a concurrent writer.
 func (s *PlanService) pruneOrphanedState(plan *planning.Plan) error {
+	// With other worktrees the state is theirs too, and a task this plan does
+	// not have may well be in one of theirs.
+	if r, ok := s.repo.(interface{ SharesStateWithWorktrees() bool }); ok && r.SharesStateWithWorktrees() {
+		return nil
+	}
 	state, err := s.repo.LoadState()
 	if err != nil || state == nil {
 		// No state yet is not an error: a plan can be pruned before any

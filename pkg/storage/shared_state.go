@@ -109,6 +109,17 @@ func (r *FilesystemRepository) sharedStateFile() string {
 	return filepath.Join(common, SharedStateDir, rel, StateFile)
 }
 
+// SharesStateWithWorktrees reports whether the shared state is read by another
+// worktree as well. One that was deleted and not yet pruned by git counts.
+func (r *FilesystemRepository) SharesStateWithWorktrees() bool {
+	if r.sharedStatePath() == "" {
+		return false
+	}
+	common, _, _ := gitCommonDir(r.root)
+	entries, err := os.ReadDir(filepath.Join(common, "worktrees"))
+	return err == nil && len(entries) > 0
+}
+
 // StateLocation reports where execution state is read from and written to:
 // the shared file in the common git dir, or the checkout's state.json.
 func (r *FilesystemRepository) StateLocation() (path string, shared bool) {
