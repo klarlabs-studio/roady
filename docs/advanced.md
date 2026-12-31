@@ -105,6 +105,76 @@ and no control characters.
 - **Two branches can both post.** A merge keeps both, and the later time is the
   newest. If git stops on `events.jsonl`, run `roady git resolve`.
 
+## Initiatives
+
+An initiative collects projects from several repositories and says how they are
+going. It is optional. You pick its projects by hand; it never holds tasks.
+
+    roady initiative add "Summer release" --status active      # prints its id
+    roady -C ~/code/server initiative edit initiative-9c1d0a7e --add-project project-37c3a9c1
+    roady -C ~/code/app    initiative edit initiative-9c1d0a7e --add-project project-5a0b22f4
+    roady initiative update initiative-9c1d0a7e --health at-risk -m "The app waits for the server."
+    roady initiative show initiative-9c1d0a7e
+
+| Command | What it does |
+|---|---|
+| `roady initiative add NAME --status STATUS` | Add one. Status is Proposed, Planned, Active, Completed or Canceled. `--description`, `--owner` and `--target YYYY-MM-DD` give details. `--json` prints an object with the `id`. |
+| `roady initiative edit ID` | Change the same fields, and `--name`. An empty value clears an optional one. |
+| `roady initiative edit ID --add-project PROJECT-ID` | Put a project of this repository into it; `-C` names another repository. |
+| `roady initiative edit ID --remove-project PROJECT-ID` | Take it out. The repository need not be there. |
+| `roady initiative list` and `roady initiative show ID` | Health, progress and projects. Both take `--json`. |
+| `roady initiative update ID --health on-track\|at-risk\|off-track -m TEXT` | Say how it is going. |
+
+These commands work in any folder.
+
+**Initiatives stay on this computer.** They are in one file in your data
+directory, `roady/private/initiatives.json` under `XDG_DATA_HOME` (without it,
+`~/.local/share`; on Windows, `LOCALAPPDATA`), beside your
+[private tasks](private-tasks.md) and readable only by you. Nothing is written
+into a repository: no file under `.roady`, no audit entry and no commit
+suggestion names an initiative. The file is not synced and there is no command
+to export it; copy it to back it up or to move it. Releases up to 0.33.1 leave
+it alone.
+
+**Health and progress.** An initiative's health comes from its newest update;
+without one it reads "no update". Beside it are each project's own health, from
+the project's newest update, and progress. The totals add up the projects that
+can be read.
+
+**Updates.** An update is never edited. roady adds what happened in each project
+since the last update that could read it, or since the project was added: tasks
+done, added and canceled, and dates moved, from the project's audit log. What it
+cannot say is unknown, with the reason. Projects with nothing new are named in
+one line. Of two updates posted at once, the second starts where the first
+ended.
+
+**How a repository is found.** A project is known by its repository's remote and
+its id. roady reads the checkout on this computer. It fetches nothing, runs no
+command there and writes nothing.
+
+- The ssh and https forms of one address are one repository. A user name or
+  password in the address is dropped: it is neither stored nor shown.
+- roady remembers the folder it read last. If the folder moved, run
+  `roady initiative show` inside the new one, or add the project again.
+- With two clones, the one you added the project from counts. Adding it again
+  from the other switches.
+- Another folder takes the place of the remembered one only when that is gone or
+  holds another repository. A clone that cannot be read for a while, say with a
+  damaged plan, stays the chosen one and reads "not readable".
+- A project added from a linked worktree is read from the main checkout once
+  the worktree is gone.
+- Without a remote the project is known by its folder. After moving it, add the
+  project again.
+- If the repository's remote changed, add the project again from the same
+  folder. It stays the same project, and nothing told before is told again.
+- Forks have the same project ids. To take one out, name it with `-C`.
+
+**A project that cannot be read** is shown by name with "not readable here, last
+read on DATE". Its old health and progress are not shown, it is in no total,
+and the totals say how many are missing. That is so when the folder is gone,
+holds another repository, or its plan files are damaged, too large (16 MiB, the
+audit log 64 MiB) or links. A `.roady` that is itself a link is not followed.
+
 ## Adopt separate plans
 
 Run `roady project adopt --dry-run` from the repository root to preview the
@@ -184,7 +254,12 @@ describe the whole project.
 
 Each project has its newest update as `update`, and its age in
 `update_age_hours`. Without one both are `null` with the reason "no update".
-Initiatives are `null` with a reason.
+`initiatives` is `null` unless you ask for one by id with `--initiative ID`
+(repeatable), so that the figures of a repository name none by themselves. Each
+has its newest update, and for every project that can be read the same figures
+under `projects`: `project`, `tasks`, `period`, `start_to_done` and `unknown`.
+The others are under `not_readable` and in no figure. `--project`, `--label`,
+`--status` and `--public` cannot be used with it.
 Unrecognized audit entries are skipped. A malformed line returns an error
 with its line number. [Figures format](adr/0005-projects-and-initiatives.md#figures)
 

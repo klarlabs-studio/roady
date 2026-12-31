@@ -126,7 +126,7 @@
     },
     {
       "field": "initiatives",
-      "reason": "initiative figures are not available"
+      "reason": "none asked for by id"
     },
     {
       "field": "projects.project-37c3a9c1.milestones.milestone-b37a0001.completed",

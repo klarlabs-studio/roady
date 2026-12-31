@@ -30,6 +30,8 @@ var commandGroupAssignments = map[string]string{
 	"triage":  groupGetStarted,
 	"project": groupGetStarted,
 
+	"initiative": groupTrackReport,
+
 	"drift": groupTrackReport,
 	"query": groupTrackReport,
 	"stats": groupTrackReport,

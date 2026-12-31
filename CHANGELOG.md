@@ -22,6 +22,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `project list`, `project show` and the figures give the newest update and its
   age. The text is written into the repository. Releases up to 0.33.1 keep the
   new audit entries and verify them. [Project updates](docs/advanced.md#project-updates)
+- **Initiatives.** `roady initiative add`, `edit`, `list`, `show` and `update`
+  collect projects from several repositories and say how they are going, over
+  MCP with `roady_initiative`. They are kept in your data directory, readable
+  only by you, and no repository is told of them. roady reads the other
+  checkouts on this computer and fetches nothing; one it cannot read is shown
+  as such and left out of the totals. `roady status --figures --json
+  --initiative ID` adds an initiative's figures. [Initiatives](docs/advanced.md#initiatives)
 - The MCP tool `roady_project` adds, edits, lists and shows projects and their
   milestones, and posts updates. Tasks in `roady_capture` take `project_id` and
   `milestone_id`.

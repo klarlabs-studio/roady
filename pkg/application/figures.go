@@ -47,8 +47,9 @@ type Figures struct {
 	Tasks           []FigureTask    `json:"tasks"`
 	Period          FigurePeriod    `json:"period"`
 	StartToDone     FigurePace      `json:"start_to_done"`
-	Initiatives     *struct{}       `json:"initiatives"`
-	Unknown         []FigureUnknown `json:"unknown"`
+	// Initiatives are those asked for by id, and null without one.
+	Initiatives []FigureInitiative `json:"initiatives"`
+	Unknown     []FigureUnknown    `json:"unknown"`
 }
 
 type FigureUnknown struct {
@@ -250,7 +251,7 @@ func newFigures(opts FiguresOptions) Figures {
 		Format: 1, AsOf: opts.Now, TimeZone: zone, Commit: opts.Commit, Uncommitted: opts.Dirty,
 		Projects: []FigureProject{}, Tasks: []FigureTask{}, Unknown: []FigureUnknown{},
 	}
-	out.unknown("initiatives", "initiative figures are not available")
+	out.unknown("initiatives", "none asked for by id")
 	switch {
 	case opts.Dirty == nil:
 		out.unknown("commit", "no Git repository")
@@ -259,6 +260,12 @@ func newFigures(opts FiguresOptions) Figures {
 		out.unknown("commit", "no commit yet")
 	}
 	return out
+}
+
+// AddInitiatives puts in the initiatives that were asked for.
+func (f *Figures) AddInitiatives(all []FigureInitiative) {
+	f.Initiatives = all
+	f.Unknown = slices.DeleteFunc(f.Unknown, func(u FigureUnknown) bool { return u.Field == "initiatives" })
 }
 
 func (f *Figures) unknown(field, reason string) {

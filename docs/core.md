@@ -252,6 +252,8 @@ Command groups:
 - `roady project milestone add PROJECT-ID NAME [--json]`,
   `roady project milestone edit ID` and `roady project milestone remove ID`
   manage milestones. Both add commands return the generated id.
+- `roady initiative add`, `edit`, `list`, `show` and `update` collect projects
+  across repositories, in the user's data directory. [Initiatives](advanced.md#initiatives)
 - `roady add`, `roady edit` and `roady task list` take `--project ID` and
   `--milestone ID`. A milestone id works on its own.
   [Project commands](advanced.md#projects-and-milestones)

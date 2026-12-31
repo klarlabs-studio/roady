@@ -87,3 +87,28 @@ func TestReadOnlyToolsAreNotDestructive(t *testing.T) {
 		}
 	}
 }
+
+// An initiative reads other repositories, so the tool is not closed to this one.
+func TestInitiativeToolReachesBeyondTheRepository(t *testing.T) {
+	if !toolBehaviours["roady_initiative"].openWorld {
+		t.Error("roady_initiative is registered as closed world")
+	}
+}
+
+// The guide counts the tools in words, and lists each one.
+func TestTheGuideCountsAndListsEveryTool(t *testing.T) {
+	raw, err := os.ReadFile("../../../docs/mcp-guide.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	words := map[int]string{16: "Sixteen", 17: "Seventeen", 18: "Eighteen", 19: "Nineteen", 20: "Twenty"}
+	names := registeredToolNames(t)
+	if want := words[len(names)] + " tools."; !strings.Contains(string(raw), want) {
+		t.Errorf("the guide does not say %q", want)
+	}
+	for _, name := range names {
+		if !strings.Contains(string(raw), "| `"+name+"` |") {
+			t.Errorf("the guide does not list %s", name)
+		}
+	}
+}

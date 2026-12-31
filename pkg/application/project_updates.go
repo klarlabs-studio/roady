@@ -54,20 +54,11 @@ type UpdateFacts struct {
 	TitlesImportedFrom map[string]string `json:"titles_imported_from,omitempty"`
 }
 
-type FactUnknown struct {
-	Field  string `json:"field"`
-	Reason string `json:"reason"`
-}
+// FactUnknown says why a fact is not known.
+type FactUnknown = planning.FactUnknown
 
-// MovedDate is a start or target date of the project or one of its milestones
-// that is no longer what it was. An empty value is no date.
-type MovedDate struct {
-	Milestone string `json:"milestone_id,omitempty"`
-	Name      string `json:"milestone_name,omitempty"`
-	Field     string `json:"field"`
-	From      string `json:"from"`
-	To        string `json:"to"`
-}
+// MovedDate is a date that is no longer what it was.
+type MovedDate = planning.MovedDate
 
 // oneLine is for what others wrote and roady prints in a line: no control
 // characters, terminal sequences, invisible formatting or line breaks.

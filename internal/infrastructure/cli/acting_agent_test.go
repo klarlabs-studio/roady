@@ -8,12 +8,21 @@ import (
 )
 
 // The tests run in agent sessions too: without this, who they act as would
-// depend on where they were started. A test that means an agent names it.
+// depend on where they were started. A test that means an agent names it. They
+// never read or write the developer's own data directory.
 func TestMain(m *testing.M) {
 	for _, name := range append(provenance.AgentEnv(), "ROADY_USER") {
 		_ = os.Unsetenv(name)
 	}
-	os.Exit(m.Run())
+	data, err := os.MkdirTemp("", "roady-data-")
+	if err != nil {
+		panic(err)
+	}
+	_ = os.Setenv("XDG_DATA_HOME", data)
+	_ = os.Setenv("LOCALAPPDATA", data)
+	code := m.Run()
+	_ = os.RemoveAll(data)
+	os.Exit(code)
 }
 
 // In an agent session the person in the git config decided nothing.
