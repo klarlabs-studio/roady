@@ -67,7 +67,9 @@ a branch from somebody else before you merge it, as with its code;
 ## Worktrees and clones
 
 The worktrees of a repository share one state, so work finished in one is
-finished in all of them, whatever is merged. It also keeps what a merge brought
+finished in all of them, whatever is merged. The `state.json` you commit has the
+states of the tasks in your branch's plan only; the shared one keeps the rest,
+also through a `roady plan prune` while there are other worktrees. It also keeps what a merge brought
 in when you give the merge up afterwards with `git merge --abort`. `roady state
 rebuild` brings it back to what the log in this checkout says; look at it with
 `--dry-run` first, because work of other worktrees is not in that log.

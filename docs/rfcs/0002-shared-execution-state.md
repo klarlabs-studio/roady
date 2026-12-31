@@ -47,7 +47,9 @@ covered: `events.jsonl` stays in the checkout and is committed, and
   processes in one checkout do.
 - `.roady/state.json` in the checkout is still written after each save, as
   a mirror, so a commit still shows progress to reviewers. It is never read
-  while the shared file exists.
+  while the shared file exists. It has the states of the tasks in that
+  checkout's plan only: the ids of other worktrees' tasks do not belong in
+  this branch's commits.
 - First use seeds the shared file from the checkout's `state.json`, so
   adopting this loses nothing.
 - Outside a git repository, or with `shared_state: false` in `policy.yaml`,

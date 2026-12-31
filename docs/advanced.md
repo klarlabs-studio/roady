@@ -286,7 +286,8 @@ with its line number. [Figures format](adr/0005-projects-and-initiatives.md#figu
 - Agents in separate git worktrees share one execution state: in a git
   repository it lives in the common git directory (`.git/roady/`), so a
   claim or completion in one worktree is seen by the others at once.
-  `.roady/state.json` in each checkout is a mirror for commits and review;
+  `.roady/state.json` in each checkout is a mirror for commits and review,
+  with the states of the tasks in that checkout's plan only;
   a fresh clone starts from it, and `roady state rebuild` reconstructs it
   from the committed event log. `shared_state: false` in `policy.yaml` keeps
   state per checkout ([rfcs/0002-shared-execution-state.md](rfcs/0002-shared-execution-state.md)).

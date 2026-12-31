@@ -28,6 +28,9 @@ type Unmerged struct {
 	Projects *MergeSides[*planning.ProjectCatalog]
 	// Log is the audit log, with the events of both sides when git stopped on it.
 	Log []byte
+	// SharedState says that the worktrees share the state: ours is then theirs
+	// too, and the file in a checkout has the tasks of that checkout only.
+	SharedState bool
 	// Files are the ones git stopped on, Others those of them that need a
 	// person, both by name.
 	Files  []string
@@ -42,6 +45,7 @@ func (r *FilesystemRepository) ReadUnmerged() (*Unmerged, error) {
 		return nil, err
 	}
 	u := &Unmerged{}
+	_, u.SharedState = r.StateLocation()
 	for name, blobs := range stages {
 		switch name {
 		case PlanFile, TasksFile, ProjectsFile, StateFile, EventsFile:
@@ -652,21 +656,6 @@ func (r *FilesystemRepository) Unstaged(name string) (bool, error) {
 		}
 	}
 	return false, nil
-}
-
-// copyState writes the state the worktrees share into the checkout. Saving it
-// does that too, but goes on when it fails, and this copy will be committed.
-func (r *FilesystemRepository) copyState() error {
-	shared, _ := r.StateLocation()
-	data, err := readOwn(shared)
-	if err != nil {
-		return err
-	}
-	path, err := r.ResolvePath(StateFile)
-	if err != nil {
-		return err
-	}
-	return r.write(path, data)
 }
 
 // StageMerged tells git that these files of the project are resolved. It leaves

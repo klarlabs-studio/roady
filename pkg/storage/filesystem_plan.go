@@ -56,7 +56,9 @@ func (r *FilesystemRepository) writePlan(p *planning.Plan, projects *planning.Pr
 	// now happen under the lock, as for state.json, and the file is replaced
 	// atomically so a reader never sees half of it.
 	return withFileLock(path, func() error {
+		var before map[string]bool // the tasks of the plan being replaced
 		if existing, err := readOwn(path); err == nil {
+			before, _ = taskIDs(existing)
 			var disk struct {
 				Version int `json:"version"`
 			}
@@ -102,6 +104,7 @@ func (r *FilesystemRepository) writePlan(p *planning.Plan, projects *planning.Pr
 			}
 			return errors.Join(err, undo())
 		}
+		r.followPlan(before)
 		return nil
 	})
 }
