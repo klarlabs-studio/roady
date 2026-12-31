@@ -165,6 +165,8 @@ command there and writes nothing.
   the worktree is gone.
 - Without a remote the project is known by its folder. After moving it, add the
   project again.
+- If the repository's remote changed, add the project again from the same
+  folder. It stays the same project, and nothing told before is told again.
 - Forks have the same project ids. To take one out, name it with `-C`.
 
 **A project that cannot be read** is shown by name with "not readable here, last

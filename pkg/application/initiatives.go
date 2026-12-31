@@ -43,10 +43,12 @@ type InitiativeService struct {
 	here, actor    string
 	agent, session string
 	now            func() time.Time
+	// Warn is told what went wrong beside an operation that succeeded.
+	Warn func(message string)
 }
 
 func NewInitiativeService(store InitiativeStore, read ReadCheckout, here, actor string) *InitiativeService {
-	return &InitiativeService{store: store, read: read, here: here, actor: actor, now: time.Now}
+	return &InitiativeService{store: store, read: read, here: here, actor: actor, now: time.Now, Warn: func(string) {}}
 }
 
 // As records updates under this agent and session.
@@ -190,14 +192,19 @@ func projectName(p planning.Project) string {
 // joinProject adds a project, or says anew where it is. A project without a
 // remote is the same one wherever its folder is.
 func joinProject(all []planning.InitiativeProject, p planning.InitiativeProject) []planning.InitiativeProject {
-	for i, old := range all {
-		if old.Is(p.Remote, p.Project) || (old.Project == p.Project && (old.Remote == "" || old.Path == p.Path)) {
-			p.Added = old.Added
-			all[i] = p
-			return all
-		}
+	i := slices.IndexFunc(all, func(old planning.InitiativeProject) bool { return old.Is(p.Remote, p.Project) })
+	if i < 0 { // the same one, with another remote than it had
+		i = slices.IndexFunc(all, func(old planning.InitiativeProject) bool {
+			return old.Project == p.Project && (old.Remote == "" || old.Path == p.Path)
+		})
 	}
-	return append(all, p)
+	if i < 0 {
+		return append(all, p)
+	}
+	p.Added = all[i].Added
+	p.Follow(all[i])
+	all[i] = p
+	return all
 }
 
 // removeProject takes a project out. Forks of a repository have the same
@@ -247,6 +254,7 @@ func (s *InitiativeService) find(p planning.InitiativeProject, now time.Time) me
 		if err == nil {
 			m.stored.Path, m.stored.Main, m.stored.LastRead = m.co.Root(), m.co.Main(), now
 			m.stored.Remote = m.co.Remote()
+			m.stored.Follow(p)
 			m.stored.Name = projectName(m.c.Projects[p.Project])
 			return m
 		}
@@ -398,10 +406,7 @@ func (s *InitiativeService) view(u planning.InitiativeUpdate, read []memberRead,
 	out.Projects = []InitiativeFactsView{}
 	for _, p := range u.Projects {
 		facts := InitiativeFactsView{InitiativeProjectFacts: p}
-		for _, m := range read {
-			if m.co == nil || !m.stored.Is(p.Remote, p.Project) {
-				continue
-			}
+		if m, ok := memberOf(read, p); ok {
 			titles := m.plan.Titles()
 			for _, id := range slices.Concat(p.Done, p.Added, p.Canceled) {
 				title, ok := titles[id]
@@ -423,6 +428,19 @@ func (s *InitiativeService) view(u planning.InitiativeUpdate, read []memberRead,
 		out.Projects = append(out.Projects, facts)
 	}
 	return out
+}
+
+// memberOf is the project a stored fact is about, if it can be read now: by
+// its remote, or else by one it had before.
+func memberOf(read []memberRead, p planning.InitiativeProjectFacts) (memberRead, bool) {
+	i := slices.IndexFunc(read, func(m memberRead) bool { return m.stored.Is(p.Remote, p.Project) })
+	if i < 0 {
+		i = slices.IndexFunc(read, func(m memberRead) bool { return m.stored.Project == p.Project && m.stored.WasAt(p.Remote) })
+	}
+	if i < 0 || read[i].co == nil {
+		return memberRead{}, false
+	}
+	return read[i], true
 }
 
 func (s *InitiativeService) summary(id string, i planning.Initiative, read []memberRead, now time.Time) InitiativeSummary {
@@ -567,7 +585,12 @@ func (s *InitiativeService) post(id string, health planning.Health, text string)
 	if err != nil {
 		return none, err
 	}
-	return s.view(u, read, now), s.remember(map[string][]memberRead{id: read})
+	// The update is stored: a failure now must not be told as its failure, or
+	// it is posted again. The next read writes down where the projects are.
+	if err := s.remember(map[string][]memberRead{id: read}); err != nil {
+		s.Warn("the update is stored, but not where the projects were found: " + oneLine(err.Error()))
+	}
+	return s.view(u, read, now), nil
 }
 
 // initiativeFacts is what happened in a project since an update last saw it,
@@ -591,7 +614,7 @@ func initiativeFacts(i planning.Initiative, m memberRead, now time.Time) (planni
 	since := m.stored.Added
 	for _, u := range slices.Backward(i.Updates) {
 		n := slices.IndexFunc(u.Projects, func(p planning.InitiativeProjectFacts) bool {
-			return p.Project == m.stored.Project && p.Until != nil && (p.Remote == m.stored.Remote || p.Remote == "")
+			return p.Project == m.stored.Project && p.Until != nil && m.stored.WasAt(p.Remote)
 		})
 		if n >= 0 {
 			since = *u.Projects[n].Until

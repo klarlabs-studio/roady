@@ -68,7 +68,7 @@ roady mcp --transport ws --addr :8080
 ## Available Tools
 
 Every CLI command that works on a project has an MCP tool: one tool per CLI
-noun, with the CLI verbs as its `action`. Seventeen tools.
+noun, with the CLI verbs as its `action`. Eighteen tools.
 
 | Tool | Actions (CLI) |
 |------|---------------|

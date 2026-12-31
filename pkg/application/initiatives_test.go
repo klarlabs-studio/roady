@@ -2,6 +2,7 @@ package application
 
 import (
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -174,5 +175,38 @@ func TestInitiativePostGivesUpWhenOthersKeepComing(t *testing.T) {
 		if u.Text == "mine" {
 			t.Error("written after all")
 		}
+	}
+}
+
+// failingAfter lets the first changes through and fails the later ones.
+type failingAfter struct {
+	*memoryStore
+	left int
+}
+
+func (s *failingAfter) Change(change func(*planning.Initiatives) error) error {
+	if s.left == 0 {
+		return errors.New("the disk is full")
+	}
+	s.left--
+	return s.memoryStore.Change(change)
+}
+
+// The update is stored before where the projects were found is. A post that
+// failed then would be posted again, and be there twice.
+func TestInitiativePostSucceedsOnceTheUpdateIsStored(t *testing.T) {
+	svc, store := postService(t, func(*memoryStore) {})
+	svc.store = &failingAfter{store, 1}
+	var warned []string
+	svc.Warn = func(message string) { warned = append(warned, message) }
+	u, err := svc.PostUpdate("initiative-0000000a", "on-track", "mine")
+	if err != nil || u.Text != "mine" {
+		t.Fatalf("u = %+v, %v", u, err)
+	}
+	if n := len(store.all.Initiatives["initiative-0000000a"].Updates); n != 1 {
+		t.Errorf("updates = %d", n)
+	}
+	if len(warned) != 1 || !strings.Contains(warned[0], "the disk is full") {
+		t.Errorf("warned = %q", warned)
 	}
 }

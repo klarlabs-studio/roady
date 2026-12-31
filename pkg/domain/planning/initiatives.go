@@ -44,6 +44,9 @@ type InitiativeProject struct {
 	// Remote is the repository, as storage.RemoteKey writes it: without a
 	// scheme, a user or a password. "" is a repository without a remote.
 	Remote string `json:"remote,omitempty"`
+	// Formerly are the remotes it had before. Updates of then name them, and
+	// are not rewritten.
+	Formerly []string `json:"formerly,omitempty"`
 	// Path is the folder it was read from last, Main the main checkout when
 	// that was a linked worktree.
 	Path     string    `json:"path"`
@@ -56,6 +59,19 @@ type InitiativeProject struct {
 // Is reports whether it is this project of this repository.
 func (p InitiativeProject) Is(remote, project string) bool {
 	return p.Project == project && p.Remote == remote
+}
+
+// Follow says that p is the project that was old, whose remotes stay its own.
+func (p *InitiativeProject) Follow(old InitiativeProject) {
+	p.Formerly = slices.Clone(old.Formerly)
+	if old.Remote != p.Remote && !slices.Contains(p.Formerly, old.Remote) {
+		p.Formerly = append(p.Formerly, old.Remote)
+	}
+}
+
+// WasAt reports whether the project has or had this remote.
+func (p InitiativeProject) WasAt(remote string) bool {
+	return p.Remote == remote || slices.Contains(p.Formerly, remote)
 }
 
 // InitiativeUpdate is what somebody said about an initiative. It is never

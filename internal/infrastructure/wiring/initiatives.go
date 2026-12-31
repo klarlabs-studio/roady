@@ -1,6 +1,9 @@
 package wiring
 
 import (
+	"fmt"
+	"os"
+
 	"github.com/felixgeelhaar/roady/pkg/application"
 	"github.com/felixgeelhaar/roady/pkg/storage"
 )
@@ -19,5 +22,7 @@ func NewInitiativeService(here, actor string) (*application.InitiativeService, e
 		}
 		return checkout, nil
 	}
-	return application.NewInitiativeService(store, read, here, actor), nil
+	svc := application.NewInitiativeService(store, read, here, actor)
+	svc.Warn = func(message string) { fmt.Fprintln(os.Stderr, "warning:", message) }
+	return svc, nil
 }

@@ -740,3 +740,46 @@ func TestInitiativeShowReadsFromTheTop(t *testing.T) {
 		}
 	}
 }
+
+// A repository whose remote changed is added again as the same project: what
+// was told before is not told again, and the stored update stays as it was.
+func TestInitiativeKeepsAProjectThroughANewRemote(t *testing.T) {
+	w := twoRepos(t)
+	id := w.both(t)
+	t.Chdir(w.one)
+	mustRoady(t, "triage", "accept", w.task1, "--priority", "high", "--label", "feature")
+	mustRoady(t, "plan", "approve")
+	mustRoady(t, "task", "start", w.task1)
+	mustRoady(t, "task", "complete", w.task1, "--evidence", "done")
+	t.Chdir(w.away)
+	if out := mustRoady(t, "initiative", "update", id, "--health", "on-track", "-m", "One."); !strings.Contains(out, w.task1) {
+		t.Fatalf("update = %s", out)
+	}
+	for _, remote := range []string{"git@example.com:new/home.git", "git@example.com:newer/home.git"} {
+		gitIn(t, w.one, "remote", "set-url", "origin", remote)
+		mustRoady(t, "initiative", "edit", id, "--add-project", w.p1, "-C", w.one)
+		if out := mustRoady(t, "initiative", "update", id, "--health", "on-track", "-m", "Moved."); strings.Contains(out, w.task1) {
+			t.Errorf("after %s the task is reported again:\n%s", remote, out)
+		}
+	}
+	got := show(t, id)
+	if len(got.Projects) != 2 || got.Missing != 0 {
+		t.Errorf("projects = %+v", got.Projects)
+	}
+	var shown struct {
+		Earlier []struct {
+			Projects []struct {
+				Remote string
+				Done   []string
+				Titles map[string]string
+			}
+		} `json:"earlier_updates"`
+	}
+	if err := json.Unmarshal([]byte(mustRoady(t, "initiative", "show", id, "--json")), &shown); err != nil {
+		t.Fatal(err)
+	}
+	first := shown.Earlier[len(shown.Earlier)-1].Projects[0]
+	if first.Remote != "example.com/acme/private" || len(first.Done) != 1 || first.Titles[w.task1] != "Work on Server" {
+		t.Errorf("the first update = %+v", first)
+	}
+}
