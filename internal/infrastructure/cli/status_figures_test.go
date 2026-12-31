@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/felixgeelhaar/roady/internal/infrastructure/wiring"
 	"github.com/felixgeelhaar/roady/pkg/domain"
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 	"github.com/felixgeelhaar/roady/pkg/storage"
@@ -73,9 +74,9 @@ func fixFiguresClock(t *testing.T, now string) {
 	t.Setenv("TZ", "Europe/Berlin")
 	at := figureEvent(now, "").Timestamp
 	// Replace at test time through the command's clock.
-	old := statusFiguresNow
-	t.Cleanup(func() { statusFiguresNow = old })
-	statusFiguresNow = func() time.Time { return at }
+	old := wiring.FiguresNow
+	t.Cleanup(func() { wiring.FiguresNow = old })
+	wiring.FiguresNow = func() time.Time { return at }
 }
 
 func recordFiguresState(t *testing.T, repo *storage.FilesystemRepository, done ...string) {
@@ -252,8 +253,8 @@ func TestStatusFiguresLocalZoneFile(t *testing.T) {
 		if err := os.Unsetenv("TZ"); err != nil {
 			t.Fatal(err)
 		}
-		loc, err := loadFiguresZone(link)
-		if err != nil || loc.String() != "Region/City" || statusFiguresNow().In(loc).Format("-07:00") != "+01:00" {
+		loc, err := wiring.LoadFiguresZone(link)
+		if err != nil || loc.String() != "Region/City" || wiring.FiguresNow().In(loc).Format("-07:00") != "+01:00" {
 			t.Fatalf("system zone = %v, %v", loc, err)
 		}
 	})

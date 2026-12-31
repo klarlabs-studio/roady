@@ -671,6 +671,8 @@ type FigureInitiativeProject struct {
 	Period      FigurePeriod    `json:"period"`
 	StartToDone FigurePace      `json:"start_to_done"`
 	Unknown     []FigureUnknown `json:"unknown"`
+	// TasksLeftOut is set only when the answer had no room for them.
+	TasksLeftOut int `json:"tasks_left_out,omitempty"`
 }
 
 type FigureNotReadable struct {

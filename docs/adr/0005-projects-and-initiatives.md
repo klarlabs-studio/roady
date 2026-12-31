@@ -4,6 +4,7 @@
   the same day.
 - Built: the CLI for projects and milestones, and adoption of separate plans.
 - Built: CLI figures with `roady status --figures --json`.
+- Built: the same figures over MCP, with `figures: true` on `roady_status`.
 - Built: updates on projects, and the MCP tool `roady_project`.
 - Built: initiatives, the MCP tool `roady_initiative`, and their figures. See
   [Built: initiatives](#built-initiatives).

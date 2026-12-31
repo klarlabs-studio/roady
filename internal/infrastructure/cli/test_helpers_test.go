@@ -17,13 +17,20 @@ func captureStdout(t *testing.T, fn func()) string {
 	}
 	os.Stdout = w
 
+	// Read while fn writes: more than a pipe holds would block it.
+	var buf bytes.Buffer
+	read := make(chan error, 1)
+	go func() {
+		_, err := buf.ReadFrom(r)
+		read <- err
+	}()
+
 	fn()
 
 	_ = w.Close()
 	os.Stdout = old
 
-	var buf bytes.Buffer
-	if _, err := buf.ReadFrom(r); err != nil {
+	if err := <-read; err != nil {
 		t.Fatalf("read stdout: %v", err)
 	}
 	return buf.String()
