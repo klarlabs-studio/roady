@@ -34,7 +34,17 @@ func NewAuditService(repo domain.Repository) *AuditService {
 	return &AuditService{repo: repo}
 }
 
+// logLocker is a repository that can keep others off its log.
+type logLocker interface{ WithLogLock(func() error) error }
+
 func (s *AuditService) Log(action string, actor string, metadata map[string]any) error {
+	if l, ok := s.repo.(logLocker); ok {
+		return l.WithLogLock(func() error { return s.append(action, actor, metadata) })
+	}
+	return s.append(action, actor, metadata)
+}
+
+func (s *AuditService) append(action string, actor string, metadata map[string]any) error {
 	// Get the latest event to continue the hash chain
 	events, _ := s.repo.LoadEvents()
 	prevHash := ""

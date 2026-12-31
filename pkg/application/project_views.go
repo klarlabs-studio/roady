@@ -51,10 +51,12 @@ type MilestoneView struct {
 }
 
 type ProjectTask struct {
-	ID        string               `json:"id"`
-	Title     string               `json:"title"`
-	Status    planning.BoardStatus `json:"status"`
-	Milestone string               `json:"milestone,omitempty"`
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	// ImportedFrom is the issue the title is from.
+	ImportedFrom string               `json:"imported_from,omitempty"`
+	Status       planning.BoardStatus `json:"status"`
+	Milestone    string               `json:"milestone,omitempty"`
 }
 
 func (s *ProjectService) List() ([]ProjectSummary, error) {
@@ -150,7 +152,7 @@ func (s *ProjectService) projectTasks(c *planning.ProjectCatalog) (map[string][]
 	out := map[string][]ProjectTask{}
 	for _, t := range plan.Tasks {
 		if a, ok := c.Tasks[t.ID]; ok {
-			out[a.Project] = append(out[a.Project], ProjectTask{ID: t.ID, Title: oneLine(t.Title), Status: board.Status(t), Milestone: a.Milestone})
+			out[a.Project] = append(out[a.Project], ProjectTask{ID: t.ID, Title: oneLine(t.Title), ImportedFrom: oneLine(t.ImportedFrom()), Status: board.Status(t), Milestone: a.Milestone})
 		}
 	}
 	return out, nil

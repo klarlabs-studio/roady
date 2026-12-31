@@ -49,9 +49,19 @@ func NewFileEventStore(basePath string) (*FileEventStore, error) {
 }
 
 // Append adds a new event to the store.
-func (s *FileEventStore) Append(event *events.BaseEvent) (err error) {
+func (s *FileEventStore) Append(event *events.BaseEvent) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+
+	// Ensure directory exists on first write
+	if err := os.MkdirAll(s.basePath, 0750); err != nil {
+		return fmt.Errorf("create directory: %w", err)
+	}
+	// The log's lock, so the entry is stamped when it is its turn.
+	return withFileLock(s.path, func() error { return s.append(event) })
+}
+
+func (s *FileEventStore) append(event *events.BaseEvent) (err error) {
 
 	// Set ID if not provided
 	if event.ID == "" {
@@ -61,11 +71,6 @@ func (s *FileEventStore) Append(event *events.BaseEvent) (err error) {
 	// Set timestamp if not provided
 	if event.Timestamp.IsZero() {
 		event.Timestamp = time.Now()
-	}
-
-	// Ensure directory exists on first write
-	if err := os.MkdirAll(s.basePath, 0750); err != nil {
-		return fmt.Errorf("create directory: %w", err)
 	}
 
 	// Ensure Action mirrors Type for backward compatibility

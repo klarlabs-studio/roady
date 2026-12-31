@@ -83,7 +83,7 @@ noun, with the CLI verbs as its `action`. Seventeen tools.
 | `roady_triage` | `list` `accept` `decline` `snooze` — decide about new tasks; nobody works on one until someone accepts it |
 | `roady_label` | `list` `add` `edit` `remove` — label groups and labels, with open and done task counts; put them on tasks with `roady_capture` |
 | `roady_goal` | `list` `add` `edit` `render` (ROADMAP.md; replacing a hand edit needs the user) `import` (a hand-kept roadmap file into goals) — the roadmap: goals on now, next or later, shipped or out of scope, with the features serving them |
-| `roady_project` | `add` `edit` `list` `show` `milestones` (`milestone_action`: `list` `add` `edit` `remove`) `update` — [projects](advanced.md#projects-and-milestones) and [their updates](advanced.md#project-updates); the text of an update is written into the repository |
+| `roady_project` | `add` `edit` `list` `show` `milestones` (`milestone_action`: `list` `add` `edit` `remove`) `update` — [projects](advanced.md#projects-and-milestones) and [their updates](advanced.md#project-updates); the text of an update is written into the repository. Put tasks into projects with `project_id` and `milestone_id` on the tasks of `roady_capture` |
 | `roady_policy` | `check` |
 | `roady_git` | `sync` |
 | `roady_status` | — progress and tasks; `snapshot: true` for the task ids in each lifecycle bucket |

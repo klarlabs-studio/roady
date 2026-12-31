@@ -97,6 +97,9 @@ type TaskArgs struct {
 var taskTransitions = map[string]bool{"start": true, "complete": true, "block": true, "unblock": true, "stop": true, "reopen": true, "verify": true}
 
 func (s *Server) handleTask(ctx context.Context, a TaskArgs) (any, error) {
+	if refused := refuseIdentity(a.Agent, a.SessionID); refused != nil {
+		return refused, nil
+	}
 	switch {
 	case a.Action == "block" && a.Reason != "":
 		return s.handleBlockWithReason(a)
@@ -337,6 +340,9 @@ type GitArgs struct {
 }
 
 func (s *Server) handleGit(ctx context.Context, a GitArgs) (any, error) {
+	if refused := refuseIdentity(a.Agent); refused != nil {
+		return refused, nil
+	}
 	switch a.Action {
 	case "", "sync":
 		return s.handleGitSync(ctx, GitSyncArgs{ProjectPath: a.ProjectPath})

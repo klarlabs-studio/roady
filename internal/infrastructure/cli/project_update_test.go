@@ -320,17 +320,31 @@ func TestProjectUpdateSaysWhetherAnAgentPostedIt(t *testing.T) {
 	id := newProject(t, run, "Release")
 
 	asActor(t, "")
+	t.Setenv("ROADY_SESSION_ID", "")
+	wiring.SetProvenanceSurface(provenance.SurfaceCLI)
 	run("project", "update", id, "--health", "on-track", "-m", "mine")
 	if u := showProject(t, run, id).Update; u.By != "ana" || u.Agent != "" || u.SessionID != "" {
 		t.Errorf("person = %+v", u)
 	}
 
+	// A session roady made up for this one command is not the caller's.
 	asActor(t, "claude-code")
-	run("project", "update", id, "--health", "on-track", "-m", "the agent's")
-	if u := showProject(t, run, id).Update; u.Agent != "claude-code" || u.SessionID != "session-7" {
-		t.Errorf("agent = %+v", u)
+	t.Setenv("ROADY_SESSION_ID", "")
+	wiring.SetProvenanceSurface(provenance.SurfaceCLI)
+	out := run("project", "update", id, "--health", "on-track", "-m", "the agent's")
+	if u := showProject(t, run, id).Update; u.Agent != "claude-code" || u.SessionID != "" {
+		t.Errorf("agent without a session = %+v", u)
 	}
-	if out := run("project", "show", id); !strings.Contains(out, "claude-code") || !strings.Contains(out, "session-7") {
+	if !strings.Contains(out, "ana, with claude-code") || strings.Contains(out, "session") {
+		t.Errorf("update = %s", out)
+	}
+
+	asActor(t, "claude-code")
+	run("project", "update", id, "--health", "on-track", "-m", "with a session")
+	if u := showProject(t, run, id).Update; u.SessionID != "session-7" {
+		t.Errorf("named session = %+v", u)
+	}
+	if out := run("project", "show", id); !strings.Contains(out, "ana, with claude-code") || strings.Contains(out, "session-7") {
 		t.Errorf("show = %s", out)
 	}
 }

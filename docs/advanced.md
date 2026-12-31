@@ -89,11 +89,15 @@ and no control characters.
 - **Health comes only from an update.** A project without one reads "no
   update". `project list` and `project show` give the age of the newest, and
   show also lists the earlier ones. Both take `--json`.
-- **Who and when are recorded**, and for an agent its name and session.
+- **Who and when are recorded**, and for an agent its name. A session is shown
+  when the caller named one (`ROADY_SESSION_ID`, or `session_id` over MCP), and
+  only in `--json`.
 - **roady adds what happened since the last update**, or since the project was
   added: tasks done, added to the project and canceled, and start and target
   dates that changed. It reads them from the audit log when the update is
-  posted, for the tasks the project has then. They stay as they were.
+  posted, for the tasks the project has then. They stay as they were. They
+  cover the log up to one moment, `until`, and the next update starts there. A
+  task finished while an update is being posted is in that one or the next.
 - **What the log cannot say is unknown**, with the reason, and never 0. This
   happens when the log is missing or started later than the project, or when a
   task was finished in another worktree, which has a log of its own.

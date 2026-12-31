@@ -29,7 +29,7 @@ type ProjectUpdate struct {
 	Text   string          `json:"text"`
 	At     time.Time       `json:"at"`
 	By     string          `json:"by"`
-	// Agent and SessionID are set when an agent posted it.
+	// Agent is set when an agent posted it, SessionID when the caller named one.
 	Agent     string       `json:"agent,omitempty"`
 	SessionID string       `json:"session_id,omitempty"`
 	AgeHours  *float64     `json:"age_hours"`
@@ -40,7 +40,10 @@ type ProjectUpdate struct {
 // and this one, for the tasks the project had then. A nil list is unknown, and
 // Unknown says why; an empty one is none.
 type UpdateFacts struct {
-	Since      *time.Time    `json:"since"`
+	Since *time.Time `json:"since"`
+	// Until is the moment the facts cover, and where the next update's start.
+	// Entries of earlier builds lack it.
+	Until      *time.Time    `json:"until,omitempty"`
 	Done       []string      `json:"done"`
 	Added      []string      `json:"added"`
 	Canceled   []string      `json:"canceled"`
@@ -156,10 +159,18 @@ func projectUpdates(events []domain.Event) map[string][]ProjectUpdate {
 			Text:  strings.TrimSpace(PlainText(metaString(e.Metadata, "text"))),
 			Facts: readFacts(e.Metadata["facts"]),
 		}
-		// A person at a terminal is recorded as the agent "cli".
-		agent := metaString(e.Metadata, provenance.KeyAgent)
-		if agent != "cli" || metaString(e.Metadata, provenance.KeySurface) != string(provenance.SurfaceCLI) {
+		// A person at a terminal is recorded as the agent "cli". Over MCP it is
+		// an agent even when it gave no name.
+		agent, surface := metaString(e.Metadata, provenance.KeyAgent), metaString(e.Metadata, provenance.KeySurface)
+		if agent != "cli" || surface != string(provenance.SurfaceCLI) {
 			u.Agent = oneLine(agent)
+		}
+		if u.Agent == "" && surface == string(provenance.SurfaceMCP) {
+			u.Agent = "an agent"
+		}
+		// roady gives every entry a session ID, and makes one up for each
+		// command. Only one the caller named says anything here.
+		if given, _ := e.Metadata[provenance.KeySessionGiven].(bool); given {
 			u.SessionID = oneLine(metaString(e.Metadata, provenance.KeySessionID))
 		}
 		id := metaString(e.Metadata, "project_id")

@@ -28,6 +28,9 @@ type ProjectArgs struct {
 }
 
 func (s *Server) handleProject(_ context.Context, a ProjectArgs) (any, error) {
+	if refused := refuseIdentity(a.Agent, a.SessionID); refused != nil {
+		return refused, nil
+	}
 	ws, err := s.servicesForPath(a.ProjectPath)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil

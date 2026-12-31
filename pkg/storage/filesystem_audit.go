@@ -11,6 +11,17 @@ import (
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
 )
 
+// WithLogLock runs fn while no other roady process appends to the audit log.
+// An entry is stamped and written under it, so that whoever reads the log under
+// it has every entry stamped before.
+func (r *FilesystemRepository) WithLogLock(fn func() error) error {
+	path, err := r.ResolvePath(EventsFile)
+	if err != nil {
+		return err
+	}
+	return withFileLock(path, fn)
+}
+
 func (r *FilesystemRepository) RecordEvent(event domain.Event) (err error) {
 	path, err := r.ResolvePath(EventsFile)
 	if err != nil {

@@ -257,7 +257,11 @@ func printProject(w io.Writer, p application.ProjectView) {
 			if t.Milestone != "" {
 				milestone = " (" + names[t.Milestone] + ")"
 			}
-			_, _ = fmt.Fprintf(w, "  [%s] %s  %s%s\n", t.Status.Label(), t.ID, t.Title, milestone)
+			title := t.Title
+			if t.ImportedFrom != "" {
+				title += " (title of an issue)"
+			}
+			_, _ = fmt.Fprintf(w, "  [%s] %s  %s%s\n", t.Status.Label(), t.ID, title, milestone)
 		}
 	}
 }

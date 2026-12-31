@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"cmp"
 	"fmt"
 	"io"
 	"strings"
@@ -87,9 +86,8 @@ func printUpdates(w io.Writer, p application.ProjectView) {
 
 func printUpdate(w io.Writer, u application.ProjectUpdate) {
 	by := u.By
-	// An agent over MCP may give no name; its session is still recorded.
-	if u.Agent != "" || u.SessionID != "" {
-		by += fmt.Sprintf(" (agent %s, session %s)", cmp.Or(u.Agent, "not named"), u.SessionID)
+	if u.Agent != "" {
+		by += ", with " + u.Agent
 	}
 	_, _ = fmt.Fprintf(w, "%s — %s by %s, %s\n", u.Health.Word(), updateAge(u), by, u.At.Local().Format("2006-01-02 15:04"))
 	// Indented, so that no line of the text passes for one of roady's.

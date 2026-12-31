@@ -26,6 +26,7 @@ type ProjectRepository interface {
 	LoadPlan() (*planning.Plan, error)
 	LoadState() (*planning.ExecutionState, error)
 	LoadEventsStrict() ([]domain.Event, error)
+	WithLogLock(func() error) error
 }
 
 type ProjectService struct {

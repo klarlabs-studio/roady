@@ -99,6 +99,11 @@ type CaptureTask struct {
 	DropLabels  *[]string       `json:"drop_labels,omitempty" yaml:"drop_labels,omitempty" jsonschema:"description=Labels to remove, keeping the others"`
 	Accept      bool            `json:"accept,omitempty" yaml:"accept,omitempty" jsonschema:"description=Take the task out of triage, where every new task starts. Needs a priority and a label of the group Type; who accepted is recorded"`
 	Status      *string         `json:"status,omitempty" yaml:"status,omitempty" jsonschema:"description=todo or backlog: where an accepted task goes. Work moves on through roady_task"`
+	// ProjectID and MilestoneID put the task into a project. They are what MCP
+	// calls take; on the command line they are --project and --milestone, and a
+	// capture document has no such field.
+	ProjectID   *string `json:"project_id,omitempty" yaml:"-" jsonschema:"description=Project to put the task into (roady_project); empty takes it out"`
+	MilestoneID *string `json:"milestone_id,omitempty" yaml:"-" jsonschema:"description=Milestone of the task. Alone it selects its project; with project_id both must match. Empty clears"`
 	// triage is set by the builders in triage.go, never by a document.
 	triage *triageStep
 	// generated says that a builder made the id; madeFrom names the step of a
@@ -375,6 +380,11 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (result *C
 		result.Rejected = append(result.Rejected, CaptureRejection{Item: "checks", Reason: err.Error()})
 	}
 
+	listed, err := s.listedAssignments(doc.Tasks, nextPlan, result)
+	if err != nil {
+		return nil, err
+	}
+
 	result.Created, result.Updated, result.Unchanged = tracker.summary()
 	result.PlanID = nextPlan.ID
 	if len(result.Rejected) == 0 {
@@ -407,6 +417,9 @@ func (s *CaptureService) capture(doc CaptureDoc, opts CaptureOptions) (result *C
 	assignments, err := s.projectAssignments(opts, prevPlan, nextPlan)
 	if err != nil {
 		return nil, err
+	}
+	if listed != nil {
+		assignments = listed // no caller gives both
 	}
 	if assignments != nil {
 		if err := checkProjectActor(s.audit, opts.Actor); err != nil {

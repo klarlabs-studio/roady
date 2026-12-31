@@ -129,7 +129,7 @@ public. Updates on initiatives stay in the user's store.
 |---|---|---|
 | Projects | `roady project add NAME --status STATUS`, `roady project edit ID`, `roady project list`, `roady project show ID` | `roady_project` |
 | Milestones | `roady project milestone add PROJECT-ID NAME`, `roady project milestone edit ID`, `roady project milestone remove ID` | the same tool |
-| On a task | `roady add`, `edit`, `task list` with `--project ID`, `--milestone ID` | fields `project`, `milestone` |
+| On a task | `roady add`, `edit`, `task list` with `--project ID`, `--milestone ID` | fields `project_id`, `milestone_id` on a task of `roady_capture` |
 | Updates | `roady project update ID --health at-risk -m "…"` | `roady_project` `update` |
 | Initiatives | `roady initiative add / edit / list / show / update` | `roady_initiative` |
 

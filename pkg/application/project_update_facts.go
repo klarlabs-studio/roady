@@ -14,15 +14,23 @@ import (
 // updateFacts works out what happened to a project since its last update, or
 // since it was added. It only reads the audit log: nobody types these.
 func (s *ProjectService) updateFacts(c *planning.ProjectCatalog, id string) (*UpdateFacts, error) {
-	now := s.now()
-	events, err := s.repo.LoadEventsStrict()
-	if err != nil {
+	// The log is read under its lock: it then holds every entry stamped up to
+	// until, and what comes after is for the next update. The state is read
+	// afterwards, so that it knows of all the log tells.
+	var until time.Time
+	var events []domain.Event
+	if err := s.repo.WithLogLock(func() (err error) {
+		until = s.now().Round(0)
+		events, err = s.repo.LoadEventsStrict()
+		return err
+	}); err != nil {
 		return nil, err
 	}
-	since, reason := factsSince(events, id, now)
+	since, reason := factsSince(events, id, until)
 	if reason != "" {
-		return unknownFacts(reason), nil
+		return unknownFacts(until, reason), nil
 	}
+	events = slices.DeleteFunc(events, func(e domain.Event) bool { return e.Timestamp.After(until) })
 	plan, err := s.repo.LoadPlan()
 	if err != nil {
 		return nil, err
@@ -33,23 +41,33 @@ func (s *ProjectService) updateFacts(c *planning.ProjectCatalog, id string) (*Up
 			tasks = append(tasks, t)
 		}
 	}
-	history := readFigureHistory(events, tasks, plan, c, now)
+	history := readFigureHistory(events, tasks, plan, c, until)
+	// The log as the last update found it, for what was done already then.
+	earlier := readFigureHistory(slices.DeleteFunc(slices.Clone(events), func(e domain.Event) bool {
+		return e.Timestamp.After(since)
+	}), tasks, plan, c, since)
 	state, err := s.repo.LoadState()
 	if err != nil {
 		return nil, err
 	}
 	board := planning.NewBoard(plan, state)
 
-	f := &UpdateFacts{Since: &since, Unknown: []FactUnknown{}, DatesMoved: movedDates(events, id, since, now)}
+	f := &UpdateFacts{Since: &since, Until: &until, Unknown: []FactUnknown{}, DatesMoved: movedDates(events, id, since, until)}
 	f.Done, f.Canceled = []string{}, []string{}
 	var noDone, noCancel int
 	for _, t := range tasks {
 		switch board.Status(t) {
 		case planning.BoardDone:
-			if at := history.tasks[t.ID].completion(); at.IsZero() {
+			now, before := history.tasks[t.ID], earlier.tasks[t.ID]
+			// Completing writes more than one entry, so a later one is no
+			// news unless the task was undone in between.
+			already := !before.completion().IsZero() && !now.invalidated.After(since)
+			if at := now.completion(); !at.IsZero() {
+				if at.After(since) && !already {
+					f.Done = append(f.Done, t.ID)
+				}
+			} else if unrecorded(state.TaskStates[t.ID].CompletedAt, since, until) {
 				noDone++
-			} else if at.After(since) {
-				f.Done = append(f.Done, t.ID)
 			}
 		case planning.BoardCanceled:
 			if at := history.tasks[t.ID].canceled; at.IsZero() {
@@ -59,7 +77,7 @@ func (s *ProjectService) updateFacts(c *planning.ProjectCatalog, id string) (*Up
 			}
 		}
 	}
-	added, noJoin := joinedSince(events, tasks, id, since, now)
+	added, noJoin := joinedSince(events, tasks, id, since, until)
 	f.Added = added
 	for _, gap := range []struct {
 		field, what string
@@ -78,15 +96,31 @@ func (s *ProjectService) updateFacts(c *planning.ProjectCatalog, id string) (*Up
 	return f, nil
 }
 
-func unknownFacts(reason string) *UpdateFacts {
-	f := &UpdateFacts{Unknown: []FactUnknown{}}
+// completionInFlight is how long a completion may take from the state to the
+// log: longer than a writer waits for the log's lock.
+const completionInFlight = time.Minute
+
+// unrecorded says whether a done task with no completion in the log leaves the
+// done tasks of the window unknown. completed is what the state says. One from
+// before the window is not news, and one just saved is still on its way to the
+// log, so that the next update has it.
+func unrecorded(completed *time.Time, since, until time.Time) bool {
+	if completed == nil {
+		return true
+	}
+	return completed.After(since) && until.Sub(*completed) > completionInFlight
+}
+
+func unknownFacts(until time.Time, reason string) *UpdateFacts {
+	f := &UpdateFacts{Until: &until, Unknown: []FactUnknown{}}
 	for _, field := range []string{"since", "done", "added", "canceled", "dates_moved"} {
 		f.Unknown = append(f.Unknown, FactUnknown{field, reason})
 	}
 	return f
 }
 
-// factsSince is the time of the last update, or else of the project's creation.
+// factsSince is where the last update stopped, or else when the project was
+// added.
 func factsSince(events []domain.Event, id string, now time.Time) (time.Time, string) {
 	if len(events) == 0 {
 		return time.Time{}, "there is no audit log"
@@ -94,6 +128,9 @@ func factsSince(events []domain.Event, id string, now time.Time) (time.Time, str
 	var since time.Time
 	if last := projectUpdates(slices.Clone(events))[id]; len(last) > 0 {
 		since = last[0].At
+		if f := last[0].Facts; f != nil && f.Until != nil {
+			since = *f.Until
+		}
 	} else {
 		for _, e := range events {
 			if e.Action == "project.added" && metaString(e.Metadata, "project_id") == id {
