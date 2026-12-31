@@ -15,17 +15,18 @@ var figuresFieldNames = wiring.FiguresNames{
 }
 
 // figuresOnly names a field that was given and means nothing without figures.
+// An empty one was not: some clients send every field.
 func (a StatusArgs) figuresOnly() string {
 	switch {
-	case a.Since != nil:
+	case a.Since != nil && *a.Since != "":
 		return "since"
-	case a.By != nil:
+	case a.By != nil && *a.By != "":
 		return "by"
-	case a.ProjectID != nil:
+	case a.ProjectID != nil && *a.ProjectID != "":
 		return "project_id"
-	case a.InitiativeIDs != nil:
+	case len(a.InitiativeIDs) > 0:
 		return "initiative_ids"
-	case a.PrivateTaskIDs != nil:
+	case len(a.PrivateTaskIDs) > 0:
 		return "private_task_ids"
 	}
 	return ""

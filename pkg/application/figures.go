@@ -317,8 +317,8 @@ func cutFigureTasks(tasks *[]FigureTask, unknown *[]FigureUnknown, left *int, ke
 	if len(gone) > 0 {
 		*unknown = slices.DeleteFunc(*unknown, func(u FigureUnknown) bool {
 			rest, ok := strings.CutPrefix(u.Field, "tasks.")
-			id, _, _ := strings.Cut(rest, ".")
-			return ok && gone[id]
+			end := strings.LastIndexByte(rest, '.') // an id can hold dots
+			return ok && end >= 0 && gone[rest[:end]]
 		})
 	}
 	return len(gone)

@@ -137,12 +137,10 @@ func TestMCPFiguresRefusals(t *testing.T) {
 		want string
 	}{
 		"since alone":            {map[string]any{"since": "2027-01-01"}, "since requires figures"},
-		"empty since alone":      {map[string]any{"since": ""}, "since requires figures"},
 		"by alone":               {map[string]any{"by": "day"}, "by requires figures"},
 		"project alone":          {map[string]any{"project_id": project}, "project_id requires figures"},
 		"initiatives alone":      {map[string]any{"initiative_ids": []string{initiative}}, "initiative_ids requires figures"},
 		"private alone":          {map[string]any{"private_task_ids": []string{private}}, "private_task_ids requires figures"},
-		"empty list alone":       {map[string]any{"private_task_ids": []string{}}, "private_task_ids requires figures"},
 		"priority":               {with(map[string]any{"priority": "high"}), "priority cannot be used with figures"},
 		"due":                    {with(map[string]any{"due": "overdue"}), "due cannot be used with figures"},
 		"without labels":         {with(map[string]any{"without_labels": []string{"bug"}}), "without_labels cannot be used with figures"},
@@ -172,6 +170,17 @@ func TestMCPFiguresRefusals(t *testing.T) {
 				t.Errorf("error %v, %q; want %q", failed, got, c.want)
 			}
 		})
+	}
+}
+
+// Some clients send every field, empty when it is not used.
+func TestMCPStatusIgnoresEmptyFigureFields(t *testing.T) {
+	dir, _, _, _ := figuresWorld(t)
+	call := mcpStatus(t, dir)
+	want, _ := call(map[string]any{})
+	got, failed := call(map[string]any{"since": "", "by": "", "project_id": "", "initiative_ids": []string{}, "private_task_ids": []string{}})
+	if failed || got != want {
+		t.Errorf("error %v, %.300q; want %.300q", failed, got, want)
 	}
 }
 
