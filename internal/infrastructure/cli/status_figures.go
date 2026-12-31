@@ -66,6 +66,9 @@ func checkFiguresFlags(cmd *cobra.Command) error {
 	if viewPublic && len(statusPrivateIDs) > 0 {
 		return fmt.Errorf("--private-task cannot be used with --public")
 	}
+	if viewPublic && len(statusInitiative) > 0 {
+		return fmt.Errorf("--initiative cannot be used with --public: initiatives are only yours")
+	}
 	for _, name := range []string{"snapshot", "priority", "due", "no-label", "ready", "blocked", "active", "limit"} {
 		if cmd.Flags().Changed(name) {
 			return fmt.Errorf("--%s cannot be used with --figures", name)

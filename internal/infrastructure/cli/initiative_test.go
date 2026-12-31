@@ -442,6 +442,7 @@ func TestInitiativeFigures(t *testing.T) {
 		{"status", "--figures", "--json", "--initiative", "initiative-ffffffff"},
 		{"status", "--initiative", id},
 		{"status", "--figures", "--json", "--initiative", id, "--project", w.p1},
+		{"status", "--figures", "--json", "--initiative", id, "--public"},
 	} {
 		if out, err := roady(t, args...); err == nil {
 			t.Errorf("roady %v was accepted:\n%s", args, out)

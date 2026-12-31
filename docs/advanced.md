@@ -258,8 +258,8 @@ Each project has its newest update as `update`, and its age in
 (repeatable), so that the figures of a repository name none by themselves. Each
 has its newest update, and for every project that can be read the same figures
 under `projects`: `project`, `tasks`, `period`, `start_to_done` and `unknown`.
-The others are under `not_readable` and in no figure. `--project`, `--label` and
-`--status` cannot be used with it.
+The others are under `not_readable` and in no figure. `--project`, `--label`,
+`--status` and `--public` cannot be used with it.
 Unrecognized audit entries are skipped. A malformed line returns an error
 with its line number. [Figures format](adr/0005-projects-and-initiatives.md#figures)
 
