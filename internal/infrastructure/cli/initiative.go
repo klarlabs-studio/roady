@@ -216,7 +216,7 @@ func printInitiativeUpdate(w io.Writer, u application.InitiativeUpdateView) {
 		_, _ = fmt.Fprintf(w, "%s (%s)\n", application.PlainText(p.Name), p.Project)
 		facts := &application.UpdateFacts{
 			Since: p.Since, Done: p.Done, Added: p.Added, Canceled: p.Canceled,
-			DatesMoved: p.DatesMoved, Unknown: p.Unknown, Titles: u.Titles,
+			DatesMoved: p.DatesMoved, Unknown: p.Unknown, Titles: u.Titles, TitlesImportedFrom: u.TitlesImportedFrom,
 		}
 		printFacts(w, facts)
 	}

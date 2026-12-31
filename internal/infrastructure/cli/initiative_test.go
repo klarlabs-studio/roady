@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 )
 
 var (
@@ -504,5 +505,112 @@ func TestInitiativeCleansWhatItReads(t *testing.T) {
 	}
 	if got := show(t, id); got.Missing != 1 {
 		t.Errorf("a task id with control characters was read: %+v", got)
+	}
+}
+
+// Every string another checkout holds is somebody else's text, whichever way it
+// leaves: list, show, JSON, an update and the figures.
+func TestInitiativeCleansEveryStringOfAnotherCheckout(t *testing.T) {
+	w := twoRepos(t)
+	id := w.both(t)
+	const (
+		trick  = "\x1b[2J\u202e\u200f\u009b"
+		issue  = "https://example.com/acme/private/issues/7"
+		marked = "Zed" // shows that the text itself arrived
+	)
+	rewrite := func(name string, change func(string) string) {
+		path := filepath.Join(w.one, ".roady", name)
+		raw, err := os.ReadFile(path) // #nosec G304 -- the test's own files
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(change(string(raw))), 0o600); err != nil { // #nosec G703 -- the test's own files
+			t.Fatal(err)
+		}
+	}
+	raw, err := json.Marshal(map[string]any{
+		"id": "crafted", "action": "project.update_posted", "actor": "by" + trick + marked,
+		"timestamp": time.Now().Add(time.Second).Format(time.RFC3339Nano),
+		"metadata": map[string]any{
+			"project_id": w.p1, "health": "on_track", "text": "text" + trick + marked,
+			"agent": "agent" + trick + marked, "surface": "mcp",
+			"session_id": "session" + trick + marked, "session_given": true,
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rewrite("events.jsonl", func(s string) string { return s + string(raw) + "\n" })
+	// The task is one imported from an issue, with a crafted link.
+	fromIssue(t, w.one, issue+trick)
+	clean := func(args ...string) string {
+		t.Helper()
+		out := mustRoady(t, args...)
+		if strings.ContainsAny(out, "\x1b\u202e\u200f\u009b") || strings.Contains(out, `\u001b`) || strings.Contains(out, `\u009b`) {
+			t.Errorf("roady %v passes it on:\n%q", args, out)
+		}
+		return out
+	}
+	clean("initiative", "list")
+	clean("initiative", "list", "--json")
+	clean("initiative", "show", id)
+	if out := clean("initiative", "show", id, "--json"); !strings.Contains(out, marked) {
+		t.Errorf("the crafted update was not read:\n%s", out)
+	}
+	clean("initiative", "update", id, "--health", "on-track", "-m", "x")
+	clean("status", "--figures", "--json", "--initiative", id, "-C", w.two)
+}
+
+// A remote can write a direction mark as %E2%80%AE.
+func TestInitiativeRefusesAHiddenCharacterInARemote(t *testing.T) {
+	w := twoRepos(t)
+	gitIn(t, w.one, "remote", "set-url", "origin", "https://example.com/acme/%E2%80%AEetavirp")
+	id := newInitiative(t, "x")
+	out, err := roady(t, "initiative", "edit", id, "--add-project", w.p1, "-C", w.one)
+	if err == nil {
+		t.Errorf("accepted:\n%s\n%q", out, mustRoady(t, "initiative", "show", id, "--json"))
+	}
+}
+
+// fromIssue makes the first task of the plan in dir one imported from link.
+func fromIssue(t *testing.T, dir, link string) {
+	t.Helper()
+	path := filepath.Join(dir, ".roady", "plan.json")
+	raw, err := os.ReadFile(path) // #nosec G304 -- the test's own file
+	if err != nil {
+		t.Fatal(err)
+	}
+	var plan map[string]any
+	if err := json.Unmarshal(raw, &plan); err != nil {
+		t.Fatal(err)
+	}
+	task := plan["tasks"].([]any)[0].(map[string]any)
+	task["origin"], task["source"] = "issue", map[string]any{"doc": link}
+	if raw, err = json.Marshal(plan); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, raw, 0o600); err != nil { // #nosec G703 -- the test's own file
+		t.Fatal(err)
+	}
+}
+
+// The title of an imported task says that it is one, as in a project update.
+func TestInitiativeUpdateSaysWhichTitlesAreImported(t *testing.T) {
+	w := twoRepos(t)
+	id := w.both(t)
+	const issue = "https://example.com/acme/private/issues/7"
+	fromIssue(t, w.one, issue)
+	t.Chdir(w.one)
+	mustRoady(t, "triage", "accept", w.task1, "--priority", "high", "--label", "feature")
+	mustRoady(t, "plan", "approve")
+	mustRoady(t, "task", "start", w.task1)
+	mustRoady(t, "task", "complete", w.task1, "--evidence", "done")
+	text := mustRoady(t, "initiative", "update", id, "--health", "on-track", "-m", "Done.")
+	if !strings.Contains(text, "issue") {
+		t.Errorf("the text does not say the title is an issue's:\n%s", text)
+	}
+	out := mustRoady(t, "initiative", "show", id, "--json")
+	if !strings.Contains(out, `"titles_imported_from"`) || !strings.Contains(out, issue) {
+		t.Errorf("show --json = %s", out)
 	}
 }

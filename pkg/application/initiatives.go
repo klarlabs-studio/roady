@@ -361,6 +361,8 @@ type InitiativeUpdateView struct {
 	planning.InitiativeUpdate
 	AgeHours *float64          `json:"age_hours"`
 	Titles   map[string]string `json:"titles,omitempty"`
+	// TitlesImportedFrom is the issue a title is from: somebody else wrote it.
+	TitlesImportedFrom map[string]string `json:"titles_imported_from,omitempty"`
 }
 
 func (s *InitiativeService) view(u planning.InitiativeUpdate, read []memberRead, now time.Time) InitiativeUpdateView {
@@ -382,6 +384,12 @@ func (s *InitiativeService) view(u planning.InitiativeUpdate, read []memberRead,
 						out.Titles = map[string]string{}
 					}
 					out.Titles[id] = oneLine(title.Text)
+					if title.ImportedFrom != "" {
+						if out.TitlesImportedFrom == nil {
+							out.TitlesImportedFrom = map[string]string{}
+						}
+						out.TitlesImportedFrom[id] = oneLine(title.ImportedFrom)
+					}
 				}
 			}
 		}
@@ -551,7 +559,7 @@ func initiativeFacts(i planning.Initiative, m memberRead, now time.Time) (planni
 		}
 	}
 	state := func() (*planning.ExecutionState, error) { return m.state, nil }
-	f, err := factsBetween(m.events, orEmptyPlan(m.plan), m.c, m.stored.Project, since, until, state)
+	f, err := factsBetween(m.events, orEmptyPlan(m.plan), m.c, m.stored.Project, since, until, now, state)
 	if err != nil {
 		return out, err
 	}

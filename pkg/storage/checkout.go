@@ -14,6 +14,7 @@ import (
 	"strings"
 	"syscall"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/felixgeelhaar/roady/pkg/domain"
 	"github.com/felixgeelhaar/roady/pkg/domain/planning"
@@ -118,6 +119,11 @@ func readBounded(root *os.Root, name string, limit int64) ([]byte, error) {
 // ReadCheckout reads the plan of the repository in dir. Its errors say what is
 // wrong and never quote a file.
 func ReadCheckout(dir string) (*Checkout, error) {
+	return readCheckout(dir, func(string) {})
+}
+
+// readCheckout tells read which plan file it has just read; tests write there.
+func readCheckout(dir string, after func(name string)) (*Checkout, error) {
 	abs, err := filepath.Abs(dir)
 	if err != nil {
 		return nil, err
@@ -135,10 +141,27 @@ func ReadCheckout(dir string) (*Checkout, error) {
 	}
 	c := &Checkout{root: abs}
 	read := func(name string, limit int64) ([]byte, error) {
-		return readBounded(root, filepath.Join(RoadyDir, name), limit)
+		data, err := readBounded(root, filepath.Join(RoadyDir, name), limit)
+		after(name)
+		return data, err
 	}
 
-	data, err := read(PlanFile, checkoutFileLimit)
+	// The log is read first, the plan and the state after it. An update's
+	// window ends with the newest entry read, and a writer saves a file before
+	// it logs the change: read this way round, whatever the log tells of is in
+	// the plan. The other way, a task added in between would be in the window
+	// and not in the plan, and no update would ever report it.
+	data, err := read(EventsFile, checkoutLogLimit)
+	if err != nil {
+		return nil, err
+	}
+	events, ledgers, err := readAdoptedLog(data, true, true)
+	if err != nil {
+		return nil, fmt.Errorf("%s cannot be read", EventsFile)
+	}
+	projectAdoptedEvents(events, ledgers)
+	c.events = events
+	data, err = read(PlanFile, checkoutFileLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -169,15 +192,6 @@ func ReadCheckout(dir string) (*Checkout, error) {
 	if c.catalog, err = parseProjects(data); err != nil {
 		return nil, fmt.Errorf("%s cannot be read by this roady", ProjectsFile)
 	}
-	if data, err = read(EventsFile, checkoutLogLimit); err != nil {
-		return nil, err
-	}
-	events, ledgers, err := readAdoptedLog(data, true, true)
-	if err != nil {
-		return nil, fmt.Errorf("%s cannot be read", EventsFile)
-	}
-	projectAdoptedEvents(events, ledgers)
-	c.events = events
 	if err := c.readGit(abs); err != nil {
 		return nil, err
 	}
@@ -214,6 +228,7 @@ func cleanTasks(plan *planning.Plan) error {
 			}
 		}
 		t.Title, t.Description, t.MadeFrom = clean(t.Title), clean(t.Description), clean(t.MadeFrom)
+		t.Source.Doc = clean(t.Source.Doc) // shown as imported_from
 	}
 	return nil
 }
@@ -387,6 +402,15 @@ var errUnclearRemote = errors.New("the address of the remote is not one roady ca
 // default port or ".git". It returns "" for no remote and for a path that only
 // says something from inside the clone. No error repeats the address.
 func RemoteKey(address string) (string, error) {
+	key, err := remoteKey(address)
+	// The key is shown. A direction mark can be written as %E2%80%AE.
+	if err == nil && (!utf8.ValidString(key) || strings.ContainsFunc(key, hidden)) {
+		return "", errUnclearRemote
+	}
+	return key, err
+}
+
+func remoteKey(address string) (string, error) {
 	if address == "" {
 		return "", nil
 	}
