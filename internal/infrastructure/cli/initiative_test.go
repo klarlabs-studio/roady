@@ -116,6 +116,7 @@ type shownInitiative struct {
 		ID       string `json:"id"`
 		Name     string `json:"name"`
 		Readable bool   `json:"readable"`
+		Path     string `json:"path"`
 		Reason   string `json:"reason"`
 		LastRead string `json:"last_read"`
 		Progress *struct{ Done, Total int }
@@ -612,5 +613,130 @@ func TestInitiativeUpdateSaysWhichTitlesAreImported(t *testing.T) {
 	out := mustRoady(t, "initiative", "show", id, "--json")
 	if !strings.Contains(out, `"titles_imported_from"`) || !strings.Contains(out, issue) {
 		t.Errorf("show --json = %s", out)
+	}
+}
+
+// A damaged clone stays the chosen one: the clone a command runs in does not
+// take its place. Only a folder that is gone, or holds another repository, is
+// followed by a new location.
+func TestInitiativeDamagedCloneStaysChosen(t *testing.T) {
+	plan := func(dir string) string { return filepath.Join(dir, ".roady", "plan.json") }
+	for name, damage := range map[string]func(t *testing.T, dir string){
+		"damaged plan": func(t *testing.T, dir string) {
+			if err := os.WriteFile(plan(dir), []byte("{"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"no plan for now": func(t *testing.T, dir string) {
+			if err := os.Rename(filepath.Join(dir, ".roady"), filepath.Join(dir, "aside")); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := twoRepos(t)
+			id := w.both(t)
+			second := filepath.Join(w.base, "second")
+			if err := os.CopyFS(second, os.DirFS(w.one)); err != nil {
+				t.Fatal(err)
+			}
+			damage(t, w.one)
+			t.Chdir(second)
+			p := show(t, id).Projects[0]
+			if p.Readable || p.Reason == "" || p.Path != w.one {
+				t.Errorf("project = %+v", p)
+			}
+		})
+	}
+	t.Run("another repository without a plan", func(t *testing.T) {
+		w := twoRepos(t)
+		id := w.both(t)
+		second := filepath.Join(w.base, "second")
+		if err := os.CopyFS(second, os.DirFS(w.one)); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.RemoveAll(w.one); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Mkdir(w.one, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		gitIn(t, w.one, "init", "-q")
+		gitIn(t, w.one, "remote", "add", "origin", "git@example.com:other/thing.git")
+		t.Chdir(second)
+		if p := show(t, id).Projects[0]; !p.Readable || p.Path != second {
+			t.Errorf("project = %+v", p)
+		}
+	})
+}
+
+// A fork has the same task ids, and its own titles.
+func TestInitiativeTitlesArePerProject(t *testing.T) {
+	w := twoRepos(t)
+	fork := filepath.Join(w.base, "fork")
+	if err := os.CopyFS(fork, os.DirFS(w.one)); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, fork, "remote", "set-url", "origin", "git@example.com:other/fork.git")
+	id := newInitiative(t, "Forked")
+	mustRoady(t, "initiative", "edit", id, "--add-project", w.p1, "-C", w.one)
+	mustRoady(t, "initiative", "edit", id, "--add-project", w.p1, "-C", fork)
+	for _, dir := range []string{w.one, fork} {
+		t.Chdir(dir)
+		if dir == fork {
+			mustRoady(t, "edit", w.task1, "--title", "Forked work")
+		}
+		mustRoady(t, "triage", "accept", w.task1, "--priority", "high", "--label", "feature")
+		mustRoady(t, "plan", "approve")
+		mustRoady(t, "task", "start", w.task1)
+		mustRoady(t, "task", "complete", w.task1, "--evidence", "done")
+	}
+	t.Chdir(w.away)
+	text := mustRoady(t, "initiative", "update", id, "--health", "on-track", "-m", "Both.")
+	for _, want := range []string{"Work on Server", "Forked work"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("update lacks %q:\n%s", want, text)
+		}
+	}
+	var got struct {
+		Update struct {
+			Projects []struct{ Titles map[string]string }
+		}
+	}
+	if err := json.Unmarshal([]byte(mustRoady(t, "initiative", "show", id, "--json")), &got); err != nil {
+		t.Fatal(err)
+	}
+	if p := got.Update.Projects; len(p) != 2 || p[0].Titles[w.task1] != "Work on Server" || p[1].Titles[w.task1] != "Forked work" {
+		t.Errorf("titles = %+v", p)
+	}
+}
+
+// What a reader wants first comes first, and projects with nothing new take
+// one line.
+func TestInitiativeShowReadsFromTheTop(t *testing.T) {
+	w := twoRepos(t)
+	id := w.both(t)
+	out := mustRoady(t, "initiative", "update", id, "--health", "on-track", "-m", "Quiet week.")
+	if !strings.Contains(out, "Nothing new: Server, Client\n") || strings.Contains(out, "Done: none") {
+		t.Errorf("update = %s", out)
+	}
+	text := mustRoady(t, "initiative", "show", id)
+	at := -1
+	for _, want := range []string{"Secret push (", "Quiet week.", "\nProjects\n", "Nothing new: Server, Client"} {
+		next := strings.Index(text, want)
+		if next <= at {
+			t.Fatalf("%q is missing or too early:\n%s", want, text)
+		}
+		at = next
+	}
+	// What is unknown stays spelled out for each project.
+	if err := os.RemoveAll(w.two); err != nil {
+		t.Fatal(err)
+	}
+	out = mustRoady(t, "initiative", "update", id, "--health", "on-track", "-m", "One is gone.")
+	for _, want := range []string{"Nothing new: Server\n", "Client (" + w.p2 + ")\n", "unknown, not readable here"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("update lacks %q:\n%s", want, out)
+		}
 	}
 }

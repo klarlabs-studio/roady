@@ -165,7 +165,8 @@ edited; post a new one to correct it.`,
 			if jsonOut, _ := cmd.Flags().GetBool("json"); jsonOut {
 				return writeProjectJSON(cmd.OutOrStdout(), u)
 			}
-			printInitiativeUpdate(cmd.OutOrStdout(), u)
+			printInitiativeHead(cmd.OutOrStdout(), u)
+			printInitiativeFacts(cmd.OutOrStdout(), u.Projects)
 			return nil
 		},
 	}
@@ -208,17 +209,47 @@ func printInitiativeSummary(w io.Writer, i application.InitiativeSummary) {
 	_, _ = fmt.Fprintf(w, "%s (%s) — %s, %s, %s\n", i.Name, i.ID, i.Status.Word(), health, progress)
 }
 
-func printInitiativeUpdate(w io.Writer, u application.InitiativeUpdateView) {
+func printInitiativeHead(w io.Writer, u application.InitiativeUpdateView) {
 	printUpdate(w, application.ProjectUpdate{
 		Health: u.Health, Text: u.Text, At: u.At, By: u.By, Agent: u.Agent, AgeHours: u.AgeHours,
 	})
-	for _, p := range u.Projects {
-		_, _ = fmt.Fprintf(w, "%s (%s)\n", application.PlainText(p.Name), p.Project)
-		facts := &application.UpdateFacts{
-			Since: p.Since, Done: p.Done, Added: p.Added, Canceled: p.Canceled,
-			DatesMoved: p.DatesMoved, Unknown: p.Unknown, Titles: u.Titles, TitlesImportedFrom: u.TitlesImportedFrom,
+}
+
+// nothingNew is a project that was read and where nothing happened.
+func nothingNew(p application.InitiativeFactsView) bool {
+	return p.Since != nil && p.Done != nil && p.Added != nil && p.Canceled != nil &&
+		len(p.Done)+len(p.Added)+len(p.Canceled)+len(p.DatesMoved)+len(p.Unknown) == 0
+}
+
+// printInitiativeFacts names the projects with nothing new in one line, and
+// spells out every other one.
+func printInitiativeFacts(w io.Writer, projects []application.InitiativeFactsView) {
+	names := map[string]int{}
+	for _, p := range projects {
+		names[p.Name]++
+	}
+	var quiet []string
+	for _, p := range projects {
+		name := application.PlainText(p.Name)
+		if nothingNew(p) {
+			if names[p.Name] > 1 { // forks and namesakes
+				where := p.Remote
+				if where == "" {
+					where = p.Project
+				}
+				name += " (" + application.PlainText(where) + ")"
+			}
+			quiet = append(quiet, name)
+			continue
 		}
-		printFacts(w, facts)
+		_, _ = fmt.Fprintf(w, "%s (%s)\n", name, p.Project)
+		printFacts(w, &application.UpdateFacts{
+			Since: p.Since, Done: p.Done, Added: p.Added, Canceled: p.Canceled,
+			DatesMoved: p.DatesMoved, Unknown: p.Unknown, Titles: p.Titles, TitlesImportedFrom: p.TitlesImportedFrom,
+		})
+	}
+	if len(quiet) > 0 {
+		_, _ = fmt.Fprintln(w, "Nothing new:", strings.Join(quiet, ", "))
 	}
 }
 
@@ -227,7 +258,12 @@ func printInitiative(w io.Writer, i application.InitiativeView) {
 	if i.Update == nil {
 		_, _ = fmt.Fprintln(w, "no update")
 	} else {
-		printInitiativeUpdate(w, *i.Update)
+		printInitiativeHead(w, *i.Update)
+	}
+	printInitiativeProjects(w, i.InitiativeSummary)
+	if i.Update != nil && len(i.Update.Projects) > 0 {
+		_, _ = fmt.Fprintln(w, "Facts of the newest update")
+		printInitiativeFacts(w, i.Update.Projects)
 	}
 	if len(i.EarlierUpdates) > 0 {
 		_, _ = fmt.Fprintln(w, "Earlier updates")
@@ -246,6 +282,9 @@ func printInitiative(w io.Writer, i application.InitiativeView) {
 			_, _ = fmt.Fprintf(w, "%s: %s\n", f.label, f.value)
 		}
 	}
+}
+
+func printInitiativeProjects(w io.Writer, i application.InitiativeSummary) {
 	if len(i.Projects) == 0 {
 		return
 	}
@@ -268,7 +307,7 @@ func printInitiative(w io.Writer, i application.InitiativeView) {
 			p.Name, p.ID, p.Status.Word(), health, progressText(*p.Progress), application.PlainText(where))
 	}
 	if i.NotReadable > 0 {
-		_, _ = fmt.Fprintf(w, "%s; the totals leave them out.\n", missingText(i.InitiativeSummary))
+		_, _ = fmt.Fprintf(w, "%s; the totals leave them out.\n", missingText(i))
 	}
 }
 

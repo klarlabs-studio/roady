@@ -144,7 +144,9 @@ can be read.
 **Updates.** An update is never edited. roady adds what happened in each project
 since the last update that could read it, or since the project was added: tasks
 done, added and canceled, and dates moved, from the project's audit log. What it
-cannot say is unknown, with the reason.
+cannot say is unknown, with the reason. Projects with nothing new are named in
+one line. Of two updates posted at once, the second starts where the first
+ended.
 
 **How a repository is found.** A project is known by its repository's remote and
 its id. roady reads the checkout on this computer. It fetches nothing, runs no
@@ -156,6 +158,9 @@ command there and writes nothing.
   `roady initiative show` inside the new one, or add the project again.
 - With two clones, the one you added the project from counts. Adding it again
   from the other switches.
+- Another folder takes the place of the remembered one only when that is gone or
+  holds another repository. A clone that cannot be read for a while, say with a
+  damaged plan, stays the chosen one and reads "not readable".
 - A project added from a linked worktree is read from the main checkout once
   the worktree is gone.
 - Without a remote the project is known by its folder. After moving it, add the

@@ -122,6 +122,23 @@ func ReadCheckout(dir string) (*Checkout, error) {
 	return readCheckout(dir, func(string) {})
 }
 
+// folderGone says there is nothing at the folder any more. It is fs.ErrNotExist.
+type folderGone struct{}
+
+func (folderGone) Error() string        { return "the folder is not there" }
+func (folderGone) Is(target error) bool { return target == fs.ErrNotExist }
+
+// checkoutError is a folder whose repository is known and whose plan cannot be
+// read. The remote tells a damaged clone from another repository.
+type checkoutError struct {
+	remote string
+	err    error
+}
+
+func (e *checkoutError) Error() string  { return e.err.Error() }
+func (e *checkoutError) Unwrap() error  { return e.err }
+func (e *checkoutError) Remote() string { return e.remote }
+
 // readCheckout tells read which plan file it has just read; tests write there.
 func readCheckout(dir string, after func(name string)) (*Checkout, error) {
 	abs, err := filepath.Abs(dir)
@@ -129,17 +146,35 @@ func readCheckout(dir string, after func(name string)) (*Checkout, error) {
 		return nil, err
 	}
 	abs = canonical(abs)
+	switch info, err := os.Stat(abs); {
+	case errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) || (err == nil && !info.IsDir()):
+		return nil, folderGone{}
+	case err != nil:
+		return nil, errors.New("the folder cannot be read")
+	}
 	root, err := os.OpenRoot(abs)
 	if err != nil {
-		return nil, errors.New("the folder is not there")
+		return nil, errors.New("the folder cannot be read")
 	}
 	defer func() { _ = root.Close() }()
-	if info, err := root.Lstat(RoadyDir); err != nil {
-		return nil, errors.New("the folder has no plan")
-	} else if !info.IsDir() {
-		return nil, fmt.Errorf("%s is a link or a file: roady reads another repository only from a directory in it", RoadyDir)
-	}
 	c := &Checkout{root: abs}
+	git, err := c.readRemote(abs)
+	if err != nil {
+		return nil, err
+	}
+	if err := c.readFiles(root, git, after); err != nil {
+		return nil, &checkoutError{remote: c.remote, err: err}
+	}
+	return c, nil
+}
+
+// readFiles reads the plan and its log from the repository in root.
+func (c *Checkout) readFiles(root *os.Root, git gitPlace, after func(name string)) error {
+	if info, err := root.Lstat(RoadyDir); err != nil {
+		return errors.New("the folder has no plan")
+	} else if !info.IsDir() {
+		return fmt.Errorf("%s is a link or a file: roady reads another repository only from a directory in it", RoadyDir)
+	}
 	read := func(name string, limit int64) ([]byte, error) {
 		data, err := readBounded(root, filepath.Join(RoadyDir, name), limit)
 		after(name)
@@ -153,54 +188,54 @@ func readCheckout(dir string, after func(name string)) (*Checkout, error) {
 	// and not in the plan, and no update would ever report it.
 	data, err := read(EventsFile, checkoutLogLimit)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	events, ledgers, err := readAdoptedLog(data, true, true)
 	if err != nil {
-		return nil, fmt.Errorf("%s cannot be read", EventsFile)
+		return fmt.Errorf("%s cannot be read", EventsFile)
 	}
 	projectAdoptedEvents(events, ledgers)
 	c.events = events
 	data, err = read(PlanFile, checkoutFileLimit)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	if data == nil {
-		return nil, errors.New("the folder has no plan")
+		return errors.New("the folder has no plan")
 	}
 	c.plan = &planning.Plan{}
 	if err := json.Unmarshal(data, c.plan); err != nil {
-		return nil, fmt.Errorf("%s cannot be read", PlanFile)
+		return fmt.Errorf("%s cannot be read", PlanFile)
 	}
 	var extras *taskExtras
 	if data, err = read(TasksFile, checkoutFileLimit); err != nil {
-		return nil, err
+		return err
 	} else if data != nil {
 		if extras, err = parseTaskExtras(data); err != nil {
-			return nil, fmt.Errorf("%s cannot be read by this roady", TasksFile)
+			return fmt.Errorf("%s cannot be read by this roady", TasksFile)
 		}
 	}
 	if err := attachTaskExtras(c.plan, extras); err != nil {
-		return nil, fmt.Errorf("%s cannot be read by this roady", TasksFile)
+		return fmt.Errorf("%s cannot be read by this roady", TasksFile)
 	}
 	if err := cleanTasks(c.plan); err != nil {
-		return nil, err
+		return err
 	}
 	if data, err = read(ProjectsFile, checkoutFileLimit); err != nil {
-		return nil, err
+		return err
 	}
 	if c.catalog, err = parseProjects(data); err != nil {
-		return nil, fmt.Errorf("%s cannot be read by this roady", ProjectsFile)
+		return fmt.Errorf("%s cannot be read by this roady", ProjectsFile)
 	}
-	if err := c.readGit(abs); err != nil {
-		return nil, err
+	if err := c.readState(c.root, git); err != nil {
+		return err
 	}
 	if c.state == nil {
 		if c.state, err = read(StateFile, checkoutFileLimit); err != nil {
-			return nil, err
+			return err
 		}
 	}
-	return c, nil
+	return nil
 }
 
 // hidden are the characters that can act on a terminal or hide what a text
@@ -280,32 +315,43 @@ func readIn(dir, name string) ([]byte, error) {
 	return readBounded(root, name, smallGitLimit)
 }
 
-// readGit adds what git says: the remote, the main checkout and the state the
-// worktrees share.
-func (c *Checkout) readGit(dir string) error {
+// gitPlace is where a folder is in its repository; the zero value is none.
+type gitPlace struct{ common, rel string }
+
+// readRemote adds what git says of the folder: the remote and the main
+// checkout.
+func (c *Checkout) readRemote(dir string) (gitPlace, error) {
+	var none gitPlace
 	common, top, ok, err := gitDirOf(dir)
 	if err != nil || !ok {
-		return err
+		return none, err
 	}
 	config, err := readIn(common, "config")
 	if err != nil {
-		return fmt.Errorf("the git configuration: %w", err)
+		return none, fmt.Errorf("the git configuration: %w", err)
 	}
 	address, err := remoteAddress(string(config))
 	if err != nil {
-		return err
+		return none, err
 	}
 	if c.remote, err = RemoteKey(address); err != nil {
-		return err
+		return none, err
 	}
 	rel, err := filepath.Rel(top, dir)
 	if err != nil || !filepath.IsLocal(rel) {
-		return nil
+		return none, nil
 	}
 	if main := filepath.Dir(common); filepath.Base(common) == ".git" && main != top {
 		c.main = filepath.Join(main, rel)
 	}
-	// The state shared by the worktrees counts, unless the policy says no.
+	return gitPlace{common: common, rel: rel}, nil
+}
+
+// readState reads the state the worktrees share, unless the policy says no.
+func (c *Checkout) readState(dir string, git gitPlace) error {
+	if git.common == "" {
+		return nil
+	}
 	policy, err := readIn(dir, filepath.Join(RoadyDir, PolicyFile))
 	if err != nil {
 		return err
@@ -319,8 +365,8 @@ func (c *Checkout) readGit(dir string) error {
 	if cfg.SharedState != nil && !*cfg.SharedState {
 		return nil
 	}
-	shared := filepath.Join(SharedStateDir, rel, RoadyDir, StateFile)
-	root, err := os.OpenRoot(common)
+	shared := filepath.Join(SharedStateDir, git.rel, RoadyDir, StateFile)
+	root, err := os.OpenRoot(git.common)
 	if err != nil {
 		return errors.New("the git directory cannot be read")
 	}

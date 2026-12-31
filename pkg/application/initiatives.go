@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"slices"
 	"strings"
@@ -252,8 +253,22 @@ func (s *InitiativeService) find(p planning.InitiativeProject, now time.Time) me
 		if out.reason == "" { // why it is not where it was
 			out.reason = oneLine(err.Error())
 		}
+		if !movedAway(p, err) {
+			break // it is there and damaged: it stays the chosen one
+		}
 	}
 	return out
+}
+
+var errOtherRepository = errors.New("the folder holds another repository: its remote is not the one the project was added with")
+
+// movedAway reports whether the project may be looked for somewhere else: the
+// folder is gone, or holds another repository. A clone that cannot be read for
+// a while is not replaced by another one.
+func movedAway(p planning.InitiativeProject, err error) bool {
+	var other interface{ Remote() string }
+	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, errOtherRepository) ||
+		(errors.As(err, &other) && p.Remote != "" && other.Remote() != p.Remote)
 }
 
 func (s *InitiativeService) readMember(p planning.InitiativeProject, dir string, remembered bool) (memberRead, error) {
@@ -266,7 +281,7 @@ func (s *InitiativeService) readMember(p planning.InitiativeProject, dir string,
 	case co.Remote() == p.Remote && (remembered || p.Remote != ""):
 	case p.Remote == "" && remembered: // it has a remote by now
 	default:
-		return m, errors.New("the folder holds another repository: its remote is not the one the project was added with")
+		return m, errOtherRepository
 	}
 	if m.c, err = co.LoadProjects(); err != nil {
 		return m, err
@@ -359,8 +374,16 @@ type InitiativeView struct {
 // titles of the tasks it lists.
 type InitiativeUpdateView struct {
 	planning.InitiativeUpdate
-	AgeHours *float64          `json:"age_hours"`
-	Titles   map[string]string `json:"titles,omitempty"`
+	AgeHours *float64 `json:"age_hours"`
+	// Projects takes the place of the stored facts in JSON, with their titles.
+	Projects []InitiativeFactsView `json:"projects"`
+}
+
+// InitiativeFactsView is a project's facts with the titles of its tasks. Two
+// repositories can use one task id, so titles are kept per project.
+type InitiativeFactsView struct {
+	planning.InitiativeProjectFacts
+	Titles map[string]string `json:"titles,omitempty"`
 	// TitlesImportedFrom is the issue a title is from: somebody else wrote it.
 	TitlesImportedFrom map[string]string `json:"titles_imported_from,omitempty"`
 }
@@ -372,27 +395,32 @@ func (s *InitiativeService) view(u planning.InitiativeUpdate, read []memberRead,
 	out.AgeHours = aged.AgeHours
 	out.Text, out.By, out.Agent = strings.TrimSpace(PlainText(u.Text)), oneLine(u.By), oneLine(u.Agent)
 	out.SessionID = oneLine(u.SessionID)
+	out.Projects = []InitiativeFactsView{}
 	for _, p := range u.Projects {
+		facts := InitiativeFactsView{InitiativeProjectFacts: p}
 		for _, m := range read {
 			if m.co == nil || !m.stored.Is(p.Remote, p.Project) {
 				continue
 			}
 			titles := m.plan.Titles()
 			for _, id := range slices.Concat(p.Done, p.Added, p.Canceled) {
-				if title, ok := titles[id]; ok {
-					if out.Titles == nil {
-						out.Titles = map[string]string{}
+				title, ok := titles[id]
+				if !ok {
+					continue
+				}
+				if facts.Titles == nil {
+					facts.Titles = map[string]string{}
+				}
+				facts.Titles[id] = oneLine(title.Text)
+				if title.ImportedFrom != "" {
+					if facts.TitlesImportedFrom == nil {
+						facts.TitlesImportedFrom = map[string]string{}
 					}
-					out.Titles[id] = oneLine(title.Text)
-					if title.ImportedFrom != "" {
-						if out.TitlesImportedFrom == nil {
-							out.TitlesImportedFrom = map[string]string{}
-						}
-						out.TitlesImportedFrom[id] = oneLine(title.ImportedFrom)
-					}
+					facts.TitlesImportedFrom[id] = oneLine(title.ImportedFrom)
 				}
 			}
 		}
+		out.Projects = append(out.Projects, facts)
 	}
 	return out
 }
@@ -485,6 +513,23 @@ func (s *InitiativeService) PostUpdate(id, health, text string) (InitiativeUpdat
 	if text, err = checkUpdateText(text); err != nil {
 		return none, err
 	}
+	// The checkouts are read outside the store's lock. When another update came
+	// in meanwhile, the facts are worked out again from where it ended.
+	for range postTries {
+		out, err := s.post(id, h, text)
+		if !errors.Is(err, errPostedMeanwhile) {
+			return out, err
+		}
+	}
+	return none, fmt.Errorf("other updates of this initiative kept coming in: nothing was written, try again")
+}
+
+const postTries = 3
+
+var errPostedMeanwhile = errors.New("another update came in")
+
+func (s *InitiativeService) post(id string, health planning.Health, text string) (InitiativeUpdateView, error) {
+	var none InitiativeUpdateView
 	all, err := s.store.Load()
 	if err != nil {
 		return none, err
@@ -496,7 +541,7 @@ func (s *InitiativeService) PostUpdate(id, health, text string) (InitiativeUpdat
 	now := s.now().Round(0)
 	read := s.readAll(i.Projects, now)
 	u := planning.InitiativeUpdate{
-		Health: h, Text: text, At: now, By: oneLine(s.actor), Agent: oneLine(s.agent), SessionID: oneLine(s.session),
+		Health: health, Text: text, At: now, By: oneLine(s.actor), Agent: oneLine(s.agent), SessionID: oneLine(s.session),
 		Projects: []planning.InitiativeProjectFacts{},
 	}
 	for _, m := range read {
@@ -507,12 +552,16 @@ func (s *InitiativeService) PostUpdate(id, health, text string) (InitiativeUpdat
 		u.Projects = append(u.Projects, facts)
 	}
 	err = s.store.Change(func(all *planning.Initiatives) error {
-		i, ok := all.Initiatives[id]
+		current, ok := all.Initiatives[id]
 		if !ok {
 			return noInitiative(id)
 		}
-		i.Updates = append(i.Updates, u)
-		all.Initiatives[id] = i
+		// Updates are only ever added.
+		if len(current.Updates) != len(i.Updates) {
+			return errPostedMeanwhile
+		}
+		current.Updates = append(current.Updates, u)
+		all.Initiatives[id] = current
 		return nil
 	})
 	if err != nil {
