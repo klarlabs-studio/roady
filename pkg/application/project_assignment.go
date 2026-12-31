@@ -82,6 +82,44 @@ func (s *CaptureService) projectAssignments(opts CaptureOptions, prev, next *pla
 	}}, nil
 }
 
+// listedAssignments applies the projects and milestones that tasks of a
+// capture name, by the rules of --project and --milestone. A wrong one is a
+// rejection, so that nothing is written.
+func (s *CaptureService) listedAssignments(tasks []CaptureTask, plan *planning.Plan, result *CaptureResult) (*projectAssignmentChanges, error) {
+	var changes *projectAssignmentChanges
+	for _, ct := range tasks {
+		if ct.ProjectID == nil && ct.MilestoneID == nil {
+			continue
+		}
+		if _, ok := findTask(plan, ct.ID); !ok {
+			continue // refused as a task, which says why
+		}
+		if changes == nil {
+			store, ok := s.repo.(projectPlanWriter)
+			if !ok || isPrivate(s.repo) {
+				return nil, fmt.Errorf("a private task cannot belong to a project or milestone")
+			}
+			c, err := store.LoadProjects()
+			if err != nil {
+				return nil, err
+			}
+			changes = &projectAssignmentChanges{store: store, catalog: c}
+		}
+		before := changes.catalog.Tasks[ct.ID]
+		if err := changes.catalog.Assign(ct.ID, ct.ProjectID, ct.MilestoneID); err != nil {
+			result.Rejected = append(result.Rejected, CaptureRejection{Item: "task:" + ct.ID, Reason: err.Error()})
+			continue
+		}
+		if after := changes.catalog.Tasks[ct.ID]; after != before {
+			changes.tasks = append(changes.tasks, taskAssignmentChange{task: ct.ID, before: before, after: after})
+		}
+	}
+	if changes == nil || len(changes.tasks) == 0 {
+		return nil, nil
+	}
+	return changes, nil
+}
+
 func (s *CaptureService) splitProjectAssignments(split *projectAssignmentSplit) (*projectAssignmentChanges, error) {
 	store, ok := s.repo.(projectPlanWriter)
 	if !ok || isPrivate(s.repo) {

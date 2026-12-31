@@ -26,6 +26,9 @@ type TriageArgs struct {
 }
 
 func (s *Server) handleTriage(_ context.Context, a TriageArgs) (any, error) {
+	if refused := refuseIdentity(a.Agent); refused != nil {
+		return refused, nil
+	}
 	ws, err := s.servicesForPath(a.ProjectPath)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil

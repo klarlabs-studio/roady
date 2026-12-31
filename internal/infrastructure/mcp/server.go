@@ -312,7 +312,7 @@ func (s *Server) registerTools() {
 		Handler(s.handleNext)
 
 	s.tool("roady_capture").
-		Description("Record goals, decisions, features, requirements and tasks, one or many, upserted by id (omitted fields keep their value). roady gives each new task its id (task- and eight hex digits): an id you write on a new task is a name inside this call only, for depends_on, and task-<requirement id> names the task of a requirement in the call; ids in the answer maps names to ids. An id of a task in the plan means that task. A requirement gets its task. Under a name of your own, a title that a task has already (ignoring case and outer spaces) is that task: it is edited like one named by id, existing in the answer lists it, and sending the same call again changes nothing. After a rename the old title is a new task. All or nothing; each rejection is returned. dry_run previews. To defer work, replace the depends_on lists of all affected tasks in one call and use reason to record why. The CLI's add, edit, split, move and decide are shortcuts for this.").
+		Description("Record goals, decisions, features, requirements and tasks, one or many, upserted by id (omitted fields keep their value). roady gives each new task its id (task- and eight hex digits): an id you write on a new task is a name inside this call only, for depends_on, and task-<requirement id> names the task of a requirement in the call; ids in the answer maps names to ids. An id of a task in the plan means that task. A requirement gets its task. Under a name of your own, a title that a task has already (ignoring case and outer spaces) is that task: it is edited like one named by id, existing in the answer lists it, and sending the same call again changes nothing. After a rename the old title is a new task. All or nothing; each rejection is returned. dry_run previews. To defer work, replace the depends_on lists of all affected tasks in one call and use reason to record why. project_id and milestone_id on a task put it into a project (roady_project). The CLI's add, edit, split, move and decide are shortcuts for this.").
 		Handler(s.handleCapture)
 
 	s.tool("roady_goal").
@@ -326,6 +326,10 @@ func (s *Server) registerTools() {
 	s.tool("roady_label").
 		Description("roady label: list (label groups and labels, with open and done task counts), add (a label, in a group or alone, or a group with is_group), edit, remove. Put labels on tasks with roady_capture.").
 		Handler(s.handleLabel)
+
+	s.tool("roady_project").
+		Description("roady project: projects group tasks, and are optional. add, edit, list, show, milestones (milestone_action list, add, edit or remove), update (say how a project is going: health and text; roady adds what happened since the last update). The text of an update is written into the repository, so it is public in a public one, and it is never edited. Put tasks into projects with project_id and milestone_id in roady_capture.").
+		Handler(s.handleProject)
 
 	s.tool("roady_task").
 		Description("roady task: start, complete, block, unblock, stop, reopen, verify (re-runs the acceptance check), check (run it and record the result), dispatch (hand to a subagent), list, renew, submit (your finished work waits to be read; ends your claim), return (hand a task in review back), history (what happened to it), accept (finished tasks without verification; needs the user). start claims the task with a lease that roady_next renews; an unrenewed claim lapses and frees the task.").
@@ -501,6 +505,9 @@ type StatusArgs struct {
 }
 
 func (s *Server) handleTransitionTask(ctx context.Context, args TransitionTaskArgs) (any, error) {
+	if refused := refuseIdentity(args.Actor, args.Agent, args.SessionID); refused != nil {
+		return refused, nil
+	}
 	svc, err := s.servicesForPath(args.ProjectPath)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
@@ -802,6 +809,9 @@ func (s *Server) ServeStdio(ctx context.Context) error {
 // as a recorded transition is invisible to the audit trail, so the brief names
 // the exact call and fills in the agent and session.
 func (s *Server) handleDispatchTask(ctx context.Context, args DispatchTaskArgs) (any, error) {
+	if refused := refuseIdentity(args.Agent, args.Session); refused != nil {
+		return refused, nil
+	}
 	svc, err := s.servicesForPath(args.ProjectPath)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
@@ -837,6 +847,9 @@ type TaskCheckArgs struct {
 }
 
 func (s *Server) handleTaskCheck(ctx context.Context, args TaskCheckArgs) (any, error) {
+	if refused := refuseIdentity(args.Actor); refused != nil {
+		return refused, nil
+	}
 	svc, err := s.servicesForPath(args.ProjectPath)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
@@ -866,6 +879,9 @@ type CaptureArgs struct {
 }
 
 func (s *Server) handleCapture(ctx context.Context, args CaptureArgs) (any, error) {
+	if refused := refuseIdentity(args.Actor); refused != nil {
+		return refused, nil
+	}
 	svc, err := s.servicesForPath(args.ProjectPath)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil
@@ -905,6 +921,9 @@ type PlanImportArgs struct {
 }
 
 func (s *Server) handlePlanImport(ctx context.Context, args PlanImportArgs) (any, error) {
+	if refused := refuseIdentity(args.Actor); refused != nil {
+		return refused, nil
+	}
 	if strings.TrimSpace(args.Path) == "" {
 		return mcpErr("path is required: the plan file to import."), nil
 	}
@@ -951,6 +970,9 @@ type NextArgs struct {
 }
 
 func (s *Server) handleNext(ctx context.Context, args NextArgs) (any, error) {
+	if refused := refuseIdentity(args.Owner); refused != nil {
+		return refused, nil
+	}
 	svc, err := s.servicesForPath(args.ProjectPath)
 	if err != nil {
 		return mcpErrCause("Failed to load project at the given path.", err), nil

@@ -10,6 +10,7 @@ import (
 
 type figureTaskDates struct {
 	created, done, invalidated time.Time
+	canceled                   time.Time
 	starts                     []time.Time
 }
 
@@ -38,6 +39,7 @@ type figureProjectChange struct {
 type figureHistory struct {
 	tasks      map[string]*figureTaskDates
 	projects   map[string]figureProjectChange
+	updates    map[string][]ProjectUpdate
 	taskEvents int
 }
 
@@ -110,6 +112,7 @@ func (h figureHistory) capture(e domain.Event) {
 			next, _ := triage["to"].(map[string]any)
 			if metaString(next, "status") == string(planning.TriageCanceled) {
 				keepLatest(&dates.invalidated, e.Timestamp)
+				keepLatest(&dates.canceled, e.Timestamp)
 			}
 		}
 	}

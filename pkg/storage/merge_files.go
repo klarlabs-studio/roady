@@ -606,9 +606,9 @@ func (r *FilesystemRepository) WriteMergedProjects(c *planning.ProjectCatalog) e
 	return err
 }
 
-// WriteMergedLog writes the audit log over its conflicts. Recording an event
-// takes no lock, so one may arrive while the file is replaced: what the old
-// file gets after it was read goes to the new one.
+// WriteMergedLog writes the audit log over its conflicts. An older roady
+// records an event without the log's lock, so one may arrive while the file is
+// replaced: what the old file gets after it was read goes to the new one.
 func (r *FilesystemRepository) WriteMergedLog(log []byte) error {
 	path, err := r.ResolvePath(EventsFile)
 	if err != nil {

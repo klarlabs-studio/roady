@@ -34,13 +34,15 @@ type ProjectSummary struct {
 	ID string `json:"id"`
 	planning.Project
 	Progress ProjectProgress `json:"progress"`
+	// Update is the newest one; nil is "no update".
+	Update *ProjectUpdate `json:"update"`
 }
 
 type ProjectView struct {
 	ProjectSummary
-	Update     *string         `json:"update"`
-	Milestones []MilestoneView `json:"milestones"`
-	Tasks      []ProjectTask   `json:"tasks"`
+	EarlierUpdates []ProjectUpdate `json:"earlier_updates"`
+	Milestones     []MilestoneView `json:"milestones"`
+	Tasks          []ProjectTask   `json:"tasks"`
 }
 
 type MilestoneView struct {
@@ -49,10 +51,12 @@ type MilestoneView struct {
 }
 
 type ProjectTask struct {
-	ID        string               `json:"id"`
-	Title     string               `json:"title"`
-	Status    planning.BoardStatus `json:"status"`
-	Milestone string               `json:"milestone,omitempty"`
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	// ImportedFrom is the issue the title is from.
+	ImportedFrom string               `json:"imported_from,omitempty"`
+	Status       planning.BoardStatus `json:"status"`
+	Milestone    string               `json:"milestone,omitempty"`
 }
 
 func (s *ProjectService) List() ([]ProjectSummary, error) {
@@ -65,8 +69,20 @@ func (s *ProjectService) List() ([]ProjectSummary, error) {
 		return nil, err
 	}
 	out := make([]ProjectSummary, 0, len(c.Projects))
+	if len(c.Projects) == 0 {
+		return out, nil
+	}
+	updates, err := s.updates()
+	if err != nil {
+		return nil, err
+	}
+	now := s.now()
 	for _, id := range slices.Sorted(maps.Keys(c.Projects)) {
-		out = append(out, projectSummary(c, id, tasks[id]))
+		summary := projectSummary(c, id, tasks[id])
+		if u := updates[id]; len(u) > 0 {
+			summary.Update = &s.viewUpdates(u[:1], now)[0]
+		}
+		out = append(out, summary)
 	}
 	return out, nil
 }
@@ -86,21 +102,34 @@ func (s *ProjectService) Show(id string) (ProjectView, error) {
 	milestones := []MilestoneView{}
 	for milestone, m := range c.Milestones {
 		if m.Project == id {
+			m.Name, m.Description = oneLine(m.Name), strings.TrimSpace(PlainText(m.Description))
 			milestones = append(milestones, MilestoneView{ID: milestone, Milestone: m})
 		}
 	}
 	slices.SortFunc(milestones, func(a, b MilestoneView) int {
 		return cmp.Or(cmp.Compare(a.Order, b.Order), strings.Compare(a.ID, b.ID))
 	})
-	return ProjectView{
+	updates, err := s.updates()
+	if err != nil {
+		return ProjectView{}, err
+	}
+	view := ProjectView{
 		ProjectSummary: projectSummary(c, id, tasks[id]),
+		EarlierUpdates: []ProjectUpdate{},
 		Milestones:     milestones,
 		Tasks:          append([]ProjectTask{}, tasks[id]...),
-	}, nil
+	}
+	if all := s.viewUpdates(updates[id], s.now()); len(all) > 0 {
+		view.Update, view.EarlierUpdates = &all[0], all[1:]
+	}
+	return view, nil
 }
 
 func projectSummary(c *planning.ProjectCatalog, id string, tasks []ProjectTask) ProjectSummary {
-	out := ProjectSummary{ID: id, Project: c.Projects[id]}
+	p := c.Projects[id]
+	p.Name, p.Lead, p.Link = oneLine(p.Name), oneLine(p.Lead), oneLine(p.Link)
+	p.Description = strings.TrimSpace(PlainText(p.Description))
+	out := ProjectSummary{ID: id, Project: p}
 	for _, t := range tasks {
 		out.Progress.count(t.Status)
 	}
@@ -123,7 +152,7 @@ func (s *ProjectService) projectTasks(c *planning.ProjectCatalog) (map[string][]
 	out := map[string][]ProjectTask{}
 	for _, t := range plan.Tasks {
 		if a, ok := c.Tasks[t.ID]; ok {
-			out[a.Project] = append(out[a.Project], ProjectTask{ID: t.ID, Title: t.Title, Status: board.Status(t), Milestone: a.Milestone})
+			out[a.Project] = append(out[a.Project], ProjectTask{ID: t.ID, Title: oneLine(t.Title), ImportedFrom: oneLine(t.ImportedFrom()), Status: board.Status(t), Milestone: a.Milestone})
 		}
 	}
 	return out, nil

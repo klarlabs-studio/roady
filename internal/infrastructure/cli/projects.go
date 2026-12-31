@@ -219,12 +219,16 @@ func printProjectSummary(w io.Writer, p application.ProjectSummary) {
 		percent := 100 * n.Done / n.Total
 		progress = fmt.Sprintf("%d/%d done (%d%%), %d started", n.Done, n.Total, percent, n.Started)
 	}
-	_, _ = fmt.Fprintf(w, "%s (%s) — %s, %s\n", p.Name, p.ID, p.Status.Word(), progress)
+	health := "no update"
+	if u := p.Update; u != nil {
+		health = u.Health.Word() + " (" + updateAge(*u) + ")"
+	}
+	_, _ = fmt.Fprintf(w, "%s (%s) — %s, %s, %s\n", p.Name, p.ID, p.Status.Word(), progress, health)
 }
 
 func printProject(w io.Writer, p application.ProjectView) {
 	printProjectSummary(w, p.ProjectSummary)
-	_, _ = fmt.Fprintln(w, "no update")
+	printUpdates(w, p)
 	for _, f := range []struct{ label, value string }{
 		{"Description", p.Description}, {"Lead", p.Lead}, {"Start", p.Start}, {"Target", p.Target}, {"Link", p.Link},
 	} {
@@ -253,7 +257,11 @@ func printProject(w io.Writer, p application.ProjectView) {
 			if t.Milestone != "" {
 				milestone = " (" + names[t.Milestone] + ")"
 			}
-			_, _ = fmt.Fprintf(w, "  [%s] %s  %s%s\n", t.Status.Label(), t.ID, t.Title, milestone)
+			title := t.Title
+			if t.ImportedFrom != "" {
+				title += " (title of an issue)"
+			}
+			_, _ = fmt.Fprintf(w, "  [%s] %s  %s%s\n", t.Status.Label(), t.ID, title, milestone)
 		}
 	}
 }
@@ -276,7 +284,7 @@ func init() {
 	projectCmd := &cobra.Command{Use: "project", Short: "Group tasks into projects and milestones"}
 	milestoneCmd := &cobra.Command{Use: "milestone", Short: "Manage a project's milestones"}
 	milestoneCmd.AddCommand(newMilestoneChangeCmd(true), newMilestoneChangeCmd(false), removeMilestoneCmd)
-	projectCmd.AddCommand(newProjectChangeCmd(true), newProjectChangeCmd(false), projectListCmd, projectShowCmd, newProjectAdoptCmd(), milestoneCmd)
+	projectCmd.AddCommand(newProjectChangeCmd(true), newProjectChangeCmd(false), projectListCmd, projectShowCmd, newProjectAdoptCmd(), newProjectUpdateCmd(), milestoneCmd)
 	for _, cmd := range []*cobra.Command{projectListCmd, projectShowCmd} {
 		cmd.Flags().Bool("json", false, "Print the result as JSON")
 	}

@@ -42,11 +42,11 @@ func NewEventSourcedAuditService(store events.EventStore) *EventSourcedAuditServ
 // Log implements domain.AuditLogger.
 func (s *EventSourcedAuditService) Log(action string, actor string, metadata map[string]any) error {
 	event := &events.BaseEvent{
-		ID:        uuid.New().String(),
-		Type:      action,
-		Timestamp: time.Now(),
-		Actor:     actor,
-		Metadata:  s.prov.Apply(metadata),
+		ID:   uuid.New().String(),
+		Type: action,
+		// The store stamps it, when it is written.
+		Actor:    actor,
+		Metadata: s.prov.Apply(metadata),
 	}
 
 	// Extract aggregate info from metadata if available

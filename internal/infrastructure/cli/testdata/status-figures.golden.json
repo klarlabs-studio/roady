@@ -150,11 +150,11 @@
     },
     {
       "field": "projects.project-37c3a9c1.update",
-      "reason": "project updates and health are not available"
+      "reason": "no update"
     },
     {
       "field": "projects.project-37c3a9c1.update_age_hours",
-      "reason": "project updates and health are not available"
+      "reason": "no update"
     },
     {
       "field": "start_to_done.slowest_tenth_hours",

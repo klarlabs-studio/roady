@@ -15,6 +15,16 @@ even when the value is empty or null. Run `roady project adopt` in the
 repository to move its separate plans, then remove `project` from tool
 calls. The Go SDK expects schema major 7.
 
+**Projects.** A new tool `roady_project` has the actions `add`, `edit`,
+`list`, `show`, `milestones` and `update`. In `roady_status` with `figures`,
+a project's `update` is its newest update and `update_age_hours` its age.
+Tasks in `roady_capture` take `project_id` and `milestone_id`, with the rules
+of `--project` and `--milestone`. In `roady_project` `show`, a task whose title
+came from an issue has `imported_from`.
+
+Writing calls, `roady_next` among them, refuse an `actor`, `agent`, `owner` or
+`session_id` with a private task id, control characters, line breaks or invisible formatting.
+
 **Task ids.** roady gives every new task its id. An `id` in `roady_capture`
 that no task has is a name inside that call; the answer has `ids` (name to id)
 and `titles` (id to title). `id` of a captured task is optional. Under such a

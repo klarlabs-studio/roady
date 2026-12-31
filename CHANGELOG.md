@@ -16,6 +16,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `roady drift detect` names a requirement that two tasks were made from, as
   two branches that both generate the plan can do.
 
+- **Project updates.** `roady project update ID --health on-track|at-risk|off-track
+  -m "…"` says how a project is going. roady adds the tasks done, added and
+  canceled and the dates moved since the last update, from the audit log.
+  `project list`, `project show` and the figures give the newest update and its
+  age. The text is written into the repository. Releases up to 0.33.1 keep the
+  new audit entries and verify them. [Project updates](docs/advanced.md#project-updates)
+- The MCP tool `roady_project` adds, edits, lists and shows projects and their
+  milestones, and posts updates. Tasks in `roady_capture` take `project_id` and
+  `milestone_id`.
+- MCP calls that write refuse an `actor`, `agent`, `owner` or `session_id` with
+  a private task id or control characters, since these go into the audit log.
 - `roady status --figures --json` reports recorded task and project dates,
   counts and pace, with reasons for unknown values.
   [Status figures](docs/advanced.md#status-figures)
