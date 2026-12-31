@@ -46,14 +46,16 @@ func roady(t *testing.T, args ...string) (string, error) {
 }
 
 func resetFlags(cmd *cobra.Command) {
-	cmd.Flags().VisitAll(func(f *pflag.Flag) {
+	reset := func(f *pflag.Flag) {
 		if slice, ok := f.Value.(pflag.SliceValue); ok {
 			_ = slice.Replace(nil)
 		} else if f.Changed {
 			_ = f.Value.Set(f.DefValue)
 		}
 		f.Changed = false
-	})
+	}
+	cmd.Flags().VisitAll(reset)
+	cmd.PersistentFlags().VisitAll(reset) // -C stays set otherwise
 	for _, c := range cmd.Commands() {
 		resetFlags(c)
 	}

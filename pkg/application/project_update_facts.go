@@ -30,11 +30,19 @@ func (s *ProjectService) updateFacts(c *planning.ProjectCatalog, id string) (*Up
 	if reason != "" {
 		return unknownFacts(until, reason), nil
 	}
-	events = slices.DeleteFunc(events, func(e domain.Event) bool { return e.Timestamp.After(until) })
 	plan, err := s.repo.LoadPlan()
 	if err != nil {
 		return nil, err
 	}
+	return factsBetween(events, plan, c, id, since, until, s.repo.LoadState)
+}
+
+// factsBetween is what happened to the project's tasks and dates after since
+// and up to until. The state is read after the log, so that it knows of all the
+// log tells.
+func factsBetween(events []domain.Event, plan *planning.Plan, c *planning.ProjectCatalog, id string,
+	since, until time.Time, loadState func() (*planning.ExecutionState, error)) (*UpdateFacts, error) {
+	events = slices.DeleteFunc(slices.Clone(events), func(e domain.Event) bool { return e.Timestamp.After(until) })
 	var tasks []planning.Task
 	for _, t := range orEmptyPlan(plan).Tasks {
 		if c.Tasks[t.ID].Project == id {
@@ -46,7 +54,7 @@ func (s *ProjectService) updateFacts(c *planning.ProjectCatalog, id string) (*Up
 	earlier := readFigureHistory(slices.DeleteFunc(slices.Clone(events), func(e domain.Event) bool {
 		return e.Timestamp.After(since)
 	}), tasks, plan, c, since)
-	state, err := s.repo.LoadState()
+	state, err := loadState()
 	if err != nil {
 		return nil, err
 	}
@@ -90,7 +98,7 @@ func (s *ProjectService) updateFacts(c *planning.ProjectCatalog, id string) (*Up
 	} {
 		if gap.n > 0 {
 			*gap.list = nil
-			f.Unknown = append(f.Unknown, FactUnknown{gap.field, fmt.Sprintf("this audit log has %s: %d", gap.what, gap.n)})
+			f.Unknown = append(f.Unknown, FactUnknown{Field: gap.field, Reason: fmt.Sprintf("this audit log has %s: %d", gap.what, gap.n)})
 		}
 	}
 	return f, nil
@@ -115,7 +123,7 @@ func unrecorded(completed *time.Time, since, until time.Time) bool {
 func unknownFacts(until time.Time, reason string) *UpdateFacts {
 	f := &UpdateFacts{Until: &until, Unknown: []FactUnknown{}}
 	for _, field := range []string{"since", "done", "added", "canceled", "dates_moved"} {
-		f.Unknown = append(f.Unknown, FactUnknown{field, reason})
+		f.Unknown = append(f.Unknown, FactUnknown{Field: field, Reason: reason})
 	}
 	return f
 }

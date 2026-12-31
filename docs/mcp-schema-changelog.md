@@ -16,11 +16,13 @@ repository to move its separate plans, then remove `project` from tool
 calls. The Go SDK expects schema major 7.
 
 **Projects.** A new tool `roady_project` has the actions `add`, `edit`,
-`list`, `show`, `milestones` and `update`. In `roady_status` with `figures`,
-a project's `update` is its newest update and `update_age_hours` its age.
-Tasks in `roady_capture` take `project_id` and `milestone_id`, with the rules
+`list`, `show`, `milestones` and `update`. Tasks in `roady_capture` take `project_id` and `milestone_id`, with the rules
 of `--project` and `--milestone`. In `roady_project` `show`, a task whose title
 came from an issue has `imported_from`.
+
+**Initiatives.** A new tool `roady_initiative` has the actions `add`, `edit`,
+`list`, `show` and `update`. `edit` takes `add_project`, a project of the
+repository in `project_path`, and `remove_project`.
 
 Writing calls, `roady_next` among them, refuse an `actor`, `agent`, `owner` or
 `session_id` with a private task id, control characters, line breaks or invisible formatting.

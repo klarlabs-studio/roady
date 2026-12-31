@@ -52,7 +52,9 @@ var toolBehaviours = map[string]toolBehaviour{
 	"roady_triage": {},
 	// update adds an entry each time; milestones remove clears a milestone.
 	"roady_project": {},
-	"roady_init":    {},
+	// Writes only to the user's own store; update adds an entry each time.
+	"roady_initiative": {},
+	"roady_init":       {},
 
 	// These nouns include operations that replace intent or state (approve,
 	// reject, prune, accept, lock, analyze, import, rebuild). Those run only

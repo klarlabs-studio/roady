@@ -162,6 +162,10 @@ or run `roady project show ID` to see progress, milestones and tasks.
 roady adds what happened since the last update. The text is written into the
 repository. [Project updates](docs/advanced.md#project-updates)
 
+An initiative collects projects from several repositories and says how they
+are going: `roady initiative add "Summer release" --status active`. It stays on
+your computer, outside every repository. [Initiatives](docs/advanced.md#initiatives)
+
 If you have separate plans from an earlier release, preview the move with
 `roady project adopt --dry-run`. [Migration details](docs/advanced.md#adopt-separate-plans)
 

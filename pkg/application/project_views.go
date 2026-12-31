@@ -148,6 +148,10 @@ func (s *ProjectService) projectTasks(c *planning.ProjectCatalog) (map[string][]
 	if err != nil {
 		return nil, err
 	}
+	return tasksByProject(c, plan, state), nil
+}
+
+func tasksByProject(c *planning.ProjectCatalog, plan *planning.Plan, state *planning.ExecutionState) map[string][]ProjectTask {
 	board := planning.NewBoard(plan, state)
 	out := map[string][]ProjectTask{}
 	for _, t := range plan.Tasks {
@@ -155,7 +159,7 @@ func (s *ProjectService) projectTasks(c *planning.ProjectCatalog) (map[string][]
 			out[a.Project] = append(out[a.Project], ProjectTask{ID: t.ID, Title: oneLine(t.Title), ImportedFrom: oneLine(t.ImportedFrom()), Status: board.Status(t), Milestone: a.Milestone})
 		}
 	}
-	return out, nil
+	return out
 }
 
 // SelectProjectTasks applies only the filters that were given. A milestone id

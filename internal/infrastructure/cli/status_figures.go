@@ -16,6 +16,7 @@ var (
 	statusSince      string
 	statusBy         string
 	statusPrivateIDs []string
+	statusInitiative []string
 	statusFiguresNow = time.Now
 )
 
@@ -26,6 +27,7 @@ func addFiguresFlags(cmd *cobra.Command) {
 	f.StringVar(&statusSince, "since", "", "With --figures: first date to count (YYYY-MM-DD)")
 	f.StringVar(&statusBy, "by", "week", "With --figures: group counts by day or week")
 	f.StringArrayVar(&statusPrivateIDs, "private-task", nil, "With --figures: include this exact private task ID (repeatable)")
+	f.StringArrayVar(&statusInitiative, "initiative", nil, "With --figures: include this initiative by ID (repeatable)")
 }
 
 func checkFiguresFlags(cmd *cobra.Command) error {
@@ -33,7 +35,7 @@ func checkFiguresFlags(cmd *cobra.Command) error {
 		if cmd.Flags().Changed("project") {
 			return fmt.Errorf("the project selector referred to a separate plan. Run roady project adopt")
 		}
-		for _, name := range []string{"since", "by", "private-task"} {
+		for _, name := range []string{"since", "by", "private-task", "initiative"} {
 			if cmd.Flags().Changed(name) {
 				return fmt.Errorf("--%s requires --figures --json", name)
 			}
@@ -48,6 +50,18 @@ func checkFiguresFlags(cmd *cobra.Command) error {
 	}
 	if viewPrivate {
 		return fmt.Errorf("--figures requires an exact private task ID for each private task: use --private-task")
+	}
+	if len(statusInitiative) > 0 {
+		for _, name := range []string{"project", "label", "status"} {
+			if cmd.Flags().Changed(name) {
+				return fmt.Errorf("--%s narrows the figures of this repository; it cannot be used with --initiative", name)
+			}
+		}
+	}
+	for _, id := range statusInitiative {
+		if !planning.IsInitiativeID(id) {
+			return fmt.Errorf("--initiative needs an initiative ID. See roady initiative list")
+		}
 	}
 	if viewPublic && len(statusPrivateIDs) > 0 {
 		return fmt.Errorf("--private-task cannot be used with --public")
@@ -123,6 +137,17 @@ func runStatusFigures(cmd *cobra.Command, statuses planning.StatusFilter) error 
 	figures, err := application.ReadFigures(ws.Repo, private, opt)
 	if err != nil {
 		return MapError(err)
+	}
+	if len(statusInitiative) > 0 {
+		svc, err := initiativeService("")
+		if err != nil {
+			return err
+		}
+		initiatives, err := svc.Figures(statusInitiative, opt)
+		if err != nil {
+			return err
+		}
+		figures.AddInitiatives(initiatives)
 	}
 	enc := json.NewEncoder(cmd.OutOrStdout())
 	enc.SetIndent("", "  ")

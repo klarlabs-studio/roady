@@ -5,6 +5,8 @@
 - Built: the CLI for projects and milestones, and adoption of separate plans.
 - Built: CLI figures with `roady status --figures --json`.
 - Built: updates on projects, and the MCP tool `roady_project`.
+- Built: initiatives, the MCP tool `roady_initiative`, and their figures. See
+  [Built: initiatives](#built-initiatives).
 
 ## Context
 
@@ -251,3 +253,22 @@ a user, where initiatives live.
 
 Projects and milestones get stable random ids before their first release.
 Names can clash between branches, and names can change.
+
+## Built: initiatives
+
+Choices this record left open:
+
+- **The store** is one file, `initiatives.json`, format 1, in the directory of
+  the private tasks. Releases up to 0.33.1 look only at the directories there
+  and leave it as it is. A newer format or an unknown field is refused and the
+  file is left alone.
+- **A repository** is its remote written as host and path, without scheme, user,
+  password, default port and `.git`, so that the ssh and https forms are one.
+  The path keeps its case. Private tasks keep the address as git has it; here a
+  project id has to match as well. Without a remote it is the folder.
+- **Where it is read** is the folder read last, then its main checkout, then the
+  repository the command runs in.
+- **Links** are not followed, a `.roady` that is one included.
+- **Figures** name an initiative only when asked for by id, as for private tasks.
+- **Export** is copying the file. No command does it, for initiatives as for
+  private tasks.
