@@ -17,8 +17,6 @@ concurrency:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 jobs:
   build:
@@ -51,6 +49,11 @@ jobs:
   deploy:
     needs: build
     runs-on: ubuntu-latest
+    # Only the deployment may publish: the build job runs npm packages and
+    # gets no token that could.
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
