@@ -16,6 +16,9 @@ var doctorCmd = &cobra.Command{
 	Short: "Check the health of the Roady environment",
 	RunE: func(cmd *cobra.Command, args []string) error {
 		fmt.Println("Running Roady Doctor...")
+		if !doctorFix { // --fix changes the plan: roady's work, so nothing is asked
+			defer printReleaseNotice(cmd.Context(), cmd.ErrOrStderr())
+		}
 
 		cwd, err := getProjectRoot()
 		if err != nil {

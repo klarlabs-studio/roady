@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`roady version` and `roady doctor` say when a newer release is out**
+  ([#177](https://github.com/klarlabs-studio/roady/issues/177)), and when a
+  release in between fixes a security problem. At most once a day, only for a
+  person at a terminal, never in CI, a git hook or the MCP server; only public
+  release data is asked, and nothing about you is sent.
+  `ROADY_UPDATE_CHECK=off` or `update_check: false` in your own config switches
+  it off. `roady version` is new; `--version` is unchanged.
+
 ### Fixed
 
 - The committed `.roady/state.json` has the states of the tasks in that

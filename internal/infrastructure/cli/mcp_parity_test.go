@@ -9,7 +9,7 @@ import (
 
 // hostOnly commands configure the machine or the agent host, not the
 // project, so they have no MCP counterpart.
-var hostOnly = map[string]bool{"setup": true, "hook": true, "mcp": true, "completion": true, "config": true, "doctor": true, "help": true}
+var hostOnly = map[string]bool{"setup": true, "hook": true, "mcp": true, "completion": true, "config": true, "doctor": true, "help": true, "version": true}
 
 // cliOnlyForNow commands get their MCP tool in a change of their own.
 var cliOnlyForNow = map[string]bool{"import": true, "issues": true}

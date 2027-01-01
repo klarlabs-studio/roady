@@ -195,6 +195,41 @@ Roady deliberately has no billing, team roster, tracker sync, chat
 notifications or dashboards: it is the plan an agent works from, and the
 proof it did.
 
+## A newer release
+
+`roady version` and `roady doctor` add one line on stderr when a newer release
+is out, and say when a release in between fixes a security problem:
+
+```
+roady 1.5.0 is out, you have 1.4.2; a release in between fixes a security problem
+```
+
+roady only tells. It never downloads or installs anything.
+
+**What is asked.** Two public addresses of roady's repository on
+`api.github.com`: the latest release and the published security advisories. The
+requests carry nothing about you, your machine or your project, and only version
+numbers are taken from the answers.
+
+**When.** At most once a day, and only from `roady version` or `roady doctor`
+run by a person at a terminal: never in CI or a git hook, never with
+`doctor --fix`, and never by the MCP server. The answer is kept in your user
+cache directory (`roady/release-check.json`), never in a project's `.roady`
+folder. Without a network, or when the answer is slow or unreadable, roady says
+nothing and the command works as before. A development build or a prerelease is
+not compared.
+
+`roady version --json` has the same in its own field, `update_check`, with
+`status` `update_available`, `up_to_date` or `not_checked`.
+
+**Switching it off.** Set `ROADY_UPDATE_CHECK=off`, or put this in your own
+`roady/config.yaml`, under `$XDG_CONFIG_HOME` or your system's configuration
+directory (`~/.config` on Linux, `~/Library/Application Support` on macOS):
+
+```yaml
+update_check: false
+```
+
 ## Roadmap
 
 [`ROADMAP.md`](ROADMAP.md) sketches what's next, including the planned

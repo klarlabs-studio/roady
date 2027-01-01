@@ -41,6 +41,7 @@ var commandGroupAssignments = map[string]string{
 
 	"audit":      groupAdmin,
 	"doctor":     groupAdmin,
+	"version":    groupAdmin,
 	"completion": groupAdmin,
 	"config":     groupAdmin,
 	"policy":     groupAdmin,
