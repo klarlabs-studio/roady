@@ -101,6 +101,26 @@ func TestVersion_AsksNothing(t *testing.T) {
 	}
 }
 
+// A user config that says nothing leaves the check on.
+func TestVersion_AsksWithAConfigThatSaysNothing(t *testing.T) {
+	for name, content := range map[string]string{
+		"empty": "", "only comments": "# my settings\n# update_check: false\n", "blank lines": "\n\n", "a document marker": "---\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			r, dir := releasedAtTerminal(t)
+			if err := os.MkdirAll(dir, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(dir, "config.yaml"), []byte(content), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, errb := roadyOutput(t, "version"); !strings.Contains(errb, "is out") || r.asked == 0 {
+				t.Errorf("%q, %d requests", errb, r.asked)
+			}
+		})
+	}
+}
+
 // doctor says it too, on stderr, writes nothing into the project, and asks
 // nothing when it is repairing the plan.
 func TestDoctor_SaysANewerRelease(t *testing.T) {

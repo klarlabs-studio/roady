@@ -92,7 +92,11 @@ func updateCheckSetting() bool {
 	}
 	decoder := yaml.NewDecoder(bytes.NewReader(data))
 	decoder.KnownFields(true)
-	if err != nil || (decoder.Decode(&settings) != nil && len(bytes.TrimSpace(data)) > 0) {
+	if err != nil {
+		return false
+	}
+	// A file that holds no document, such as comments alone, says nothing.
+	if err := decoder.Decode(&settings); err != nil && !errors.Is(err, io.EOF) {
 		return false
 	}
 	return settings.UpdateCheck == nil || *settings.UpdateCheck
