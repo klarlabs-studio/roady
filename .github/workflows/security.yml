@@ -52,27 +52,17 @@ jobs:
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: nox-results/results.sarif
-      - name: Gate on findings without a status
-        # Every finding is fixed, or recorded with its reason: in
-        # .nox/baseline.json, or by a nox:ignore directive at the site. Anything
-        # else fails, whatever its severity, so that the grade holds. That
-        # includes an advisory published later about a dependency.
-        #
-        # A finding counts as live only when it carries no status at all, so an
-        # inline-suppressed finding is waived rather than fatal. A report that
-        # cannot be read fails too.
-        if: always() && hashFiles('nox-results/findings.json') != ''
+      - name: Gate on findings without a recorded reason
+        # Every finding is fixed, or recorded with why it is accepted; see
+        # scripts/nox-reasons.py. Anything else fails, whatever its severity,
+        # so that the grade holds. That includes an advisory published later
+        # about a dependency, and a report that is missing or cannot be read.
+        if: always()
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
         run: |
-          f=nox-results/findings.json
-          jq -e '.findings | type == "array"' "$f" > /dev/null
-          waived=$(jq '[.findings[] | select((.Status // "") != "")] | length' "$f")
-          new=$(jq '[.findings[] | select((.Status // "") == "")] | length' "$f")
-          echo "findings without a status: $new (waived findings: $waived)"
-          if [ "$new" -gt 0 ]; then
-            echo "::error::Findings without a status. Fix them, or record each with its reason (nox baseline add -reason, or a nox:ignore directive at the site)."
-            jq '.findings[] | select((.Status // "") == "") | {severity:.Severity, rule:.RuleID, file:.Location.FilePath, line:.Location.StartLine}' "$f"
-            exit 1
-          fi
+          python3 scripts/test_nox_reasons.py
+          python3 -I scripts/nox-reasons.py
       - name: Gate on changed files (pull requests)
         # Asks the question the baseline gate above is a proxy for: does this
         # change introduce a high or critical finding? Scoped to files the PR
