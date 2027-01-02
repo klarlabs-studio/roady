@@ -31,45 +31,46 @@ jobs:
           # origin/<base_ref>, which a depth-1 clone does not contain.
           fetch-depth: 0
       - name: Scan
-        uses: nox-hq/nox@c6ceecea118fe2bc749870ae476864ab30d414d7 # v1.75.2
+        uses: nox-hq/nox@191f3abc531f4a8fdf7790b0b022153f028229d3 # v1.77.0
         with:
-          version: '1.75.2'
+          version: '1.77.0'
           format: json,sarif
           output: nox-results
           fail-on-findings: 'false'
           fail-on-degraded: 'true'
           annotate: ${{ github.event_name == 'pull_request' }}
 
+      # The action checks its download only against the checksum list of the
+      # same release. This pins the program that scanned: the hash of nox in
+      # nox_1.77.0_linux_amd64.tar.gz, change it together with the version.
+      - name: Check the nox that ran
+        run: |
+          echo "813c76ba0b70dac95963498e5231b57a9e1d8d2ea329312dc2d6895399a14c70  $(command -v nox)" | sha256sum -c -
+
       - name: Upload SARIF to code scanning
         if: always() && hashFiles('nox-results/results.sarif') != ''
         uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: nox-results/results.sarif
-      - name: Gate on net-new critical/high findings
-        # Enforces unconditionally.
-        #
-        # This step used to be self-adjusting: report-only until at least one
-        # finding was marked "baselined", so that adopting nox could not turn a
-        # red build red on day one. That heuristic reads baseline entries as
-        # proof adoption finished, and it is wrong for a repo that waives
-        # findings with a `nox:ignore` directive at the site instead — waive
-        # everything inline and the baselined count stays zero, so the gate
-        # reports forever. A gate whose off-switch is "you cleaned up properly"
-        # is worse than no gate.
+      - name: Gate on findings without a status
+        # Every finding is fixed, or recorded with its reason: in
+        # .nox/baseline.json, or by a nox:ignore directive at the site. Anything
+        # else fails, whatever its severity, so that the grade holds. That
+        # includes an advisory published later about a dependency.
         #
         # A finding counts as live only when it carries no status at all, so an
-        # inline-suppressed finding is waived rather than fatal. Under the old
-        # condition a suppressed critical would have failed the build, since
-        # anything not literally "baselined" was treated as net-new.
+        # inline-suppressed finding is waived rather than fatal. A report that
+        # cannot be read fails too.
         if: always() && hashFiles('nox-results/findings.json') != ''
         run: |
           f=nox-results/findings.json
-          waived=$(jq '[.findings[]? | select(.Status=="baselined" or .Status=="suppressed")] | length' "$f" 2>/dev/null || echo 0)
-          new=$(jq '[.findings[]? | select((.Severity=="critical" or .Severity=="high") and ((.Status // "") == ""))] | length' "$f" 2>/dev/null || echo 0)
-          echo "net-new critical/high: $new (waived findings: $waived)"
+          jq -e '.findings | type == "array"' "$f" > /dev/null
+          waived=$(jq '[.findings[] | select((.Status // "") != "")] | length' "$f")
+          new=$(jq '[.findings[] | select((.Status // "") == "")] | length' "$f")
+          echo "findings without a status: $new (waived findings: $waived)"
           if [ "$new" -gt 0 ]; then
-            echo "::error::Net-new critical/high findings. Remediate, or waive at the site with a nox:ignore directive stating why."
-            jq '.findings[] | select((.Severity=="critical" or .Severity=="high") and ((.Status // "") == "")) | {severity:.Severity, rule:.RuleID, file:.Location.FilePath, line:.Location.StartLine}' "$f"
+            echo "::error::Findings without a status. Fix them, or record each with its reason (nox baseline add -reason, or a nox:ignore directive at the site)."
+            jq '.findings[] | select((.Status // "") == "") | {severity:.Severity, rule:.RuleID, file:.Location.FilePath, line:.Location.StartLine}' "$f"
             exit 1
           fi
       - name: Gate on changed files (pull requests)
@@ -89,9 +90,9 @@ jobs:
         # -fail-on-degraded is set: a check that could not complete is not a
         # clean result, and this is the gate that blocks.
         if: github.event_name == 'pull_request'
-        uses: nox-hq/nox@c6ceecea118fe2bc749870ae476864ab30d414d7 # v1.75.2
+        uses: nox-hq/nox@191f3abc531f4a8fdf7790b0b022153f028229d3 # v1.77.0
         with:
-          version: '1.75.2'
+          version: '1.77.0'
           changed-since: origin/${{ github.base_ref }}
           severity-threshold: high
           fail-on-findings: 'true'
