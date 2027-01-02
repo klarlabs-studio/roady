@@ -3,318 +3,273 @@
   "entries": [
     {
       "fingerprint": "ada9c852f4bd3fcfd26b550dcad2c64eeab850974c22fc169ac94634d36198f3",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
+      "rule_id": "AI-006",
+      "file_path": "internal/infrastructure/cli/dispatch.go",
+      "severity": "medium",
       "reason": "Wrong: these lines print the command's own answer to the person who asked for it; nothing is written to a log.",
       "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:11:00.246224Z"
+      "created_at": "2027-01-02T02:53:54.308009Z"
     },
     {
       "fingerprint": "ff8ed4cbc93547aacdbb80a17ba21108c45bec7eb9b424b9186b8ddea45adb1c",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
+      "rule_id": "AI-006",
+      "file_path": "internal/infrastructure/cli/dispatch.go",
+      "severity": "medium",
       "reason": "Wrong: these lines print the command's own answer to the person who asked for it; nothing is written to a log.",
       "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:11:00.246225Z"
+      "created_at": "2027-01-02T02:53:54.308009Z"
     },
     {
       "fingerprint": "08e4626f9fe7bf1273524984d7ddc0c3d1cbfc0a567b565ddf975ddd0107889a",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
+      "rule_id": "AI-006",
+      "file_path": "internal/infrastructure/cli/dispatch.go",
+      "severity": "medium",
       "reason": "Wrong: these lines print the command's own answer to the person who asked for it; nothing is written to a log.",
       "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:11:00.246231Z"
+      "created_at": "2027-01-02T02:53:54.308009Z"
     },
     {
       "fingerprint": "7c846242d8d0a155681674fc7f4943a7e0d87b56b0c0614b541ca95559f33c47",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
+      "rule_id": "AI-006",
+      "file_path": "internal/infrastructure/cli/drift.go",
+      "severity": "medium",
       "reason": "Wrong: these lines print the command's own answer to the person who asked for it; nothing is written to a log.",
       "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:11:00.246231Z"
+      "created_at": "2027-01-02T02:53:54.308009Z"
     },
     {
       "fingerprint": "b9c17275a92acae1c3c832d6ba68d34756ef045bd4f9be1ddf744fc3c6ab0610",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
+      "rule_id": "AI-006",
+      "file_path": "internal/infrastructure/cli/drift_semantic.go",
+      "severity": "medium",
       "reason": "Wrong: these lines print the command's own answer to the person who asked for it; nothing is written to a log.",
       "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:11:00.246232Z"
+      "created_at": "2027-01-02T02:53:54.308009Z"
     },
     {
       "fingerprint": "cdd0911727d1f037d8614648d52ba35b74cd902777c3c8a0eeb313ae1bd5b02c",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
+      "rule_id": "AI-006",
+      "file_path": "internal/infrastructure/cli/plan.go",
+      "severity": "medium",
       "reason": "Wrong: these lines print the command's own answer to the person who asked for it; nothing is written to a log.",
       "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:11:00.246233Z"
+      "created_at": "2027-01-02T02:53:54.308009Z"
     },
     {
       "fingerprint": "cdd0911727d1f037d8614648d52ba35b74cd902777c3c8a0eeb313ae1bd5b02c",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
+      "rule_id": "AI-006",
+      "file_path": "internal/infrastructure/cli/plan.go",
+      "severity": "medium",
       "reason": "Wrong: these lines print the command's own answer to the person who asked for it; nothing is written to a log.",
       "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:11:00.246233Z"
+      "created_at": "2027-01-02T02:53:54.308009Z"
     },
     {
       "fingerprint": "cdd0911727d1f037d8614648d52ba35b74cd902777c3c8a0eeb313ae1bd5b02c",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
+      "rule_id": "AI-006",
+      "file_path": "internal/infrastructure/cli/plan.go",
+      "severity": "medium",
       "reason": "Wrong: these lines print the command's own answer to the person who asked for it; nothing is written to a log.",
       "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:11:00.246234Z"
+      "created_at": "2027-01-02T02:53:54.308009Z"
     },
     {
       "fingerprint": "f99a1b9594f94bc3f2c1784665e91bcdf8619b272db3908121750dadb61388e5",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
+      "rule_id": "AI-006",
+      "file_path": "internal/infrastructure/cli/prompt_output.go",
+      "severity": "medium",
       "reason": "Wrong: these lines print the command's own answer to the person who asked for it; nothing is written to a log.",
       "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:11:00.246235Z"
+      "created_at": "2027-01-02T02:53:54.308009Z"
     },
     {
       "fingerprint": "a53c879bdb551882aae5834e8f6546437553a988ec95b34238fa5f12f856ac43",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
+      "rule_id": "AI-006",
+      "file_path": "internal/infrastructure/cli/prompt_output.go",
+      "severity": "medium",
       "reason": "Wrong: these lines print the command's own answer to the person who asked for it; nothing is written to a log.",
       "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:11:00.246236Z"
+      "created_at": "2027-01-02T02:53:54.308009Z"
     },
     {
       "fingerprint": "d54c89eb4cbd2bedc37b243d2438fa8b4d0e87d698c1afa23327bca383f4f31f",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
+      "rule_id": "AI-006",
+      "file_path": "internal/infrastructure/cli/query.go",
+      "severity": "medium",
       "reason": "Wrong: these lines print the command's own answer to the person who asked for it; nothing is written to a log.",
       "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:11:00.246237Z"
+      "created_at": "2027-01-02T02:53:54.308009Z"
     },
     {
       "fingerprint": "a7f9dfe95dceffc8ff533f7ae1d7bf97c85536ecfaf07741587c63e50196c01c",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
+      "rule_id": "AI-006",
+      "file_path": "internal/infrastructure/cli/spec.go",
+      "severity": "medium",
       "reason": "Wrong: these lines print the command's own answer to the person who asked for it; nothing is written to a log.",
       "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:11:00.246238Z"
+      "created_at": "2027-01-02T02:53:54.308009Z"
     },
     {
       "fingerprint": "a7f9dfe95dceffc8ff533f7ae1d7bf97c85536ecfaf07741587c63e50196c01c",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
+      "rule_id": "AI-006",
+      "file_path": "internal/infrastructure/cli/spec.go",
+      "severity": "medium",
       "reason": "Wrong: these lines print the command's own answer to the person who asked for it; nothing is written to a log.",
       "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:11:00.246239Z"
-    },
-    {
-      "fingerprint": "dba6cc0a3d228a2c980481a839906b718e021722507c1872d0372c6069096b7d",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
-      "reason": "Wrong or intended: a CI bot address, placeholder and test addresses, and the public waitlist inbox that is meant to be read.",
-      "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:11:00.346343Z"
-    },
-    {
-      "fingerprint": "231c027b9b10394dba749c9b50549cd7779fd8573a1afd5fb3b9070e6cc5e61c",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
-      "reason": "Wrong or intended: a CI bot address, placeholder and test addresses, and the public waitlist inbox that is meant to be read.",
-      "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:11:00.346344Z"
-    },
-    {
-      "fingerprint": "3e2974292f627a372a28297bbe36a398abff2957a7065b2bc01a9dd635f4e457",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
-      "reason": "Wrong or intended: a CI bot address, placeholder and test addresses, and the public waitlist inbox that is meant to be read.",
-      "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:11:00.346346Z"
-    },
-    {
-      "fingerprint": "7bd3000f117da0ec77b8628d1cd99d0c341428ceed5173f37684d80c7b982894",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
-      "reason": "Wrong or intended: a CI bot address, placeholder and test addresses, and the public waitlist inbox that is meant to be read.",
-      "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:11:00.346347Z"
-    },
-    {
-      "fingerprint": "704ee9937934272c99aa904f65dbd9413f62a662035954b80dfda71a7b102b7b",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
-      "reason": "Wrong or intended: a CI bot address, placeholder and test addresses, and the public waitlist inbox that is meant to be read.",
-      "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:11:00.346348Z"
-    },
-    {
-      "fingerprint": "efffd45e45bdf218052ebd23a0a2fc2295219290f6341d868fed455c871b6993",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
-      "reason": "Accepted: starting a workflow by hand needs write access.",
-      "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:11:00.439805Z"
-    },
-    {
-      "fingerprint": "09d79998b5c7424a284b643b53815f6c9ba525b7adfd07bbadfde073aac67c21",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
-      "reason": "Accepted: starting a workflow by hand needs write access.",
-      "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:11:00.439812Z"
-    },
-    {
-      "fingerprint": "8624f10be61c33adc6a031f01cb26d9eea6e2dd57b4aeb63a122c5e4ba4c7894",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
-      "reason": "Wrong: deploying to GitHub Pages needs the OIDC token; it is granted to the deploy job only.",
-      "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:11:00.529004Z"
-    },
-    {
-      "fingerprint": "8c9a05e7d0c8a05b61d4c18aefce8e2dc91a85c3456246a1c92bea30dbb416d8",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
-      "reason": "Intended: a newer push replaces the run of the older one.",
-      "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:11:00.622591Z"
-    },
-    {
-      "fingerprint": "162a095592cae53b8ee25cadb877e2dd26172f5682b66569c434a5afe19aed4b",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
-      "reason": "Intended: a newer push replaces the run of the older one.",
-      "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:11:00.622593Z"
-    },
-    {
-      "fingerprint": "b151a980b19139d56a645cd5b6f7fe9cd326917b431c76ba3987d4f73e6fb9f8",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
-      "reason": "Intended: a newer push replaces the run of the older one.",
-      "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:11:00.622594Z"
-    },
-    {
-      "fingerprint": "8378df7a1d4adb5806616a668bc89e456b48fe9b7212ca5799b5b8eddbe0ae9c",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
-      "reason": "Needed: these jobs create the release or the dependency update branch.",
-      "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:11:00.729382Z"
-    },
-    {
-      "fingerprint": "e37e2faa5f7d812400d1323a31d22e93b710b881ea06f3b656d724454d47a8f4",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
-      "reason": "Needed: these jobs create the release or the dependency update branch.",
-      "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:11:00.729383Z"
-    },
-    {
-      "fingerprint": "79f78ea978d0146f22890e9e1f3ff1f515e6e3218335ad105832e2817dbb1429",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
-      "reason": "Wrong: fixed session identifiers in test data, not identifiers that are issued.",
-      "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:11:00.838704Z"
-    },
-    {
-      "fingerprint": "c354ff660019778942ff1d7a65958b3b46875c214a66d09a66ddb57df1d1d60f",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
-      "reason": "Wrong: fixed session identifiers in test data, not identifiers that are issued.",
-      "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:11:00.838707Z"
-    },
-    {
-      "fingerprint": "c354ff660019778942ff1d7a65958b3b46875c214a66d09a66ddb57df1d1d60f",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
-      "reason": "Wrong: fixed session identifiers in test data, not identifiers that are issued.",
-      "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:11:00.838708Z"
+      "created_at": "2027-01-02T02:53:54.308009Z"
     },
     {
       "fingerprint": "3e2f14aa2077faaf986f69a51e9f8368488b30ef25d21792c4c43920424188b9",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
+      "rule_id": "CMDI-001",
+      "file_path": "pkg/application/check_service.go",
+      "severity": "medium",
       "reason": "Intended: an acceptance check is the project's own command and is run in a shell, as a Makefile target is. Nothing is spliced into it.",
       "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:12:10.556082Z"
+      "created_at": "2027-01-02T02:53:58.267326Z"
     },
     {
-      "fingerprint": "fc62d3416d1d25d75e363004ee368caaf3760077ecb0fba020e749d31e910a5d",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
-      "reason": "Accepted: an example workflow that its user starts by hand; starting it needs write access.",
+      "fingerprint": "dba6cc0a3d228a2c980481a839906b718e021722507c1872d0372c6069096b7d",
+      "rule_id": "DATA-001",
+      "file_path": ".github/roady-sync.example.yml",
+      "severity": "low",
+      "reason": "Wrong or intended: a CI bot address, placeholder and test addresses, and the public waitlist inbox that is meant to be read.",
       "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:13:15.277314Z"
+      "created_at": "2027-01-02T02:54:13.107649Z"
     },
     {
-      "fingerprint": "3d2a583c3995bb81ceb8492b179296839356276f8a98a87dc5373907f900d085",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
-      "reason": "Intended: starting these workflows by hand is how a failed run is repeated, and it needs write access.",
+      "fingerprint": "231c027b9b10394dba749c9b50549cd7779fd8573a1afd5fb3b9070e6cc5e61c",
+      "rule_id": "DATA-001",
+      "file_path": "docs/docs/index.html",
+      "severity": "info",
+      "reason": "Wrong or intended: a CI bot address, placeholder and test addresses, and the public waitlist inbox that is meant to be read.",
       "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:13:15.520435Z"
+      "created_at": "2027-01-02T02:54:13.107649Z"
     },
     {
-      "fingerprint": "52922952e40b8c5ebd4fef0969dd782d57266e9ecccc4e9bddc9be74f0f6daa2",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
-      "reason": "Intended: starting these workflows by hand is how a failed run is repeated, and it needs write access.",
+      "fingerprint": "3e2974292f627a372a28297bbe36a398abff2957a7065b2bc01a9dd635f4e457",
+      "rule_id": "DATA-001",
+      "file_path": "internal/infrastructure/cli/coverage_cli_test.go",
+      "severity": "info",
+      "reason": "Wrong or intended: a CI bot address, placeholder and test addresses, and the public waitlist inbox that is meant to be read.",
       "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:13:15.520439Z"
+      "created_at": "2027-01-02T02:54:13.107649Z"
     },
     {
-      "fingerprint": "cc3fd855f1a5badf59b08227135b4d796c3509913767ccdb34f1d3cebf0c8984",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
-      "reason": "Intended: starting these workflows by hand is how a failed run is repeated, and it needs write access.",
+      "fingerprint": "7bd3000f117da0ec77b8628d1cd99d0c341428ceed5173f37684d80c7b982894",
+      "rule_id": "DATA-001",
+      "file_path": "website/src/components/HeroSection.vue",
+      "severity": "low",
+      "reason": "Wrong or intended: a CI bot address, placeholder and test addresses, and the public waitlist inbox that is meant to be read.",
       "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:13:15.520441Z"
+      "created_at": "2027-01-02T02:54:13.107649Z"
     },
     {
-      "fingerprint": "c81d4d5052256dd77d99adf2ec8bd3e3316e9d173749d599dbee66ae8dd79ff2",
-      "rule_id": "",
-      "file_path": "",
-      "severity": "",
-      "reason": "Intended: starting these workflows by hand is how a failed run is repeated, and it needs write access.",
+      "fingerprint": "704ee9937934272c99aa904f65dbd9413f62a662035954b80dfda71a7b102b7b",
+      "rule_id": "DATA-001",
+      "file_path": "website/src/components/HeroSection.vue",
+      "severity": "low",
+      "reason": "Wrong or intended: a CI bot address, placeholder and test addresses, and the public waitlist inbox that is meant to be read.",
       "owner": "roady maintainers",
-      "created_at": "2027-01-01T21:13:15.520444Z"
+      "created_at": "2027-01-02T02:54:13.107649Z"
+    },
+    {
+      "fingerprint": "efffd45e45bdf218052ebd23a0a2fc2295219290f6341d868fed455c871b6993",
+      "rule_id": "IAC-155",
+      "file_path": ".github/workflows/nox-remediate.yml",
+      "severity": "medium",
+      "reason": "Accepted: starting a workflow by hand needs write access.",
+      "owner": "roady maintainers",
+      "created_at": "2027-01-02T02:54:16.98111Z"
+    },
+    {
+      "fingerprint": "09d79998b5c7424a284b643b53815f6c9ba525b7adfd07bbadfde073aac67c21",
+      "rule_id": "IAC-155",
+      "file_path": ".github/workflows/release.yml",
+      "severity": "medium",
+      "reason": "Accepted: starting a workflow by hand needs write access.",
+      "owner": "roady maintainers",
+      "created_at": "2027-01-02T02:54:16.98111Z"
+    },
+    {
+      "fingerprint": "8624f10be61c33adc6a031f01cb26d9eea6e2dd57b4aeb63a122c5e4ba4c7894",
+      "rule_id": "IAC-306",
+      "file_path": ".github/workflows/website.yml",
+      "severity": "medium",
+      "reason": "Wrong: deploying to GitHub Pages needs the OIDC token; it is granted to the deploy job only.",
+      "owner": "roady maintainers",
+      "created_at": "2027-01-02T02:54:31.566846Z"
+    },
+    {
+      "fingerprint": "8c9a05e7d0c8a05b61d4c18aefce8e2dc91a85c3456246a1c92bea30dbb416d8",
+      "rule_id": "IAC-309",
+      "file_path": ".github/workflows/ci.yml",
+      "severity": "low",
+      "reason": "Intended: a newer push replaces the run of the older one.",
+      "owner": "roady maintainers",
+      "created_at": "2027-01-02T02:54:35.836401Z"
+    },
+    {
+      "fingerprint": "162a095592cae53b8ee25cadb877e2dd26172f5682b66569c434a5afe19aed4b",
+      "rule_id": "IAC-309",
+      "file_path": ".github/workflows/security.yml",
+      "severity": "low",
+      "reason": "Intended: a newer push replaces the run of the older one.",
+      "owner": "roady maintainers",
+      "created_at": "2027-01-02T02:54:35.836401Z"
+    },
+    {
+      "fingerprint": "b151a980b19139d56a645cd5b6f7fe9cd326917b431c76ba3987d4f73e6fb9f8",
+      "rule_id": "IAC-309",
+      "file_path": ".github/workflows/website.yml",
+      "severity": "low",
+      "reason": "Intended: a newer push replaces the run of the older one.",
+      "owner": "roady maintainers",
+      "created_at": "2027-01-02T02:54:35.836401Z"
+    },
+    {
+      "fingerprint": "8378df7a1d4adb5806616a668bc89e456b48fe9b7212ca5799b5b8eddbe0ae9c",
+      "rule_id": "IAC-314",
+      "file_path": ".github/workflows/nox-remediate.yml",
+      "severity": "medium",
+      "reason": "Needed: these jobs create the release or the dependency update branch.",
+      "owner": "roady maintainers",
+      "created_at": "2027-01-02T02:54:50.313565Z"
+    },
+    {
+      "fingerprint": "e37e2faa5f7d812400d1323a31d22e93b710b881ea06f3b656d724454d47a8f4",
+      "rule_id": "IAC-314",
+      "file_path": ".github/workflows/release.yml",
+      "severity": "low",
+      "reason": "Needed: these jobs create the release or the dependency update branch.",
+      "owner": "roady maintainers",
+      "created_at": "2027-01-02T02:54:50.313565Z"
+    },
+    {
+      "fingerprint": "79f78ea978d0146f22890e9e1f3ff1f515e6e3218335ad105832e2817dbb1429",
+      "rule_id": "MCP-020",
+      "file_path": "pkg/domain/provenance/provenance_test.go",
+      "severity": "low",
+      "reason": "Wrong: fixed session identifiers in test data, not identifiers that are issued.",
+      "owner": "roady maintainers",
+      "created_at": "2027-01-02T02:55:05.092296Z"
+    },
+    {
+      "fingerprint": "c354ff660019778942ff1d7a65958b3b46875c214a66d09a66ddb57df1d1d60f",
+      "rule_id": "MCP-020",
+      "file_path": "pkg/infrastructure/report/trail_test.go",
+      "severity": "low",
+      "reason": "Wrong: fixed session identifiers in test data, not identifiers that are issued.",
+      "owner": "roady maintainers",
+      "created_at": "2027-01-02T02:55:05.092296Z"
+    },
+    {
+      "fingerprint": "c354ff660019778942ff1d7a65958b3b46875c214a66d09a66ddb57df1d1d60f",
+      "rule_id": "MCP-020",
+      "file_path": "pkg/infrastructure/report/trail_test.go",
+      "severity": "low",
+      "reason": "Wrong: fixed session identifiers in test data, not identifiers that are issued.",
+      "owner": "roady maintainers",
+      "created_at": "2027-01-02T02:55:05.092296Z"
     }
   ]
 }
